@@ -42,7 +42,7 @@ func (r *UserRepository) CreateUserWithOutbox(ctx context.Context, user model.Us
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	queryUser := `
 		INSERT INTO users (first_name, last_name, email, phone_number,
 		password_hash, affiliation, role, worker_role, gender,
