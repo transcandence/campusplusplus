@@ -5,6 +5,8 @@ SERVICES      = identity housing transport
 svc ?= all
 GEN_SERVICES  = identity housing
 GEN_FILES     = $(foreach s,$(GEN_SERVICES),$(SERVICES_DIR)/$(s)/api/internal/handler/generated.go)
+PARTNER_GEN   = services/housing/api/internal/partner/handler/generated.go
+GEN_FILES    += $(PARTNER_GEN)
 
 ##@ Secrets
 SECRETS_DIR ?= infra/compose/secrets
@@ -108,6 +110,11 @@ gen-go: $(GEN_FILES)
 
 gen-ts: 	
 	npx pnpm gen
+
+$(PARTNER_GEN): services/housing/contracts/openapi.public.yaml
+	@echo "  -> housing partner"
+	@mkdir -p $(@D)
+	@$(CODEGEN) -generate types,gin-server -package handler -o $@ $<
 
 $(SERVICES_DIR)/%/api/internal/handler/generated.go: $(SERVICES_DIR)/%/contracts/openapi.yaml
 	@echo "  -> $*"
