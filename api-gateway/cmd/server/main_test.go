@@ -18,23 +18,33 @@ import (
 	"github.com/transcandence/campusplusplus/api-gateway/internal/proxy"
 )
 
+// -----------------------------------------------------------------------------
+// Test environment
+// -----------------------------------------------------------------------------
+
 type gatewayTestEnv struct {
-	gatewayURL   string
-	privKey      *rsa.PrivateKey
-	identitySrv  *httptest.Server
-	housingSrv   *httptest.Server
+	gatewayURL  string
+	privKey     *rsa.PrivateKey
+	identitySrv *httptest.Server
+	housingSrv  *httptest.Server
 	transportSrv *httptest.Server
-	gatewaySrv   *httptest.Server
+	gatewaySrv  *httptest.Server
 }
 
 type capturedUpstreamReq struct {
 	Method string
 	Path   string
+	Query  string
 	Header http.Header
 	Body   string
 }
 
-func setupGatewayTestEnv(t *testing.T, onIdentity, onHousing, onTransport http.HandlerFunc) *gatewayTestEnv {
+func setupGatewayTestEnv(
+	t *testing.T,
+	onIdentity,
+	onHousing,
+	onTransport http.HandlerFunc,
+) *gatewayTestEnv {
 	t.Helper()
 
 	privKey, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -46,6 +56,7 @@ func setupGatewayTestEnv(t *testing.T, onIdentity, onHousing, onTransport http.H
 		return func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusOK)
+
 			_ = json.NewEncoder(w).Encode(map[string]string{
 				"service": serviceName,
 				"path":    r.URL.Path,
@@ -67,7 +78,11 @@ func setupGatewayTestEnv(t *testing.T, onIdentity, onHousing, onTransport http.H
 	housingSrv := httptest.NewServer(onHousing)
 	transportSrv := httptest.NewServer(onTransport)
 
-	gatewayProxy, err := proxy.NewProxy(identitySrv.URL, housingSrv.URL, transportSrv.URL)
+	gatewayProxy, err := proxy.NewProxy(
+		identitySrv.URL,
+		housingSrv.URL,
+		transportSrv.URL,
+	)
 	if err != nil {
 		identitySrv.Close()
 		housingSrv.Close()
@@ -76,11 +91,13 @@ func setupGatewayTestEnv(t *testing.T, onIdentity, onHousing, onTransport http.H
 	}
 
 	mux := http.NewServeMux()
+
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	})
+
 	mux.Handle("/", gatewayProxy)
 
 	protectedHandler := middleware.JwtAuth(&privKey.PublicKey, mux)
@@ -94,16 +111,24 @@ func setupGatewayTestEnv(t *testing.T, onIdentity, onHousing, onTransport http.H
 	})
 
 	return &gatewayTestEnv{
-		gatewayURL:   gatewaySrv.URL,
-		privKey:      privKey,
-		identitySrv:  identitySrv,
-		housingSrv:   housingSrv,
+		gatewayURL:  gatewaySrv.URL,
+		privKey:     privKey,
+		identitySrv: identitySrv,
+		housingSrv:  housingSrv,
 		transportSrv: transportSrv,
-		gatewaySrv:   gatewaySrv,
+		gatewaySrv:  gatewaySrv,
 	}
 }
 
-func signTestJWT(t *testing.T, priv *rsa.PrivateKey, claims map[string]any) string {
+// -----------------------------------------------------------------------------
+// JWT helpers
+// -----------------------------------------------------------------------------
+
+func signTestJWT(
+	t *testing.T,
+	priv *rsa.PrivateKey,
+	claims map[string]any,
+) string {
 	t.Helper()
 
 	headerBytes, err := json.Marshal(map[string]string{
@@ -123,7 +148,13 @@ func signTestJWT(t *testing.T, priv *rsa.PrivateKey, claims map[string]any) stri
 		base64.RawURLEncoding.EncodeToString(claimsBytes)
 
 	digest := sha256.Sum256([]byte(unsigned))
-	sig, err := rsa.SignPKCS1v15(rand.Reader, priv, crypto.SHA256, digest[:])
+
+	sig, err := rsa.SignPKCS1v15(
+		rand.Reader,
+		priv,
+		crypto.SHA256,
+		digest[:],
+	)
 	if err != nil {
 		t.Fatalf("sign token: %v", err)
 	}
@@ -131,16 +162,45 @@ func signTestJWT(t *testing.T, priv *rsa.PrivateKey, claims map[string]any) stri
 	return unsigned + "." + base64.RawURLEncoding.EncodeToString(sig)
 }
 
-func assertProblemJSON(t *testing.T, resp *http.Response, expectedStatus int) map[string]any {
+func validTestToken(t *testing.T, priv *rsa.PrivateKey) string {
+	t.Helper()
+
+	return signTestJWT(t, priv, map[string]any{
+		"user_id":   int64(42),
+		"role":      "student",
+		"campus_id": int64(3),
+		"sid":       int64(8801),
+		"exp":       time.Now().Add(15 * time.Minute).Unix(),
+	})
+}
+
+// -----------------------------------------------------------------------------
+// Problem JSON helper
+// -----------------------------------------------------------------------------
+
+func assertProblemJSON(
+	t *testing.T,
+	resp *http.Response,
+	expectedStatus int,
+) map[string]any {
 	t.Helper()
 
 	if resp.StatusCode != expectedStatus {
 		body, _ := io.ReadAll(resp.Body)
-		t.Fatalf("expected HTTP status %d, got %d (body: %s)", expectedStatus, resp.StatusCode, string(body))
+		t.Fatalf(
+			"expected HTTP status %d, got %d (body: %s)",
+			expectedStatus,
+			resp.StatusCode,
+			string(body),
+		)
 	}
 
 	if ct := resp.Header.Get("Content-Type"); ct != "application/problem+json" {
-		t.Errorf("expected Content-Type %q, got %q", "application/problem+json", ct)
+		t.Errorf(
+			"expected Content-Type %q, got %q",
+			"application/problem+json",
+			ct,
+		)
 	}
 
 	var problem map[string]any
@@ -148,12 +208,19 @@ func assertProblemJSON(t *testing.T, resp *http.Response, expectedStatus int) ma
 		t.Fatalf("failed to decode problem+json body: %v", err)
 	}
 
-	if statusVal, ok := problem["status"].(float64); !ok || int(statusVal) != expectedStatus {
-		t.Errorf("expected problem.status = %d, got %v", expectedStatus, problem["status"])
+	if statusVal, ok := problem["status"].(float64); !ok ||
+		int(statusVal) != expectedStatus {
+		t.Errorf(
+			"expected problem.status = %d, got %v",
+			expectedStatus,
+			problem["status"],
+		 )
 	}
+
 	if title, ok := problem["title"].(string); !ok || title == "" {
 		t.Errorf("expected non-empty problem.title, got %v", problem["title"])
 	}
+
 	if detail, ok := problem["detail"].(string); !ok || detail == "" {
 		t.Errorf("expected non-empty problem.detail, got %v", problem["detail"])
 	}
@@ -162,7 +229,7 @@ func assertProblemJSON(t *testing.T, resp *http.Response, expectedStatus int) ma
 }
 
 // -----------------------------------------------------------------------------
-// Scenario 1: Public Pass-Through
+// Scenario 1: Public login pass-through
 // -----------------------------------------------------------------------------
 
 func TestIntegration_PublicPassThrough_Login(t *testing.T) {
@@ -170,24 +237,34 @@ func TestIntegration_PublicPassThrough_Login(t *testing.T) {
 
 	env := setupGatewayTestEnv(t, func(w http.ResponseWriter, r *http.Request) {
 		rawBody, _ := io.ReadAll(r.Body)
+
 		captured = capturedUpstreamReq{
 			Method: r.Method,
 			Path:   r.URL.Path,
+			Query:  r.URL.RawQuery,
 			Header: r.Header.Clone(),
 			Body:   string(rawBody),
 		}
+
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"access_token":"jwt-abc","token_type":"Bearer"}`))
 	}, nil, nil)
 
 	payload := `{"email":"student@um6p.ma","password":"secret"}`
-	req, err := http.NewRequest(http.MethodPost, env.gatewayURL+"/api/v1/auth/login", bytes.NewBufferString(payload))
+
+	req, err := http.NewRequest(
+		http.MethodPost,
+		env.gatewayURL+"/api/v1/identity/auth/login",
+		bytes.NewBufferString(payload),
+	)
 	if err != nil {
 		t.Fatalf("new request: %v", err)
 	}
+
 	req.Header.Set("Content-Type", "application/json")
-	// Spoofed identity headers must be stripped even on public routes
+
+	// Client-supplied identity headers must not be trusted.
 	req.Header.Set("X-User-Id", "999")
 	req.Header.Set("X-User-Role", "admin")
 
@@ -202,29 +279,71 @@ func TestIntegration_PublicPassThrough_Login(t *testing.T) {
 	}
 
 	body, _ := io.ReadAll(resp.Body)
-	if string(body) != `{"access_token":"jwt-abc","token_type":"Bearer"}` {
+	expectedBody := `{"access_token":"jwt-abc","token_type":"Bearer"}`
+
+	if string(body) != expectedBody {
 		t.Errorf("unexpected response body: %s", string(body))
 	}
 
 	if captured.Method != http.MethodPost {
 		t.Errorf("expected upstream POST, got %s", captured.Method)
 	}
-	if captured.Path != "/auth/login" {
-		t.Errorf("expected upstream path /auth/login, got %s", captured.Path)
+
+	if captured.Path != "/identity/auth/login" {
+		t.Errorf("expected upstream path /identity/auth/login, got %s", captured.Path)
 	}
+
 	if captured.Body != payload {
 		t.Errorf("expected upstream body %s, got %s", payload, captured.Body)
 	}
+
 	if got := captured.Header.Get("X-User-Id"); got != "" {
-		t.Errorf("expected spoofed X-User-Id to be stripped, got %q", got)
+		t.Errorf("expected spoofed X-User-Id stripped, got %q", got)
 	}
+
 	if got := captured.Header.Get("X-User-Role"); got != "" {
-		t.Errorf("expected spoofed X-User-Role to be stripped, got %q", got)
+		t.Errorf("expected spoofed X-User-Role stripped, got %q", got)
 	}
 }
 
 // -----------------------------------------------------------------------------
-// Scenario 2: Protected Route with Valid Token
+// Scenario 2: Health check is public
+// -----------------------------------------------------------------------------
+
+func TestIntegration_HealthCheck_Public(t *testing.T) {
+	env := setupGatewayTestEnv(t, nil, nil, nil)
+
+	req, err := http.NewRequest(
+		http.MethodGet,
+		env.gatewayURL+"/healthz",
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d", resp.StatusCode)
+	}
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read response body: %v", err)
+	}
+
+	if string(body) != `{"status":"ok"}` {
+		t.Errorf("unexpected health response: %s", string(body))
+	}
+}
+
+// -----------------------------------------------------------------------------
+// Scenario 3: Protected route, valid JWT, injected headers
 // -----------------------------------------------------------------------------
 
 func TestIntegration_ProtectedRoute_ValidTokenInjectsHeadersAndProxies(t *testing.T) {
@@ -234,27 +353,29 @@ func TestIntegration_ProtectedRoute_ValidTokenInjectsHeadersAndProxies(t *testin
 		captured = capturedUpstreamReq{
 			Method: r.Method,
 			Path:   r.URL.Path,
+			Query:  r.URL.RawQuery,
 			Header: r.Header.Clone(),
 		}
+
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"rooms":[{"id":101,"building":"Atlas"}]}`))
 	}, nil)
 
-	token := signTestJWT(t, env.privKey, map[string]any{
-			"user_id":   int64(42),
-			"role":      "student",
-			"campus_id": int64(3),
-			"sid":       int64(8801),
-			"exp":       time.Now().Add(15 * time.Minute).Unix(),
-		})
+	token := validTestToken(t, env.privKey)
 
-	req, err := http.NewRequest(http.MethodGet, env.gatewayURL+"/api/v1/housing/rooms", nil)
+	req, err := http.NewRequest(
+		http.MethodGet,
+		env.gatewayURL+"/api/v1/housing/rooms",
+		nil,
+	)
 	if err != nil {
 		t.Fatalf("new request: %v", err)
 	}
+
 	req.Header.Set("Authorization", "Bearer "+token)
-	// Attempt header spoofing from client
+
+	// Attempt spoofing identity headers from the client.
 	req.Header.Set("X-User-Id", "1")
 	req.Header.Set("X-User-Role", "superadmin")
 	req.Header.Set("X-Campus-Id", "99")
@@ -280,22 +401,78 @@ func TestIntegration_ProtectedRoute_ValidTokenInjectsHeadersAndProxies(t *testin
 		"X-Campus-Id":  "3",
 		"X-Session-Id": "8801",
 	}
+
 	for k, want := range expectedHeaders {
 		if got := captured.Header.Get(k); got != want {
 			t.Errorf("upstream header %s = %q, want %q", k, got, want)
 		}
 	}
+
 	if captured.Header.Get("X-Request-Id") == "" {
 		t.Error("expected X-Request-Id to be injected by gateway director")
+	}
+
+	if got := captured.Header.Get("Authorization"); got != "Bearer "+token {
+		t.Errorf("expected Authorization preserved upstream")
 	}
 }
 
 // -----------------------------------------------------------------------------
-// Scenario 3: Token Rejections
+// Scenario 4: Query parameters survive proxying
+// -----------------------------------------------------------------------------
+
+func TestIntegration_ProtectedRoute_PreservesQueryParameters(t *testing.T) {
+	var captured capturedUpstreamReq
+
+	env := setupGatewayTestEnv(t, nil, func(w http.ResponseWriter, r *http.Request) {
+		captured = capturedUpstreamReq{
+			Method:  r.Method,
+			Path:   r.URL.Path,
+			Query:  r.URL.RawQuery,
+			Header: r.Header.Clone(),
+		}
+		w.WriteHeader(http.StatusOK)
+	}, nil)
+
+	token := validTestToken(t, env.privKey)
+
+	req, err := http.NewRequest(
+		http.MethodGet,
+		env.gatewayURL+"/api/v1/housing/rooms?building=Atlas&page=2",
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+
+	req.Header.Set("Authorization", "Bearer "+token)
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d", resp.StatusCode)
+	}
+
+	if captured.Path != "/housing/rooms" {
+		t.Errorf("expected upstream path /housing/rooms, got %s", captured.Path)
+	}
+
+	if captured.Query != "building=Atlas&page=2" {
+		t.Errorf("expected query building=Atlas&page=2, got %q", captured.Query)
+	}
+}
+
+// -----------------------------------------------------------------------------
+// Scenario 5: Token rejections
 // -----------------------------------------------------------------------------
 
 func TestIntegration_TokenRejections_Return401ProblemJSON(t *testing.T) {
 	upstreamHit := false
+
 	env := setupGatewayTestEnv(t, nil, func(w http.ResponseWriter, r *http.Request) {
 		upstreamHit = true
 		w.WriteHeader(http.StatusOK)
@@ -307,19 +484,19 @@ func TestIntegration_TokenRejections_Return401ProblemJSON(t *testing.T) {
 	}
 
 	expiredToken := signTestJWT(t, env.privKey, map[string]any{
-		"user_id":    int64(42),
-		"role":       "student",
-		"campus_id":  int64(3),
-		"session_id": int64(8801),
-		"exp":        time.Now().Add(-5 * time.Minute).Unix(),
+		"user_id":   int64(42),
+		"role":      "student",
+		"campus_id": int64(3),
+		"sid":       int64(8801),
+		"exp":       time.Now().Add(-5 * time.Minute).Unix(),
 	})
 
 	tamperedSigToken := signTestJWT(t, otherKey, map[string]any{
-		"user_id":    int64(42),
-		"role":       "student",
-		"campus_id":  int64(3),
-		"session_id": int64(8801),
-		"exp":        time.Now().Add(15 * time.Minute).Unix(),
+		"user_id":   int64(42),
+		"role":      "student",
+		"campus_id": int64(3),
+		"sid":       int64(8801),
+		"exp":       time.Now().Add(15 * time.Minute).Unix(),
 	})
 
 	cases := []struct {
@@ -338,16 +515,29 @@ func TestIntegration_TokenRejections_Return401ProblemJSON(t *testing.T) {
 			name:       "tampered signature",
 			authHeader: "Bearer " + tamperedSigToken,
 		},
+		{
+			name:       "malformed token",
+			authHeader: "Bearer abc.def.xyz",
+		},
+		{
+			name:       "wrong authorization scheme",
+			authHeader: "Basic abc123",
+		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			upstreamHit = false
 
-			req, err := http.NewRequest(http.MethodGet, env.gatewayURL+"/api/v1/housing/rooms", nil)
+			req, err := http.NewRequest(
+				http.MethodGet,
+				env.gatewayURL+"/api/v1/housing/rooms",
+				nil,
+			 )
 			if err != nil {
 				t.Fatalf("new request: %v", err)
 			}
+
 			if tc.authHeader != "" {
 				req.Header.Set("Authorization", tc.authHeader)
 			}
@@ -368,26 +558,94 @@ func TestIntegration_TokenRejections_Return401ProblemJSON(t *testing.T) {
 }
 
 // -----------------------------------------------------------------------------
-// Scenario 4: Routing Errors (404 Not Found & 502 Bad Gateway)
+// Scenario 6: Public registration pass-through
+// -----------------------------------------------------------------------------
+
+func TestIntegration_PublicPassThrough_Register(t *testing.T) {
+	var captured capturedUpstreamReq
+
+	env := setupGatewayTestEnv(t, func(w http.ResponseWriter, r *http.Request) {
+		rawBody, _ := io.ReadAll(r.Body)
+
+		captured = capturedUpstreamReq{
+			Method:  r.Method,
+			Path:   r.URL.Path,
+			Query:  r.URL.RawQuery,
+			Header: r.Header.Clone(),
+			Body:   string(rawBody),
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"registered":true}`))
+	}, nil, nil)
+
+	payload := `{"fullName":"Test User","email":"test@example.com","password":"secret"}`
+
+	req, err := http.NewRequest(
+		http.MethodPost,
+		env.gatewayURL+"/api/v1/identity/auth/register",
+		bytes.NewBufferString(payload),
+	)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-User-Id", "999")
+	req.Header.Set("X-User-Role", "admin")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("expected 201 Created, got %d", resp.StatusCode)
+	}
+
+	if captured.Method != http.MethodPost {
+		t.Errorf("expected upstream POST, got %s", captured.Method)
+	}
+
+	if captured.Path != "/identity/auth/register" {
+		t.Errorf("expected upstream path /identity/auth/register, got %s", captured.Path)
+	}
+
+	if captured.Body != payload {
+		t.Errorf("expected upstream body %s, got %s", payload, captured.Body)
+	}
+
+	if got := captured.Header.Get("X-User-Id"); got != "" {
+		t.Errorf("expected spoofed X-User-Id stripped, got %q", got)
+	}
+
+	if got := captured.Header.Get("X-User-Role"); got != "" {
+		t.Errorf("expected spoofed X-User-Role stripped, got %q", got)
+	}
+}
+
+// -----------------------------------------------------------------------------
+// Scenario 7: Routing errors (404 and 502)
 // -----------------------------------------------------------------------------
 
 func TestIntegration_RoutingErrors(t *testing.T) {
-	t.Run("non-existent route returns 404 Not Found Problem JSON", func(t *testing.T) {
+	t.Run("non-existent route returns 404 Problem JSON", func(t *testing.T) {
 		env := setupGatewayTestEnv(t, nil, nil, nil)
 
-		validToken := signTestJWT(t, env.privKey, map[string]any{
-			"user_id":    int64(42),
-			"role":       "student",
-			"campus_id":  int64(3),
-			"session_id": int64(8801),
-			"exp":        time.Now().Add(15 * time.Minute).Unix(),
-		})
+		token := validTestToken(t, env.privKey)
 
-		req, err := http.NewRequest(http.MethodGet, env.gatewayURL+"/api/v1/nonexistent/resource", nil)
+		req, err := http.NewRequest(
+			http.MethodGet,
+			env.gatewayURL+"/api/v1/nonexistent/resource",
+			nil,
+		)
 		if err != nil {
 			t.Fatalf("new request: %v", err)
 		}
-		req.Header.Set("Authorization", "Bearer "+validToken)
+
+		req.Header.Set("Authorization", "Bearer "+token)
 
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -398,25 +656,24 @@ func TestIntegration_RoutingErrors(t *testing.T) {
 		assertProblemJSON(t, resp, http.StatusNotFound)
 	})
 
-	t.Run("downstream service unavailable returns 502 Bad Gateway Problem JSON with X-Request-Id", func(t *testing.T) {
+	t.Run("downstream unavailable returns 502 Problem JSON and request ID", func(t *testing.T) {
 		env := setupGatewayTestEnv(t, nil, nil, nil)
 
-		// Shut down the housing upstream server to simulate connection refused
+		// Shut down Housing upstream to simulate connection refused.
 		env.housingSrv.Close()
 
-		validToken := signTestJWT(t, env.privKey, map[string]any{
-			"user_id":    int64(42),
-			"role":       "student",
-			"campus_id":  int64(3),
-			"session_id": int64(8801),
-			"exp":        time.Now().Add(15 * time.Minute).Unix(),
-		})
+		token := validTestToken(t, env.privKey)
 
-		req, err := http.NewRequest(http.MethodGet, env.gatewayURL+"/api/v1/housing/rooms", nil)
+		req, err := http.NewRequest(
+			http.MethodGet,
+			env.gatewayURL+"/api/v1/housing/rooms",
+			nil,
+		 )
 		if err != nil {
 			t.Fatalf("new request: %v", err)
 		}
-		req.Header.Set("Authorization", "Bearer "+validToken)
+
+		req.Header.Set("Authorization", "Bearer "+token)
 
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
@@ -428,15 +685,20 @@ func TestIntegration_RoutingErrors(t *testing.T) {
 
 		headerReqID := resp.Header.Get("X-Request-Id")
 		if headerReqID == "" {
-			t.Error("expected non-empty X-Request-Id response header on 502 Bad Gateway")
+			t.Error("expected non-empty X-Request-Id response header on 502")
 		}
 
-		bodyReqID, _ := problem["requestId"].(string)
-		if bodyReqID == "" {
+		bodyReqID, ok := problem["requestId"].(string)
+		if !ok || bodyReqID == "" {
 			t.Error("expected non-empty requestId field in Problem JSON body")
 		}
+
 		if headerReqID != bodyReqID {
-			t.Errorf("X-Request-Id header (%q) does not match body requestId (%q)", headerReqID, bodyReqID)
+			t.Errorf(
+				"X-Request-Id header (%q) does not match body requestId (%q)",
+				headerReqID,
+				bodyReqID,
+			 )
 		}
 	})
 }

@@ -31,6 +31,7 @@ func NewProxy(identityURL, housingURL, transportURL string) (*httputil.ReversePr
 		return nil, fmt.Errorf("invalid TRANSPORT_URL: %w", err)
 	}
 	routes := []route{
+		{prefix: "/healthz", target: identityTarget},
 		{prefix: "/api/v1/identity", target: identityTarget},
 		{prefix: "/api/v1/housing", target: housingTarget},
 		{prefix: "/api/v1/transport", target: transportTarget},
@@ -41,4 +42,3 @@ func NewProxy(identityURL, housingURL, transportURL string) (*httputil.ReversePr
 	}
 	return proxy, nil
 }
-

@@ -15,6 +15,8 @@ import (
 	"github.com/transcandence/campusplusplus/api-gateway/internal/middleware"
 )
 
+const testRequestID = "test-request-123"
+
 func generateTestRSAKey(t *testing.T) *rsa.PrivateKey {
 	t.Helper()
 
@@ -22,12 +24,15 @@ func generateTestRSAKey(t *testing.T) *rsa.PrivateKey {
 	if err != nil {
 		t.Fatalf("failed to generate RSA key: %v", err)
 	}
+
 	return priv
 }
 
-// signRS256JWT creates a standard RS256 JWT matching your claims payload
-// without needing extra test dependencies.
-func signRS256JWT(t *testing.T, priv *rsa.PrivateKey, claims map[string]any) string {
+func signRS256JWT(
+	t *testing.T,
+	priv *rsa.PrivateKey,
+	claims map[string]any,
+) string {
 	t.Helper()
 
 	headerJSON, err := json.Marshal(map[string]string{
@@ -47,7 +52,13 @@ func signRS256JWT(t *testing.T, priv *rsa.PrivateKey, claims map[string]any) str
 		base64.RawURLEncoding.EncodeToString(claimsJSON)
 
 	digest := sha256.Sum256([]byte(unsigned))
-	sig, err := rsa.SignPKCS1v15(rand.Reader, priv, crypto.SHA256, digest[:])
+
+	sig, err := rsa.SignPKCS1v15(
+		rand.Reader,
+		priv,
+		crypto.SHA256,
+		digest[:],
+	)
 	if err != nil {
 		t.Fatalf("failed to sign JWT: %v", err)
 	}
@@ -55,33 +66,70 @@ func signRS256JWT(t *testing.T, priv *rsa.PrivateKey, claims map[string]any) str
 	return unsigned + "." + base64.RawURLEncoding.EncodeToString(sig)
 }
 
-func assertUnauthorizedProblemDetails(t *testing.T, rec *httptest.ResponseRecorder, expectedPath string) {
+func newRequest(method, path string) *http.Request {
+	req := httptest.NewRequest(method, path, nil)
+	req.Header.Set("X-Request-Id", testRequestID)
+	return req
+}
+
+func assertUnauthorizedProblemDetails(
+	t *testing.T,
+	rec *httptest.ResponseRecorder,
+	expectedPath string,
+) {
 	t.Helper()
 
 	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("expected status 401 Unauthorized, got %d (body: %s)", rec.Code, rec.Body.String())
+		t.Fatalf(
+			"expected status 401, got %d (body: %s)",
+			rec.Code,
+			rec.Body.String(),
+		)
 	}
 
 	if got := rec.Header().Get("Content-Type"); got != "application/problem+json" {
-		t.Errorf("expected Content-Type %q, got %q", "application/problem+json", got)
+		t.Errorf("expected Content-Type application/problem+json, got %q", got)
+	}
+
+	if got := rec.Header().Get("X-Request-Id"); got != testRequestID {
+		t.Errorf("expected X-Request-Id %q, got %q", testRequestID, got)
+	}
+
+	if got := rec.Header().Get("WWW-Authenticate"); got != `Bearer realm="campus-api"` {
+		t.Errorf("unexpected WWW-Authenticate header: %q", got)
 	}
 
 	var problem middleware.ProblemDetails
 	if err := json.NewDecoder(rec.Body).Decode(&problem); err != nil {
-		t.Fatalf("failed to decode RFC 9457 Problem Details response: %v", err)
+		t.Fatalf("failed to decode Problem Details: %v", err)
 	}
 
 	if problem.Status != http.StatusUnauthorized {
 		t.Errorf("expected problem.Status 401, got %d", problem.Status)
 	}
+
 	if problem.Title != "Unauthorized" {
-		t.Errorf("expected problem.Title %q, got %q", "Unauthorized", problem.Title)
+		t.Errorf("expected title Unauthorized, got %q", problem.Title)
 	}
+
+	if problem.Type != "https://api.campus.ma/errors/unauthorized" {
+		t.Errorf("unexpected problem type: %q", problem.Type)
+	}
+
+	if problem.Code != "invalid_token" {
+		t.Errorf("expected code invalid_token, got %q", problem.Code)
+	}
+
+	if problem.RequestID != testRequestID {
+		t.Errorf("expected requestId %q, got %q", testRequestID, problem.RequestID)
+	}
+
 	if problem.Instance != expectedPath {
-		t.Errorf("expected problem.Instance %q, got %q", expectedPath, problem.Instance)
+		t.Errorf("expected instance %q, got %q", expectedPath, problem.Instance)
 	}
+
 	if problem.Detail == "" {
-		t.Error("expected non-empty problem.Detail")
+		t.Error("expected non-empty problem detail")
 	}
 }
 
@@ -92,21 +140,28 @@ func TestJwtAuth_PublicRoutesBypassAuthentication(t *testing.T) {
 		method string
 		path   string
 	}{
-		{http.MethodPost, "/api/v1/auth/login"},
-		{http.MethodPost, "/api/v1/auth/refresh"},
+		{http.MethodPost, "/api/v1/identity/auth/login"},
+		{http.MethodPost, "/api/v1/identity/auth/register"},
+		{http.MethodPost, "/api/v1/identity/auth/refresh"},
+		{http.MethodPost, "/api/v1/identity/auth/logout"},
 		{http.MethodGet, "/healthz"},
 	}
 
 	for _, tc := range publicRoutes {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			nextCalled := false
+
 			downstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				nextCalled = true
 
-				// Spoofed headers must still be stripped on public routes
-				for _, h := range []string{"X-User-Id", "X-User-Role", "X-Campus-Id", "X-Session-Id"} {
-					if got := r.Header.Get(h); got != "" {
-						t.Errorf("expected spoofed header %s to be stripped, got %q", h, got)
+				for _, header := range []string{
+					"X-User-Id",
+					"X-User-Role",
+					"X-Campus-Id",
+					"X-Session-Id",
+				} {
+					if got := r.Header.Get(header); got != "" {
+						t.Errorf("expected %s to be stripped, got %q", header, got)
 					}
 				}
 
@@ -115,18 +170,21 @@ func TestJwtAuth_PublicRoutesBypassAuthentication(t *testing.T) {
 
 			handler := middleware.JwtAuth(&privKey.PublicKey, downstream)
 
-			req := httptest.NewRequest(tc.method, tc.path, nil)
+			req := newRequest(tc.method, tc.path)
 			req.Header.Set("X-User-Id", "9999")
 			req.Header.Set("X-User-Role", "admin")
-			rec := httptest.NewRecorder()
+			req.Header.Set("X-Campus-Id", "99")
+			req.Header.Set("X-Session-Id", "111")
 
+			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
 			if !nextCalled {
-				t.Fatal("expected downstream handler to be called for whitelisted route")
+				t.Fatal("expected downstream handler to be called")
 			}
+
 			if rec.Code != http.StatusOK {
-				t.Fatalf("expected status 200 OK, got %d", rec.Code)
+				t.Fatalf("expected status 200, got %d", rec.Code)
 			}
 		})
 	}
@@ -159,10 +217,9 @@ func TestJwtAuth_ProtectedRoutesRejectInvalidTokens(t *testing.T) {
 		authHeader string
 	}{
 		{
-			name:       "missing Authorization header",
-			method:     http.MethodGet,
-			path:       "/api/v1/housing/rooms",
-			authHeader: "",
+			name:   "missing Authorization header",
+			method: http.MethodGet,
+			path:   "/api/v1/housing/rooms",
 		},
 		{
 			name:       "non-Bearer authorization scheme",
@@ -177,7 +234,7 @@ func TestJwtAuth_ProtectedRoutesRejectInvalidTokens(t *testing.T) {
 			authHeader: "Bearer ",
 		},
 		{
-			name:       "malformed JWT string",
+			name:       "malformed JWT",
 			method:     http.MethodGet,
 			path:       "/api/v1/housing/rooms",
 			authHeader: "Bearer invalid.jwt.token",
@@ -189,22 +246,22 @@ func TestJwtAuth_ProtectedRoutesRejectInvalidTokens(t *testing.T) {
 			authHeader: "Bearer " + expiredToken,
 		},
 		{
-			name:       "JWT signed with wrong RSA private key",
+			name:       "JWT signed with wrong RSA key",
 			method:     http.MethodGet,
 			path:       "/api/v1/housing/rooms",
 			authHeader: "Bearer " + wrongSigToken,
 		},
 		{
-			name:       "wrong HTTP method on whitelisted path still requires auth",
-			method:     http.MethodGet,
-			path:       "/api/v1/auth/login",
-			authHeader: "",
+			name:   "wrong HTTP method on public path",
+			method: http.MethodGet,
+			path:   "/api/v1/identity/auth/login",
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			nextCalled := false
+
 			downstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				nextCalled = true
 				w.WriteHeader(http.StatusOK)
@@ -212,17 +269,18 @@ func TestJwtAuth_ProtectedRoutesRejectInvalidTokens(t *testing.T) {
 
 			handler := middleware.JwtAuth(&privKey.PublicKey, downstream)
 
-			req := httptest.NewRequest(tc.method, tc.path, nil)
+			req := newRequest(tc.method, tc.path)
 			if tc.authHeader != "" {
 				req.Header.Set("Authorization", tc.authHeader)
 			}
-			rec := httptest.NewRecorder()
 
+			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
 			if nextCalled {
-				t.Fatal("downstream handler must NOT be called when authentication fails")
+				t.Fatal("downstream handler must not be called")
 			}
+
 			assertUnauthorizedProblemDetails(t, rec, tc.path)
 		})
 	}
@@ -232,14 +290,15 @@ func TestJwtAuth_ValidTokenPropagatesIdentityHeaders(t *testing.T) {
 	privKey := generateTestRSAKey(t)
 
 	validToken := signRS256JWT(t, privKey, map[string]any{
-			"user_id":    int64(42),
-			"role":       "student",
-			"campus_id":  int64(7),
-			"sid":        int64(9001),
-			"exp":        time.Now().Add(15 * time.Minute).Unix(),
-		})
+		"user_id":   int64(42),
+		"role":      "student",
+		"campus_id": int64(7),
+		"sid":       int64(9001),
+		"exp":       time.Now().Add(15 * time.Minute).Unix(),
+	})
 
 	var receivedHeaders http.Header
+
 	downstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		receivedHeaders = r.Header.Clone()
 		w.WriteHeader(http.StatusOK)
@@ -247,9 +306,10 @@ func TestJwtAuth_ValidTokenPropagatesIdentityHeaders(t *testing.T) {
 
 	handler := middleware.JwtAuth(&privKey.PublicKey, downstream)
 
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/transport/shuttles", nil)
+	req := newRequest(http.MethodGet, "/api/v1/transport/shuttles")
 	req.Header.Set("Authorization", "Bearer "+validToken)
-	// Simulate client attempting to spoof identity headers
+
+	// Simulate a client trying to spoof identity headers.
 	req.Header.Set("X-User-Id", "1")
 	req.Header.Set("X-User-Role", "superadmin")
 	req.Header.Set("X-Campus-Id", "99")
@@ -259,7 +319,7 @@ func TestJwtAuth_ValidTokenPropagatesIdentityHeaders(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("expected status 200 OK, got %d (body: %s)", rec.Code, rec.Body.String())
+		t.Fatalf("expected status 200, got %d (body: %s)", rec.Code, rec.Body.String())
 	}
 
 	expected := map[string]string{

@@ -10,8 +10,8 @@ import (
 )
 
 type route struct {
-	prefix      string
-	target      *url.URL
+	prefix string
+	target *url.URL
 }
 
 var hopbyHeaders = []string{
@@ -26,18 +26,39 @@ var hopbyHeaders = []string{
 	"Upgrade",
 }
 
+var headersnotToRemove = []string{
+	"X-Request-Id",
+	"Authorization",
+	"x-user-id",
+	"x-user-role",
+	"x-campus-id",
+	"x-session-id",
+}
+
 func removeHopByHeaders(header http.Header) {
 	for _, h := range header.Values("Connection") {
 		for _, token := range strings.Split(h, ",") {
 			token = strings.TrimSpace(token)
-			if strings.EqualFold(token, "X-Request-Id") || strings.EqualFold(token, "Authorization") {
+
+			if token == "" {
 				continue
 			}
-			if token != "" {
+
+			shouldRemove := true
+
+			for _, h2 := range headersnotToRemove {
+				if strings.EqualFold(token, h2) {
+					shouldRemove = false
+					break
+				}
+			}
+
+			if shouldRemove {
 				header.Del(token)
 			}
 		}
 	}
+
 	for _, h := range hopbyHeaders {
 		header.Del(h)
 	}
@@ -55,6 +76,7 @@ func newDirector(routes []route) func(*http.Request) {
 	return func(req *http.Request) {
 		removeHopByHeaders(req.Header)
 		ensureRequestID(req)
+		originalHost := req.Host
 		matched := false
 		for _, rt := range routes {
 			if req.URL.Path != rt.prefix && !strings.HasPrefix(req.URL.Path, rt.prefix+"/") {
@@ -92,7 +114,7 @@ func newDirector(routes []route) func(*http.Request) {
 			}
 		}
 		if req.Header.Get("X-Forwarded-Host") == "" {
-			req.Header.Set("X-Forwarded-Host", req.Host)
+			req.Header.Set("X-Forwarded-Host", originalHost)
 		}
 	}
 }
