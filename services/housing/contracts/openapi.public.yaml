@@ -15,6 +15,8 @@ info:
     - All bodies are JSON (`application/json`).
     - All errors use **RFC 9457 Problem Details** (`application/problem+json`).
     - Every response carries an `X-Request-Id` header.
+    - All `id` / `operatorId` values are **partner roster ids**; internal
+      Identity user ids are never exposed.
 
     ## Authentication
     Every request must carry a partner API key in the `X-API-Key` header.
@@ -30,7 +32,7 @@ info:
     url: https://campus.ma/terms
 
 servers:
-  - url: https://api.campus.ma
+  - url: https://api.campus.ma/api/v1
     description: Production (placeholder — public API host to be decided)
 
 tags:
@@ -43,7 +45,7 @@ security:
   - ApiKeyAuth: []
 
 paths:
-  /api/v1/shifts:
+  /shifts:
     get:
       tags: [Shifts]
       operationId: listShifts
@@ -65,7 +67,7 @@ paths:
           schema:
             type: integer
             format: int64
-          description: Filter to one operator.
+          description: Filter to one operator (partner roster operator id).
       responses:
         '200':
           description: The partner's shifts.
@@ -80,10 +82,14 @@ paths:
                   $ref: '#/components/schemas/CleaningShift'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
-  /api/v1/operators:
+  /operators:
     get:
       tags: [Operators]
       operationId: listOperators
@@ -107,14 +113,16 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
     post:
       tags: [Operators]
       operationId: onboardOperator
       summary: Onboard an operator
       description: |
-        Registers a new operator for the partner. The operator is created as
-        a `worker` with `worker_role: housekeeper_operator` in the Identity
-        service, then linked to the given residence.
+        Creates the partner's operator record, copies the company's campus
+        onto it, and binds the operator to a residence in that campus.
+        No Identity account is created.
       security:
         - ApiKeyAuth: []
       requestBody:
@@ -141,8 +149,10 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
-  /api/v1/operators/{operatorId}:
+  /operators/{operatorId}:
     put:
       tags: [Operators]
       operationId: updateOperator
@@ -156,6 +166,7 @@ paths:
         - name: operatorId
           in: path
           required: true
+          description: Partner roster operator id.
           schema:
             type: integer
             format: int64
@@ -179,10 +190,14 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
     delete:
       tags: [Operators]
       operationId: offboardOperator
@@ -196,6 +211,7 @@ paths:
         - name: operatorId
           in: path
           required: true
+          description: Partner roster operator id.
           schema:
             type: integer
             format: int64
@@ -209,6 +225,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
 components:
   securitySchemes:
@@ -285,11 +303,20 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    InternalError:
+      description: Unexpected server error.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
 
   schemas:
     Problem:
       type: object
-      required: [type, title, status]
+      required: [type, title, status, requestId]
       properties:
         type:
           type: string
@@ -335,7 +362,7 @@ components:
 
     CleaningShift:
       type: object
-      required: [id, operatorId, shiftDate, startTime, endTime, status, residenceId]
+      required: [id, operatorId, shiftDate, startTime, endTime, status, residenceId, campusId]
       properties:
         id:
           type: integer
@@ -343,14 +370,17 @@ components:
         operatorId:
           type: integer
           format: int64
+          description: Partner roster operator id. Not the internal Identity user id.
         shiftDate:
           type: string
           format: date
         startTime:
           type: string
+          description: Shift start (HH:MM:SS), within 08:00–17:00.
           example: '08:00:00'
         endTime:
           type: string
+          description: Shift end (HH:MM:SS), within 08:00–17:00.
           example: '17:00:00'
         status:
           $ref: '#/components/schemas/ShiftStatus'
@@ -368,6 +398,7 @@ components:
         id:
           type: integer
           format: int64
+          description: Partner roster operator id.
         firstName:
           type: string
         lastName:
@@ -379,6 +410,9 @@ components:
           type: string
           nullable: true
         residenceId:
+          type: integer
+          format: int64
+        campusId:
           type: integer
           format: int64
         status:
@@ -398,6 +432,8 @@ components:
           format: email
         phone:
           type: string
+          nullable: true
         residenceId:
           type: integer
           format: int64
+          description: Residence to bind the operator to; must be in the partner's campus (else 422).
