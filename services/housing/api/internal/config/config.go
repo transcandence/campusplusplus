@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"time"
 
 	"github.com/joho/godotenv"
 )
@@ -17,6 +18,12 @@ type Config struct {
 	DBMaxConns    int
 	LogLevel      string
 	MigrationsDir string
+
+	// Partner API (SCRUM-148). This surface is API-key secured and must not
+	// depend on JWT; its settings live alongside the rest of the service.
+	PartnerRateLimitPerMin int
+	APIKeyPepper           string
+	PartnerTZ              string
 }
 
 func Load() (*Config, error) {
@@ -31,10 +38,22 @@ func Load() (*Config, error) {
 		DBMaxConns:    getenvInt("DB_MAX_CONNS", 10),
 		LogLevel:      getenv("LOG_LEVEL", "info"),
 		MigrationsDir: getenv("MIGRATIONS_DIR", "migrations"),
+
+		PartnerRateLimitPerMin: getenvInt("PARTNER_RATE_LIMIT_PER_MIN", 60),
+		APIKeyPepper:           os.Getenv("API_KEY_PEPPER"),
+		PartnerTZ:              getenv("PARTNER_TZ", "Africa/Casablanca"),
 	}
 
 	if c.DatabaseURL == "" {
 		return nil, fmt.Errorf("DATABASE_URL is required")
+	}
+
+	if c.Env != "dev" && c.APIKeyPepper == "" {
+		return nil, fmt.Errorf("API_KEY_PEPPER is required when ENV is not dev")
+	}
+
+	if _, err := time.LoadLocation(c.PartnerTZ); err != nil {
+		return nil, fmt.Errorf("invalid PARTNER_TZ %q: %w", c.PartnerTZ, err)
 	}
 
 	return c, nil
