@@ -23,8 +23,25 @@ type fakeCleaningService struct {
 	gotDate      *time.Time
 	gotSlot      model.CleaningSlot
 
-	result *model.CleaningRequest
-	err    error
+	gotOperatorID int64
+	gotCampusID   int64
+	gotFilter     model.TaskFilter
+	gotTaskID     int64
+	gotUserID     int64
+	gotResidence  int64
+
+	result        *model.CleaningRequest
+	err           error
+	requests      []model.CleaningRequest
+	requestsErr   error
+	shifts        []model.CleaningShift
+	shiftsErr     error
+	tasks         []model.CleaningTask
+	tasksErr      error
+	task          *model.CleaningTask
+	taskErr       error
+	assignment    *model.HousekeeperAssignment
+	assignmentErr error
 }
 
 func (f *fakeCleaningService) CreateCleaningRequest(
@@ -41,6 +58,47 @@ func (f *fakeCleaningService) CreateCleaningRequest(
 		f.gotDate = &d
 	}
 	return f.result, f.err
+}
+
+func (f *fakeCleaningService) ListCleaningRequests(_ context.Context, studentID int64) ([]model.CleaningRequest, error) {
+	f.gotStudentID = studentID
+	return f.requests, f.requestsErr
+}
+
+func (f *fakeCleaningService) ListShiftsForOperator(_ context.Context, operatorID int64, date *time.Time) ([]model.CleaningShift, error) {
+	f.gotOperatorID = operatorID
+	f.gotDate = date
+	return f.shifts, f.shiftsErr
+}
+
+func (f *fakeCleaningService) ListTasksForOperator(_ context.Context, operatorID int64, filter model.TaskFilter) ([]model.CleaningTask, error) {
+	f.gotOperatorID = operatorID
+	f.gotFilter = filter
+	return f.tasks, f.tasksErr
+}
+
+func (f *fakeCleaningService) ListTasksForSupervisor(_ context.Context, campusID int64, filter model.TaskFilter) ([]model.CleaningTask, error) {
+	f.gotCampusID = campusID
+	f.gotFilter = filter
+	return f.tasks, f.tasksErr
+}
+
+func (f *fakeCleaningService) StartTask(_ context.Context, taskID, operatorID int64) (*model.CleaningTask, error) {
+	f.gotTaskID = taskID
+	f.gotOperatorID = operatorID
+	return f.task, f.taskErr
+}
+
+func (f *fakeCleaningService) CompleteTask(_ context.Context, taskID, operatorID int64) (*model.CleaningTask, error) {
+	f.gotTaskID = taskID
+	f.gotOperatorID = operatorID
+	return f.task, f.taskErr
+}
+
+func (f *fakeCleaningService) AssignHousekeeper(_ context.Context, userID, residenceID int64) (*model.HousekeeperAssignment, error) {
+	f.gotUserID = userID
+	f.gotResidence = residenceID
+	return f.assignment, f.assignmentErr
 }
 
 func cleaningRouter(svc CleaningService, claims *Claims) *gin.Engine {

@@ -18,6 +18,13 @@ type CleaningService interface {
 		scheduledDate *time.Time,
 		slot model.CleaningSlot,
 	) (*model.CleaningRequest, error)
+	ListCleaningRequests(ctx context.Context, studentID int64) ([]model.CleaningRequest, error)
+	ListShiftsForOperator(ctx context.Context, operatorID int64, date *time.Time) ([]model.CleaningShift, error)
+	ListTasksForOperator(ctx context.Context, operatorID int64, filter model.TaskFilter) ([]model.CleaningTask, error)
+	ListTasksForSupervisor(ctx context.Context, campusID int64, filter model.TaskFilter) ([]model.CleaningTask, error)
+	StartTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
+	CompleteTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
+	AssignHousekeeper(ctx context.Context, userID, residenceID int64) (*model.HousekeeperAssignment, error)
 }
 
 // Handler implements the generated ServerInterface. Only
@@ -40,31 +47,7 @@ func (h *Handler) Healthz(c *gin.Context) {
 
 // --- Stubs for endpoints outside this PR --------------------------------
 
-func (h *Handler) ListCleaningTasks(c *gin.Context, params ListCleaningTasksParams) {
-	notImplemented(c)
-}
-
-func (h *Handler) CompleteCleaningTask(c *gin.Context, taskId int64) {
-	notImplemented(c)
-}
-
-func (h *Handler) StartCleaningTask(c *gin.Context, taskId int64) {
-	notImplemented(c)
-}
-
 func (h *Handler) ListDormUnits(c *gin.Context, params ListDormUnitsParams) {
-	notImplemented(c)
-}
-
-func (h *Handler) AssignHousekeeper(c *gin.Context) {
-	notImplemented(c)
-}
-
-func (h *Handler) ListMyCleaningRequests(c *gin.Context) {
-	notImplemented(c)
-}
-
-func (h *Handler) ListMyShifts(c *gin.Context, params ListMyShiftsParams) {
 	notImplemented(c)
 }
 

@@ -18,6 +18,10 @@ type fakeCleaningRepo struct {
 	gotYear      int
 	gotWeek      int
 
+	gotOperatorID int64
+	gotCampusID   int64
+	gotFilter     model.TaskFilter
+
 	result *model.CleaningRequest
 	err    error
 }
@@ -36,6 +40,43 @@ func (f *fakeCleaningRepo) CreateFromActiveStay(
 	f.gotYear = isoYear
 	f.gotWeek = isoWeek
 	return f.result, f.err
+}
+
+func (f *fakeCleaningRepo) ListRequestsByStudent(_ context.Context, studentID int64) ([]model.CleaningRequest, error) {
+	f.gotStudentID = studentID
+	return nil, nil
+}
+
+func (f *fakeCleaningRepo) ListShiftsByOperator(_ context.Context, operatorID int64, shiftDate time.Time) ([]model.CleaningShift, error) {
+	f.gotOperatorID = operatorID
+	f.gotDate = shiftDate
+	return nil, nil
+}
+
+func (f *fakeCleaningRepo) ListTasksForOperator(_ context.Context, operatorID int64, filter model.TaskFilter) ([]model.CleaningTask, error) {
+	f.gotOperatorID = operatorID
+	f.gotFilter = filter
+	return nil, nil
+}
+
+func (f *fakeCleaningRepo) ListTasksForSupervisor(_ context.Context, campusID int64, filter model.TaskFilter) ([]model.CleaningTask, error) {
+	f.gotCampusID = campusID
+	f.gotFilter = filter
+	return nil, nil
+}
+
+func (f *fakeCleaningRepo) StartTask(_ context.Context, taskID, operatorID int64) (*model.CleaningTask, error) {
+	f.gotOperatorID = operatorID
+	return nil, nil
+}
+
+func (f *fakeCleaningRepo) CompleteTask(_ context.Context, taskID, operatorID int64) (*model.CleaningTask, error) {
+	f.gotOperatorID = operatorID
+	return nil, nil
+}
+
+func (f *fakeCleaningRepo) AssignHousekeeper(_ context.Context, userID, residenceID int64) (*model.HousekeeperAssignment, error) {
+	return nil, nil
 }
 
 func fixedService(repo *fakeCleaningRepo, now time.Time) *CleaningService {
@@ -143,6 +184,35 @@ func TestCreateCleaningRequestPropagatesRepositoryError(t *testing.T) {
 	_, err := svc.CreateCleaningRequest(context.Background(), 42, nil, model.CleaningSlotMorning)
 	if !errors.Is(err, model.ErrNoActiveStay) {
 		t.Fatalf("error = %v, want ErrNoActiveStay", err)
+	}
+}
+
+func TestListShiftsForOperatorDefaultsToToday(t *testing.T) {
+	repo := &fakeCleaningRepo{}
+	now := time.Date(2027, time.January, 4, 10, 0, 0, 0, time.FixedZone("Casa", 3600))
+	svc := fixedService(repo, now)
+
+	if _, err := svc.ListShiftsForOperator(context.Background(), 42, nil); err != nil {
+		t.Fatalf("ListShiftsForOperator() error = %v", err)
+	}
+	if repo.gotOperatorID != 42 {
+		t.Errorf("operator id = %d, want 42", repo.gotOperatorID)
+	}
+	if want := date(2027, time.January, 4); !repo.gotDate.Equal(want) {
+		t.Errorf("shift date = %s, want %s", repo.gotDate, want)
+	}
+}
+
+func TestListShiftsForOperatorUsesProvidedDate(t *testing.T) {
+	repo := &fakeCleaningRepo{}
+	svc := fixedService(repo, time.Date(2027, time.January, 4, 10, 0, 0, 0, time.FixedZone("Casa", 3600)))
+	provided := date(2027, time.January, 10)
+
+	if _, err := svc.ListShiftsForOperator(context.Background(), 42, &provided); err != nil {
+		t.Fatalf("ListShiftsForOperator() error = %v", err)
+	}
+	if want := date(2027, time.January, 10); !repo.gotDate.Equal(want) {
+		t.Errorf("shift date = %s, want %s", repo.gotDate, want)
 	}
 }
 

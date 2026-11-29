@@ -27,18 +27,13 @@ func NewCleaningRepository(pool *pgxpool.Pool) *CleaningRepository {
 // Queries
 // ---------------------------------------------------------------------------
 
-
-
 // The scope (operator id / campus id) is a mandatory first argument, never a
 // filter. shiftId/status/dormUnitId are AND-ed with it, so passing another
 // operator's shiftId can only narrow the result to nothing.
 
-
-
 // getTaskForUpdateQuery is the ownership + state read used by start/complete.
 // OF t locks only the task row, not the shift. No rows means "not found or not
 // yours", which the handler must map to 404 without leaking which one.
-
 
 // ---------------------------------------------------------------------------
 // createCleaningRequest
@@ -71,8 +66,10 @@ func (r *CleaningRepository) CreateFromActiveStay(
 		          status, year, iso_week, created_at, updated_at;
 	`
 
+	// Pass the civil date as an ISO string: casting a time.Time to DATE uses
+	// the database session timezone, which could shift the day.
 	req, err := scanCleaningRequest(r.pool.QueryRow(ctx, createCleaningRequestQuery,
-		studentID, scheduledDate, slot, isoYear, isoWeek,
+		studentID, scheduledDate.Format("2006-01-02"), slot, isoYear, isoWeek,
 	))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -135,7 +132,6 @@ func (r *CleaningRepository) ListShiftsByOperator(
 	shiftDate time.Time,
 ) ([]model.CleaningShift, error) {
 
-
 	const listShiftsByOperatorQuery = `
 		SELECT id, operator_id, supervisor_id, campus_id, shift_date,
 		       start_time::text, end_time::text, status, created_at, updated_at
@@ -145,7 +141,7 @@ func (r *CleaningRepository) ListShiftsByOperator(
 		ORDER BY start_time, id;
 	`
 
-	rows, err := r.pool.Query(ctx, listShiftsByOperatorQuery, operatorID, shiftDate)
+	rows, err := r.pool.Query(ctx, listShiftsByOperatorQuery, operatorID, shiftDate.Format("2006-01-02"))
 	if err != nil {
 		return nil, fmt.Errorf("list cleaning shifts: %w", err)
 	}
@@ -307,7 +303,7 @@ func (r *CleaningRepository) transitionTask(
 		return nil, fmt.Errorf("begin task transition: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	
+
 	const getTaskForUpdateQuery = `
 		SELECT t.id, t.shift_id, t.dorm_unit_id, t.cleaning_request_id,
 		       t.task_order, t.status, t.completed_at, t.notes,
@@ -318,7 +314,7 @@ func (r *CleaningRepository) transitionTask(
 		  AND s.operator_id = $2
 		FOR UPDATE OF t;
 	`
-	
+
 	task, err := scanTask(tx.QueryRow(ctx, getTaskForUpdateQuery, taskID, operatorID))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

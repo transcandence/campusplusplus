@@ -70,40 +70,21 @@ func run() error {
 	}()
 
 	// 2. Define seed users
-	users := []seedUser{
-		{
-			FirstName:   "Sara",
-			LastName:    "Benali",
-			Email:       "sara.benali@campus.ma",
-			Phone:       "+212600000001",
-			Affiliation: "1337",
-			Role:        "student",
-			Gender:      "female",
-			Password:    "Sara@benali1234",
-		},
-		{
-			FirstName:   "Karim",
-			LastName:    "Alami",
-			Email:       "worker@campus.ma",
-			Phone:       "+212600000002",
-			Affiliation: "um6p",
-			Role:        "worker",
-			WorkerRole:  strPtr("housekeeper_operator"),
-			Gender:      "male",
-			Password:    "Worker@123456",
-		},
-		{
-			FirstName:   "Admin",
-			LastName:    "System",
-			Email:       "admin@campus.ma",
-			Phone:       "+212600000003",
-			Affiliation: "um6p",
-			Role:        "admin",
-			Gender:      "other",
-			Password:    "Admin@123456",
-		},
-	}
+	users := make([]seedUser, 0, 1000)
 
+	for i := 1; i <= 1000; i++ {
+	    users = append(users, seedUser{
+	        FirstName:   fmt.Sprintf("student%d", i),
+	        LastName:    fmt.Sprintf("student%d", i),
+	        Email:       fmt.Sprintf("student%d@campus.ma", i),
+	        Phone:       fmt.Sprintf("+212600%06d", i),
+	        Affiliation: "1337",
+	        Role:        "student",
+	        Gender:      "other",
+	        Password:    "Student@123456",
+	    })
+	}
+	
 	const upsertUserQuery = `
 		INSERT INTO users (
 			first_name, last_name, email, phone_number,
