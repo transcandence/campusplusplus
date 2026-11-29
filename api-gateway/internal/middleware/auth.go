@@ -15,15 +15,19 @@ import (
 var logger = slog.New(slog.NewJSONHandler(os.Stdout, nil))
 
 type ProblemDetails struct {
-	Type     string `json:"type"`
-	Title    string `json:"title"`
-	Status   int    `json:"status"`
-	Detail   string `json:"detail"`
-	Instance string `json:"instance"`
+	Type      string `json:"type"`
+	Title     string `json:"title"`
+	Status    int    `json:"status"`
+	Code      string `json:"code"`
+	Detail    string `json:"detail"`
+	Instance  string `json:"instance,omitempty"`
+	RequestID string `json:"requestId"`
 }
 
 func isPublicRoute(Method, Path string) bool {
 	switch {
+	case Method == http.MethodPost && Path == "/api/v1/identity/auth/logout":
+		return true
 	case Method == http.MethodPost && Path == "/api/v1/identity/auth/login":
 		return true
 	case Method == http.MethodPost && Path == "/api/v1/identity/auth/refresh":
@@ -38,14 +42,26 @@ func isPublicRoute(Method, Path string) bool {
 }
 
 func writeProblem401(w http.ResponseWriter, r *http.Request, detail string) {
-	problem := ProblemDetails{
-		Type:     "https://datatracker.ietf.org/doc/html/rfc9110#section-15.5.2",
-		Title:    "Unauthorized",
-		Status:   http.StatusUnauthorized,
-		Detail:   detail,
-		Instance: r.URL.Path,
+	requestID := r.Header.Get("X-Request-Id")
+
+	if requestID == "" {
+		requestID = "unknown"
 	}
+
+	problem := ProblemDetails{
+		Type:      "https://api.campus.ma/errors/unauthorized",
+		Title:     "Unauthorized",
+		Status:    http.StatusUnauthorized,
+		Code:      "invalid_token",
+		Detail:    detail,
+		Instance:  r.URL.Path,
+		RequestID: requestID,
+	}
+
 	w.Header().Set("Content-Type", "application/problem+json")
+	w.Header().Set("X-Request-Id", requestID)
+	w.Header().Set("WWW-Authenticate", `Bearer realm="campus-api"`)
+
 	w.WriteHeader(http.StatusUnauthorized)
 	json.NewEncoder(w).Encode(problem)
 }
