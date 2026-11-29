@@ -1,0 +1,8 @@
+# buf.yaml
+version: v2
+modules:
+  - path: services/identity/contracts/proto
+lint:
+  use: [STANDARD]
+breaking:
+  use: [FILE]
