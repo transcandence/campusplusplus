@@ -62,7 +62,7 @@ export function createHttpClient(
     {
       refreshPromise = (async () => {
         const tokens = await send<TokenResponse>(
-          "/auth/refresh",
+          "/identity/auth/refresh",
           {
             method: "POST",
           },

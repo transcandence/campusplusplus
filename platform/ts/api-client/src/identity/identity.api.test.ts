@@ -33,7 +33,7 @@ describe("Identity API", () => {
     expect(result).toEqual(tokens);
 
     expect(request).toHaveBeenCalledWith(
-      "/auth/login",
+      "/identity/auth/login",
       {
         method: "POST",
         body: JSON.stringify({
@@ -59,7 +59,7 @@ describe("Identity API", () => {
     const result = await identityApi.getMe();
 
     expect(result).toEqual(user);
-    expect(request).toHaveBeenCalledWith("/me");
+    expect(request).toHaveBeenCalledWith("/identity/me");
   });
 
   it("should logout and clear tokens", async () => {
@@ -68,7 +68,7 @@ describe("Identity API", () => {
     await identityApi.logout();
 
     expect(request).toHaveBeenCalledWith(
-      "/auth/logout",
+      "/identity/auth/logout",
       {
         method: "POST",
         credentials: "include",
@@ -93,7 +93,7 @@ describe("Identity API", () => {
     await identityApi.logoutAll();
 
     expect(request).toHaveBeenCalledWith(
-      "/auth/logout-all",
+      "/identity/auth/logout-all",
       { method: "POST" },
     );
 
