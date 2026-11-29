@@ -9,9 +9,10 @@ GEN_PROTO_DIR = platform/go/gen
 
 ##@ Secrets
 SECRETS_DIR ?= infra/compose/secrets
-JWT_PRIV    := $(SECRETS_DIR)/jwt_private_key.pem
-JWT_PUB     := $(SECRETS_DIR)/jwt_public_key.pem
-JWT_BITS    ?= 2048
+JWT_PRIV       := $(SECRETS_DIR)/jwt_private_key.pem
+JWT_PUB        := $(SECRETS_DIR)/jwt_public_key.pem
+INTERNAL_TOKEN := $(SECRETS_DIR)/internal_token
+JWT_BITS       ?= 2048
 
 # --- Tools & Binaries ---
 DOCKER_COMPOSE ?= docker compose
@@ -58,7 +59,7 @@ help:
 	@printf '  make test-service-identity\n'
 	@printf '  make migrate-up-housing\n\n'
 
-secrets: $(JWT_PRIV) $(JWT_PUB) ## Create dev JWT keys if missing (never overwrites)
+secrets: $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN) ## Create dev keys and the internal service token if missing (never overwrites)
 
 $(JWT_PRIV):
 	@mkdir -p $(SECRETS_DIR)
@@ -72,8 +73,17 @@ $(JWT_PUB): $(JWT_PRIV)
 	@openssl pkey -in $(JWT_PRIV) -pubout -out $@
 	@chmod 644 $@
 
-secrets-clean: ## Delete dev keys (invalidates every token issued with them)
-	rm -f $(JWT_PRIV) $(JWT_PUB)
+# Shared secret authenticating service-to-service gRPC calls. Generated once and
+# mounted into identity and housing; 0600 because it is never public material.
+# `tr -d '\n'` keeps the file exactly 64 hex chars so readers need no trimming.
+$(INTERNAL_TOKEN):
+	@mkdir -p $(SECRETS_DIR)
+	@echo "Generating internal service token -> $@"
+	@openssl rand -hex 32 | tr -d '\n' > $@
+	@chmod 600 $@
+
+secrets-clean: ## Delete dev keys and the internal token (invalidates issued tokens)
+	rm -f $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN)
 
 ##@ Lifecycle
 build: secrets ## Ensure secrets exist, then build images

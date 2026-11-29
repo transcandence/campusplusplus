@@ -24,15 +24,18 @@ services:
       - "4040:8080"
     expose:
       - "8080"
+      - "9090"
     env_file:
       - ../../services/identity/api/.env.docker
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_identity?sslmode=disable
       JWT_PRIVATE_KEY_PATH: /run/secrets/jwt_private_key
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
+      INTERNAL_TOKEN_PATH: /run/secrets/internal_token
     secrets:
       - jwt_private_key
       - jwt_public_key
+      - internal_token
     depends_on:
       identity-migrate:
         condition: service_completed_successfully
@@ -118,7 +121,7 @@ services:
     restart: "no"
     profiles: [housing, all]
     networks: [app_net]
-    
+
   postgres:
     image: postgres:17
     env_file:
@@ -138,12 +141,12 @@ services:
       timeout: 3s
       retries: 10
       start_period: 30s
-      
+
   nginx:
     build:
       context: ./nginx
       dockerfile: Dockerfile
-    ports: 
+    ports:
       - "80:80"
       - "443:443"
     depends_on:
@@ -163,6 +166,8 @@ secrets:
     file: ./secrets/jwt_private_key.pem
   jwt_public_key:
     file: ./secrets/jwt_public_key.pem
+  internal_token:
+    file: ./secrets/internal_token
 
 volumes:
   postgres_data:

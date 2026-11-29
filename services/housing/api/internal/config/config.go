@@ -6,18 +6,22 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"time"
 
 	"github.com/joho/godotenv"
 )
 
 type Config struct {
-	HTTPAddr          string
-	Env               string
-	DatabaseURL       string
-	DBMaxConns        int
-	JWTPublicKeyPath  string
-	LogLevel          string
-	MigrationsDir     string
+	HTTPAddr         string
+	Env              string
+	DatabaseURL      string
+	DBMaxConns       int
+	JWTPublicKeyPath string
+	LogLevel         string
+	MigrationsDir    string
+	IdentityGRPCAddr string
+	InternalToken    string
+	IdentityTimeout  time.Duration
 }
 
 func Load() (*Config, error) {
@@ -33,10 +37,16 @@ func Load() (*Config, error) {
 		JWTPublicKeyPath: getenv("JWT_PUBLIC_KEY_PATH", "public.pem"),
 		LogLevel:         getenv("LOG_LEVEL", "info"),
 		MigrationsDir:    getenv("MIGRATIONS_DIR", "migrations"),
+		IdentityGRPCAddr: os.Getenv("IDENTITY_GRPC_ADDR"),
+		InternalToken:    os.Getenv("INTERNAL_TOKEN"),
 	}
 
 	if c.DatabaseURL == "" {
 		return nil, fmt.Errorf("DATABASE_URL is required")
+	}
+	var err error
+	if c.IdentityTimeout, err = getenvDuration("IDENTITY_GRPC_TIMEOUT", 200*time.Millisecond); err != nil {
+		return nil, fmt.Errorf("IDENTITY_GRPC_TIMEOUT: %w", err)
 	}
 
 	return c, nil
@@ -67,4 +77,16 @@ func getenvInt(key string, fallback int) int {
 		return fallback
 	}
 	return n
+}
+
+func getenvDuration(key string, fallback time.Duration) (time.Duration, error) {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback, nil
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		return 0, fmt.Errorf("invalid duration %q: %w", v, err)
+	}
+	return d, nil
 }

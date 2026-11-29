@@ -6,6 +6,11 @@ import (
 )
 
 var (
+	ErrStudentNotFound      = errors.New("student not found")
+	ErrDirectoryUnavailable = errors.New("identity directory unavailable")
+)
+
+var (
 	ErrStayNotFound        = errors.New("stay not found")
 	ErrUnitNotFound        = errors.New("dorm unit not found")
 	ErrUnitNotLiving       = errors.New("dorm unit is not a living unit")
