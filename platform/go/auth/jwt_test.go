@@ -21,6 +21,7 @@ func TestGenerateAccessTokenUsesRS256AndNumericCampusID(t *testing.T) {
 		7,
 		3,
 		"student",
+		"",
 		uuid.New(),
 		time.Minute,
 		privateKey,

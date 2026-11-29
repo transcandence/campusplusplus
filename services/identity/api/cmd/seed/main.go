@@ -1,4 +1,3 @@
-
 // Command seed populates the identity database with predictable dev data.
 // Safe to run repeatedly (idempotent).
 package main
