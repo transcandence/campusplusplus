@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -60,7 +61,17 @@ func run() error {
 
 	stayService := service.NewStays(stayRepo, inventoryRepo, nil)
 	inventoryService := service.NewInventory(inventoryRepo)
-	h := handler.NewStaysHandler(stayService, inventoryService)
+
+	loc, err := time.LoadLocation("Africa/Casablanca")
+	if err != nil {
+		loc = time.UTC
+	}
+	cleaningRepo := repository.NewCleaningRepository(dbPool)
+	cleaningService := service.NewCleaningService(cleaningRepo, loc)
+
+	cleaningHandler := handler.NewHandler(cleaningService)
+	staysHandler := handler.NewStaysHandler(stayService, inventoryService)
+	h := handler.NewAPIHandler(cleaningHandler, staysHandler)
 
 	if cfg.Env == "prod" {
 		gin.SetMode(gin.ReleaseMode)

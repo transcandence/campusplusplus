@@ -1,10 +1,6 @@
 package handler
 
-import (
-	"net/http"
-
-	"github.com/gin-gonic/gin"
-)
+import "github.com/gin-gonic/gin"
 
 func (h *StaysHandler) CreateCleaningRequest(c *gin.Context) { notImplemented(c) }
 func (h *StaysHandler) ListCleaningTasks(c *gin.Context, _ ListCleaningTasksParams) {
@@ -18,6 +14,6 @@ func (h *StaysHandler) ListMyShifts(c *gin.Context, _ ListMyShiftsParams) {
 	notImplemented(c)
 }
 
-func notImplemented(c *gin.Context) {
-	respondProblem(c, http.StatusNotImplemented, "not_implemented", "Cleaning operations are not implemented yet")
-}
+// func notImplemented(c *gin.Context) {
+// 	respondProblem(c, http.StatusNotImplemented, "not_implemented", "Cleaning operations are not implemented yet")
+// }

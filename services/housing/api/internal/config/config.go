@@ -11,13 +11,13 @@ import (
 )
 
 type Config struct {
-	HTTPAddr          string
-	Env               string
-	DatabaseURL       string
-	DBMaxConns        int
-	JWTPublicKeyPath  string
-	LogLevel          string
-	MigrationsDir     string
+	HTTPAddr         string
+	Env              string
+	DatabaseURL      string
+	DBMaxConns       int
+	JWTPublicKeyPath string
+	LogLevel         string
+	MigrationsDir    string
 }
 
 func Load() (*Config, error) {

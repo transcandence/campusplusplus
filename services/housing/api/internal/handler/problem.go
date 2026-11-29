@@ -4,8 +4,6 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
-	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // FieldError is the internal shape used by handlers to build the RFC 9457
@@ -16,17 +14,11 @@ type FieldError struct {
 	Message string
 }
 
-// RespondProblem writes an RFC 9457 Problem Details response.
+// RespondProblem writes an RFC 9457 Problem Details response. It delegates to
+// the middleware helper so the X-Request-Id header and WWW-Authenticate are
+// handled consistently with the auth middleware.
 func RespondProblem(c *gin.Context, status int, code, detail string) {
-	c.Header("Content-Type", "application/problem+json")
-	c.JSON(status, Problem{
-		Type:      "about:blank",
-		Title:     http.StatusText(status),
-		Status:    status,
-		Code:      &code,
-		Detail:    &detail,
-		RequestId: requestID(c),
-	})
+	respondProblem(c, status, code, detail)
 }
 
 // RespondValidationProblem writes a ValidationProblem (422) with the required
@@ -66,18 +58,6 @@ func RespondValidationProblem(c *gin.Context, status int, code, detail string, f
 
 	c.Header("Content-Type", "application/problem+json")
 	c.JSON(status, p)
-}
-
-func requestID(c *gin.Context) *openapi_types.UUID {
-	raw := c.GetString("requestId")
-	if raw == "" {
-		return nil
-	}
-	id, err := uuid.Parse(raw)
-	if err != nil {
-		return nil
-	}
-	return &id
 }
 
 func notImplemented(c *gin.Context) {

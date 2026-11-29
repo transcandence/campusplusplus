@@ -22,7 +22,9 @@ WORKDIR /src/services/housing/api
 RUN go build -trimpath -ldflags="-s -w" \
     -o /out/server ./cmd/server/ \
     && go build -trimpath -ldflags="-s -w" \
-    -o /out/migrate ./cmd/migrate/main.go
+    -o /out/migrate ./cmd/migrate/main.go \
+    && go build -trimpath -ldflags="-s -w" \
+    -o /out/seed ./cmd/seed/
 
 
 FROM alpine:3.22 AS runtime
