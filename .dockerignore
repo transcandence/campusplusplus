@@ -1,6 +1,5 @@
 .git
 .github
 node_modules
-frontend
 services/transport
 *.md

@@ -4,7 +4,7 @@ services:
       context: ../..
       dockerfile: api-gateway/Dockerfile
     ports:
-      - "8080:8080"
+      - ":8080"
     env_file:
       - ../../api-gateway/.env.docker
     environment:
@@ -171,6 +171,18 @@ services:
       - all
     networks:
       - app_net
+  frontend:
+    build:
+      context: ../..
+      dockerfile: frontend/Dockerfile
+    container_name: campus-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: development
+    networks:
+      - app_net
+
 
 secrets:
   jwt_private_key:
@@ -180,6 +192,7 @@ secrets:
 
 volumes:
   postgres_data:
+  
 
 networks:
   app_net:

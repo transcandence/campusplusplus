@@ -1,0 +1,428 @@
+/* Form-level styles only. Page layout (centering, card) lives in
+   src/app/(auth)/register/page.module.css. Values come from the generated
+   tokens (src/styles/generated/tokens.css); light/dark switches via .dark. */
+
+.form {
+  width: 100%;
+  min-width: 0;
+  font-family: var(--typography-font-family-primary);
+}
+
+/* ---------- Heading ---------- */
+
+.heading {
+  margin-bottom: var(--spacing-8);
+  text-align: center;
+}
+
+.title {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--typography-font-size-2xl);
+  font-weight: var(--typography-font-weight-bold);
+  line-height: var(--typography-line-height-tight);
+  letter-spacing: -0.01em;
+}
+
+.subtitle {
+  margin: var(--spacing-2) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--typography-font-size-sm);
+  line-height: var(--typography-line-height-normal);
+}
+
+/* ---------- Layout of fields ---------- */
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing-4) + var(--spacing-1)); /* 20px between groups */
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.formGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+
+.label {
+  color: var(--color-text-primary);
+  font-size: var(--typography-font-size-sm);
+  font-weight: var(--typography-font-weight-semibold);
+  line-height: var(--typography-line-height-normal);
+}
+
+.helper {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--typography-font-size-xs);
+  line-height: var(--typography-line-height-normal);
+}
+
+/* ---------- Text / password fields ---------- */
+
+.field,
+.selectButton {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  width: 100%;
+  height: var(--component-input-height);
+  min-height: var(--component-input-height);
+  padding: 0 var(--spacing-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-background-page);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--component-input-font-size);
+  transition:
+    border-color var(--motion-duration) var(--motion-easing),
+    box-shadow var(--motion-duration) var(--motion-easing);
+}
+
+.field:focus-within,
+.selectButton:focus-visible {
+  border-color: var(--color-focus-ring);
+  box-shadow: 0 0 0 3px var(--color-focus-glow);
+  outline: none;
+}
+
+.fieldIcon {
+  flex-shrink: 0;
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+  color: var(--color-text-secondary);
+}
+
+.input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--component-input-font-size); /* 16px: no iOS zoom on focus */
+  line-height: var(--typography-line-height-normal);
+}
+
+.input::placeholder {
+  color: var(--color-text-secondary);
+  opacity: 0.8;
+}
+
+.passwordToggle {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  margin-right: calc(var(--spacing-1) * -1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: color var(--motion-duration) var(--motion-easing);
+}
+
+.passwordToggle:hover {
+  color: var(--color-text-primary);
+}
+
+.passwordToggle:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.passwordToggleIcon {
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+}
+
+/* ---------- Password rules and match feedback ---------- */
+
+.passwordRules {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+}
+
+.passwordRule {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  font-size: var(--typography-font-size-xs);
+  line-height: var(--typography-line-height-normal);
+}
+
+.ruleIcon {
+  flex-shrink: 0;
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
+}
+
+.ruleValid {
+  color: var(--color-status-success-text);
+}
+
+.ruleInvalid {
+  color: var(--color-text-secondary);
+}
+
+.passwordFeedback {
+  margin: 0;
+  font-size: var(--typography-font-size-xs);
+  font-weight: var(--typography-font-weight-medium);
+  line-height: var(--typography-line-height-normal);
+}
+
+.feedbackValid {
+  color: var(--color-status-success-text);
+}
+
+.feedbackInvalid {
+  color: var(--color-status-error-text);
+}
+
+/* ---------- Custom dropdown ---------- */
+
+.selectWrapper {
+  position: relative;
+  width: 100%;
+}
+
+.selectButton {
+  cursor: pointer;
+  text-align: left;
+}
+
+.selectText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selectTextPlaceholder {
+  color: var(--color-text-secondary);
+}
+
+.selectTextSelected {
+  color: var(--color-text-primary);
+}
+
+.chevron {
+  flex-shrink: 0;
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
+  color: var(--color-text-secondary);
+  transition: transform var(--motion-duration) var(--motion-easing);
+}
+
+.chevronOpen {
+  transform: rotate(180deg);
+}
+
+.optionsList {
+  position: absolute;
+  top: calc(100% + var(--spacing-1));
+  right: 0;
+  left: 0;
+  z-index: 20;
+  max-height: 14rem;
+  margin: 0;
+  padding: var(--spacing-1);
+  overflow-y: auto;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  background: var(--color-background-elevated);
+  box-shadow: var(--shadow-card-hover);
+  list-style: none;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  padding: var(--spacing-2) var(--spacing-3);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  font-size: var(--typography-font-size-sm);
+  cursor: pointer;
+}
+
+.optionActive {
+  background: var(--color-background-surface);
+}
+
+.optionSelected {
+  background: var(--color-background-surface);
+  color: var(--color-text-link);
+  font-weight: var(--typography-font-weight-semibold);
+}
+
+.optionCheck {
+  flex-shrink: 0;
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
+}
+
+/* ---------- Status messages ---------- */
+
+.errorMessage,
+.successMessage {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-2);
+  padding: var(--component-status-message-padding);
+  border-radius: var(--component-status-message-border-radius);
+  font-size: var(--typography-font-size-sm);
+  font-weight: var(--typography-font-weight-semibold);
+  line-height: var(--typography-line-height-normal);
+}
+
+.errorMessage {
+  background: var(--color-status-error-background);
+  color: var(--color-status-error-text);
+}
+
+.successMessage {
+  background: var(--color-status-success-background);
+  color: var(--color-status-success-text);
+}
+
+.messageIcon {
+  flex-shrink: 0;
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+}
+
+/* ---------- Submit ---------- */
+
+.submitButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
+  width: 100%;
+  min-height: var(--component-button-min-height);
+  margin-top: var(--spacing-2);
+  padding: var(--spacing-4) var(--component-button-padding-x);
+  border: 0;
+  border-radius: var(--radius-xl);
+  background: var(--color-action-primary-background);
+  color: var(--color-action-primary-text);
+  font: inherit;
+  font-size: var(--typography-font-size-md);
+  font-weight: var(--typography-font-weight-bold);
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration) var(--motion-easing),
+    transform var(--motion-duration) var(--motion-easing);
+}
+
+.submitButton:hover:not(:disabled) {
+  background: var(--color-action-primary-background-hover);
+  transform: translateY(var(--motion-button-hover-lift));
+}
+
+.submitButton:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Stay clearly visible while disabled (the disabled background token equals
+   the card color in dark mode); just dim it like the original design. */
+.submitButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.submitButton[aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.8;
+}
+
+.submitArrow {
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+  transition: transform var(--motion-duration) var(--motion-easing);
+}
+
+.submitButton:hover:not(:disabled) .submitArrow {
+  transform: translateX(var(--spacing-1));
+}
+
+.spinner {
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+  animation: spin var(--motion-spinner-duration) linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- Footer prompt ---------- */
+
+.loginPrompt {
+  margin: var(--spacing-2) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--typography-font-size-sm);
+  font-weight: var(--typography-font-weight-medium);
+  text-align: center;
+}
+
+.loginLink {
+  color: var(--color-text-link);
+  text-decoration: none;
+}
+
+.loginLink:hover {
+  text-decoration: underline;
+}
+
+.loginLink:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* ---------- Responsive / motion ---------- */
+
+@media (max-width: 640px) {
+  .title {
+    font-size: var(--typography-font-size-xl);
+  }
+
+  .heading {
+    margin-bottom: var(--spacing-6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .submitButton:hover:not(:disabled),
+  .submitButton:hover:not(:disabled) .submitArrow {
+    transform: none;
+  }
+
+  .spinner {
+    animation-duration: 2s;
+  }
+}

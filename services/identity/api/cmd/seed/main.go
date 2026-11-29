@@ -1,3 +1,4 @@
+
 // Command seed populates the identity database with predictable dev data.
 // Safe to run repeatedly (idempotent).
 package main
@@ -120,9 +121,9 @@ func run() error {
 		return id, err
 	}
 
-	// 2. Named users used by identity and housing manuals/tests.
-	// Phones +2126000000xx; generated students use +2127000000xx to avoid
-	// collisions on the unique phone constraint.
+	// 2. Named users used by the identity and housing manuals/tests.
+	// Phone numbers live in the +2126000000xx range; generated students use
+	// +2127000000xx so the two sets can never collide on the unique phone.
 	namedUsers := []seedUser{
 		{
 			FirstName: "Sara", LastName: "Benali",
@@ -178,8 +179,8 @@ func run() error {
 	}
 
 	// 3. Bulk dev students. SEED_STUDENT_COUNT overrides the default.
-	// They share one password, so one bcrypt hash is enough. Hashing 1000
-	// times would exceed any reasonable seed timeout.
+	// They all share the same password, so one bcrypt hash is enough: hashing
+	// 1000 times would exceed any reasonable seed timeout.
 	studentCount := envInt("SEED_STUDENT_COUNT", 1000)
 	if studentCount < 0 {
 		studentCount = 0
