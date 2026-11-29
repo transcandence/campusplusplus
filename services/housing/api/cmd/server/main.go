@@ -1,3 +1,93 @@
 package main
 
-func main() {}
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/transcandence/campusplusplus/platform/go/auth"
+	"github.com/transcandence/campusplusplus/services/housing/api/internal/config"
+	"github.com/transcandence/campusplusplus/services/housing/api/internal/handler"
+	"github.com/transcandence/campusplusplus/services/housing/api/internal/repository"
+	"github.com/transcandence/campusplusplus/services/housing/api/internal/service"
+)
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintf(os.Stderr, "server error: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("loading config: %w", err)
+	}
+
+	poolCfg, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("parsing database url: %w", err)
+	}
+	poolCfg.MaxConns = int32(cfg.DBMaxConns)
+	dbPool, err := pgxpool.NewWithConfig(ctx, poolCfg)
+	if err != nil {
+		return fmt.Errorf("connecting to database: %w", err)
+	}
+	defer dbPool.Close()
+	if err := dbPool.Ping(ctx); err != nil {
+		return fmt.Errorf("pinging database: %w", err)
+	}
+
+	publicKey, err := auth.LoadPublicKey(cfg.JWTPublicKeyPath)
+	if err != nil {
+		return fmt.Errorf("loading public key: %w", err)
+	}
+
+	stayRepo := repository.NewStayRepository(dbPool)
+	inventoryRepo := repository.NewInventoryRepository(dbPool)
+
+	stayService := service.NewStays(stayRepo, inventoryRepo, nil)
+	inventoryService := service.NewInventory(inventoryRepo)
+	h := handler.NewStaysHandler(stayService, inventoryService)
+
+	if cfg.Env == "prod" {
+		gin.SetMode(gin.ReleaseMode)
+	}
+	router := gin.New()
+	router.Use(gin.Recovery(), gin.Logger(), handler.RequestIDMiddleware(), handler.CORSMiddleware())
+
+	handler.RegisterHandlersWithOptions(router, h, handler.GinServerOptions{
+		Middlewares:  []handler.MiddlewareFunc{handler.BearerAuthMiddleware(publicKey)},
+		ErrorHandler: handler.CustomErrorHandler,
+	})
+
+	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: router, ReadHeaderTimeout: 5 * time.Second}
+	serverErr := make(chan error, 1)
+	go func() {
+		log.Printf("housing-service listening on %s (env=%s)", cfg.HTTPAddr, cfg.Env)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serverErr <- err
+		}
+	}()
+
+	select {
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		return srv.Shutdown(shutdownCtx)
+	case err := <-serverErr:
+		return fmt.Errorf("server listen: %w", err)
+	}
+}
