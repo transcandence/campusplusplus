@@ -7,6 +7,7 @@ import Link from "next/link";
 import { identityApi } from "../../lib/auth/api";
 import styles from "./register-form.module.css";
 
+
 type RegisterPayload = {
   fullName: string;
   password: string;

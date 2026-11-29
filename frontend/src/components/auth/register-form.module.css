@@ -1,30 +1,44 @@
+/* Form-level styles only. Page layout (centering, card) lives in
+   src/app/(auth)/register/page.module.css. Values come from the generated
+   tokens (src/styles/generated/tokens.css); light/dark switches via .dark. */
+
 .form {
-  width: 80%;
+  width: 100%;
+  min-width: 0;
+  font-family: var(--typography-font-family-primary);
 }
 
+/* ---------- Heading ---------- */
+
 .heading {
-  margin-bottom: 2rem;
+  margin-bottom: var(--spacing-8);
   text-align: center;
 }
 
 .title {
+  margin: 0;
   color: var(--color-text-primary);
-  font-size: 1.875rem;
-  font-weight: 700;
-  letter-spacing: -0.025em;
+  font-size: var(--typography-font-size-2xl);
+  font-weight: var(--typography-font-weight-bold);
+  line-height: var(--typography-line-height-tight);
+  letter-spacing: -0.01em;
 }
 
 .subtitle {
-  margin-top: 0.5rem;
+  margin: var(--spacing-2) 0 0;
   color: var(--color-text-secondary);
-  font-size: 0.875rem;
+  font-size: var(--typography-font-size-sm);
+  line-height: var(--typography-line-height-normal);
 }
+
+/* ---------- Layout of fields ---------- */
 
 .fields {
   display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing-4) + var(--spacing-1)); /* 20px between groups */
+  width: 100%;
   min-width: 0;
-  flex-direction: row-reverse;
-  gap: 1.25rem;
   margin: 0;
   padding: 0;
   border: 0;
@@ -33,89 +47,93 @@
 .formGroup {
   display: flex;
   flex-direction: column;
+  gap: var(--spacing-2);
   min-width: 0;
 }
 
 .label {
-  display: block;
-  margin-bottom: 0.375rem;
   color: var(--color-text-primary);
-  font-size: 0.875rem;
-  font-weight: 600;
+  font-size: var(--typography-font-size-sm);
+  font-weight: var(--typography-font-weight-semibold);
+  line-height: var(--typography-line-height-normal);
 }
 
 .helper {
-  margin-top: 0.5rem;
+  margin: 0;
   color: var(--color-text-secondary);
-  font-size: 0.75rem;
+  font-size: var(--typography-font-size-xs);
+  line-height: var(--typography-line-height-normal);
 }
 
-/* Input fields */
+/* ---------- Text / password fields ---------- */
 
-.field {
+.field,
+.selectButton {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
-  min-height: 3rem;
-  padding: 0.75rem 0.875rem;
-  border: 1px solid var(--color-border-default);
-  border-radius: 0.75rem;
-  background: var(--color-background-elevated);
+  gap: var(--spacing-3);
+  width: 100%;
+  height: var(--component-input-height);
+  min-height: var(--component-input-height);
+  padding: 0 var(--spacing-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-background-page);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--component-input-font-size);
   transition:
-    border-color 150ms ease,
-    box-shadow 150ms ease,
-    background-color 150ms ease;
+    border-color var(--motion-duration) var(--motion-easing),
+    box-shadow var(--motion-duration) var(--motion-easing);
 }
 
-.field:focus-within {
+.field:focus-within,
+.selectButton:focus-visible {
   border-color: var(--color-focus-ring);
   box-shadow: 0 0 0 3px var(--color-focus-glow);
-}
-
-.field:has(:disabled) {
-  cursor: not-allowed;
-  opacity: 0.7;
+  outline: none;
 }
 
 .fieldIcon {
-  width: 1.25rem;
-  height: 1.25rem;
   flex-shrink: 0;
-  color: var(--color-text-disabled);
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+  color: var(--color-text-secondary);
 }
 
 .input {
+  flex: 1;
   width: 100%;
   min-width: 0;
+  padding: 0;
   border: 0;
-  outline: none;
+  outline: 0;
   background: transparent;
   color: var(--color-text-primary);
   font: inherit;
-  font-size: 0.875rem;
+  font-size: var(--component-input-font-size); /* 16px: no iOS zoom on focus */
+  line-height: var(--typography-line-height-normal);
 }
 
 .input::placeholder {
-  color: var(--color-text-disabled);
+  color: var(--color-text-secondary);
+  opacity: 0.8;
 }
-
-.input:focus {
-  outline: none;
-}
-
-/* Password visibility */
 
 .passwordToggle {
   display: grid;
-  width: 1.75rem;
-  height: 1.75rem;
   flex-shrink: 0;
   place-items: center;
+  width: 2rem;
+  height: 2rem;
+  margin-right: calc(var(--spacing-1) * -1);
+  padding: 0;
   border: 0;
-  border-radius: 0.375rem;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
+  transition: color var(--motion-duration) var(--motion-easing);
 }
 
 .passwordToggle:hover {
@@ -128,30 +146,30 @@
 }
 
 .passwordToggleIcon {
-  width: 1.25rem;
-  height: 1.25rem;
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
 }
 
-/* Password requirements */
+/* ---------- Password rules and match feedback ---------- */
 
 .passwordRules {
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
-  margin-top: 0.75rem;
+  gap: var(--spacing-1);
 }
 
 .passwordRule {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  font-size: 0.75rem;
+  gap: var(--spacing-2);
+  font-size: var(--typography-font-size-xs);
+  line-height: var(--typography-line-height-normal);
 }
 
 .ruleIcon {
-  width: 1rem;
-  height: 1rem;
   flex-shrink: 0;
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
 }
 
 .ruleValid {
@@ -163,8 +181,10 @@
 }
 
 .passwordFeedback {
-  margin-top: 0.5rem;
-  font-size: 0.75rem;
+  margin: 0;
+  font-size: var(--typography-font-size-xs);
+  font-weight: var(--typography-font-weight-medium);
+  line-height: var(--typography-line-height-normal);
 }
 
 .feedbackValid {
@@ -175,7 +195,7 @@
   color: var(--color-status-error-text);
 }
 
-/* Custom dropdown */
+/* ---------- Custom dropdown ---------- */
 
 .selectWrapper {
   position: relative;
@@ -183,51 +203,32 @@
 }
 
 .selectButton {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 0.625rem;
-  min-height: 3rem;
-  padding: 0.75rem 0.875rem;
-  border: 1px solid var(--color-border-default);
-  border-radius: 0.75rem;
-  background: var(--color-background-elevated);
-  color: var(--color-text-primary);
-  text-align: left;
   cursor: pointer;
-  transition:
-    border-color 150ms ease,
-    box-shadow 150ms ease;
-}
-
-.selectButton:focus-visible {
-  outline: none;
-  border-color: var(--color-focus-ring);
-  box-shadow: 0 0 0 3px var(--color-focus-glow);
+  text-align: left;
 }
 
 .selectText {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
-  font-size: 0.875rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.selectTextPlaceholder {
+  color: var(--color-text-secondary);
 }
 
 .selectTextSelected {
   color: var(--color-text-primary);
 }
 
-.selectTextPlaceholder {
-  color: var(--color-text-disabled);
-}
-
 .chevron {
-  width: 1rem;
-  height: 1rem;
   flex-shrink: 0;
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
   color: var(--color-text-secondary);
-  transition: transform 150ms ease;
+  transition: transform var(--motion-duration) var(--motion-easing);
 }
 
 .chevronOpen {
@@ -236,18 +237,18 @@
 
 .optionsList {
   position: absolute;
-  z-index: 20;
-  top: calc(100% + 0.5rem);
+  top: calc(100% + var(--spacing-1));
   right: 0;
   left: 0;
-  max-height: 15rem;
-  overflow-y: auto;
+  z-index: 20;
+  max-height: 14rem;
   margin: 0;
-  padding: 0.375rem;
+  padding: var(--spacing-1);
+  overflow-y: auto;
   border: 1px solid var(--color-border-default);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-lg);
   background: var(--color-background-elevated);
-  box-shadow: 0 10px 25px rgb(15 23 42 / 12%);
+  box-shadow: var(--shadow-card-hover);
   list-style: none;
 }
 
@@ -255,14 +256,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.625rem 0.75rem;
-  border-radius: 0.5rem;
+  gap: var(--spacing-2);
+  padding: var(--spacing-2) var(--spacing-3);
+  border-radius: var(--radius-md);
   color: var(--color-text-primary);
-  font-size: 0.875rem;
-  font-weight: 500;
+  font-size: var(--typography-font-size-sm);
   cursor: pointer;
-  transition: background-color 120ms ease;
 }
 
 .optionActive {
@@ -270,27 +269,29 @@
 }
 
 .optionSelected {
-  background: var(--color-action-primary-background);
-  color: var(--color-action-primary-text);
+  background: var(--color-background-surface);
+  color: var(--color-text-link);
+  font-weight: var(--typography-font-weight-semibold);
 }
 
 .optionCheck {
-  width: 1rem;
-  height: 1rem;
   flex-shrink: 0;
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
 }
 
-/* Feedback messages */
+/* ---------- Status messages ---------- */
 
 .errorMessage,
 .successMessage {
   display: flex;
   align-items: flex-start;
-  gap: 0.75rem;
-  padding: 1rem;
-  border-radius: 0.5rem;
-  font-size: 0.875rem;
-  font-weight: 600;
+  gap: var(--spacing-2);
+  padding: var(--component-status-message-padding);
+  border-radius: var(--component-status-message-border-radius);
+  font-size: var(--typography-font-size-sm);
+  font-weight: var(--typography-font-weight-semibold);
+  line-height: var(--typography-line-height-normal);
 }
 
 .errorMessage {
@@ -304,41 +305,39 @@
 }
 
 .messageIcon {
-  width: 1.25rem;
-  height: 1.25rem;
   flex-shrink: 0;
-  margin-top: 1px;
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
 }
 
-/* Submit button */
+/* ---------- Submit ---------- */
 
 .submitButton {
   display: flex;
-  width: 100%;
-  min-height: 3.5rem;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  padding: 1rem 1.5rem;
+  gap: var(--spacing-2);
+  width: 100%;
+  min-height: var(--component-button-min-height);
+  margin-top: var(--spacing-2);
+  padding: var(--spacing-4) var(--component-button-padding-x);
   border: 0;
-  border-radius: 1rem;
+  border-radius: var(--radius-xl);
   background: var(--color-action-primary-background);
   color: var(--color-action-primary-text);
-  font-size: 1rem;
-  font-weight: 700;
-  letter-spacing: 0.025em;
+  font: inherit;
+  font-size: var(--typography-font-size-md);
+  font-weight: var(--typography-font-weight-bold);
+  letter-spacing: 0.01em;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgb(31 18 53 / 12%);
   transition:
-    background-color 150ms ease,
-    transform 150ms ease,
-    box-shadow 150ms ease;
+    background-color var(--motion-duration) var(--motion-easing),
+    transform var(--motion-duration) var(--motion-easing);
 }
 
 .submitButton:hover:not(:disabled) {
-  transform: translateY(-2px);
   background: var(--color-action-primary-background-hover);
-  box-shadow: 0 8px 20px rgb(31 18 53 / 16%);
+  transform: translateY(var(--motion-button-hover-lift));
 }
 
 .submitButton:focus-visible {
@@ -346,25 +345,32 @@
   outline-offset: 2px;
 }
 
+/* Stay clearly visible while disabled (the disabled background token equals
+   the card color in dark mode); just dim it like the original design. */
 .submitButton:disabled {
-  cursor: not-allowed;
   opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.submitButton[aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.8;
 }
 
 .submitArrow {
-  width: 1.25rem;
-  height: 1.25rem;
-  transition: transform 150ms ease;
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+  transition: transform var(--motion-duration) var(--motion-easing);
 }
 
 .submitButton:hover:not(:disabled) .submitArrow {
-  transform: translateX(4px);
+  transform: translateX(var(--spacing-1));
 }
 
 .spinner {
-  width: 1.25rem;
-  height: 1.25rem;
-  animation: spin 1s linear infinite;
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+  animation: spin var(--motion-spinner-duration) linear infinite;
 }
 
 @keyframes spin {
@@ -373,18 +379,18 @@
   }
 }
 
-/* Login link */
+/* ---------- Footer prompt ---------- */
 
 .loginPrompt {
+  margin: var(--spacing-2) 0 0;
   color: var(--color-text-secondary);
-  font-size: 0.875rem;
+  font-size: var(--typography-font-size-sm);
+  font-weight: var(--typography-font-weight-medium);
   text-align: center;
 }
 
 .loginLink {
-  margin-left: 0.25rem;
   color: var(--color-text-link);
-  font-weight: 700;
   text-decoration: none;
 }
 
@@ -392,16 +398,28 @@
   text-decoration: underline;
 }
 
-/* Reduced motion */
+.loginLink:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* ---------- Responsive / motion ---------- */
+
+@media (max-width: 640px) {
+  .title {
+    font-size: var(--typography-font-size-xl);
+  }
+
+  .heading {
+    margin-bottom: var(--spacing-6);
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .field,
-  .selectButton,
-  .passwordToggle,
-  .option,
-  .submitButton,
-  .submitArrow {
-    transition: none;
+  .submitButton:hover:not(:disabled),
+  .submitButton:hover:not(:disabled) .submitArrow {
+    transform: none;
   }
 
   .spinner {

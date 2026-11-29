@@ -5,7 +5,7 @@
  */
 
 :root {
-  --core-color-blackberry: #4A004E;
+  --core-color-blackberry: #780069;
   --core-color-amethyst: #6C3483;
   --core-color-air-force-blue: #00308F;
   --core-color-turquoise: #48D1CC;
@@ -43,11 +43,14 @@
   --core-color-error-tint-dark: #3B1220;
   --core-color-success-tint-dark: #0E2F1B;
   --core-color-info400: #93B4FF;
+  --core-color-plum: #6B005C;
+  --core-color-brand-blue: #4424ED;
+  --core-color-blush: #FFF4FF;
   --core-gradient-primary: linear-gradient(135deg, var(--core-color-blackberry), var(--core-color-amethyst));
   --core-gradient-accent: linear-gradient(135deg, var(--core-color-air-force-blue), var(--core-color-turquoise));
   --core-gradient-background: linear-gradient(135deg, var(--core-color-mist), var(--core-color-ice-gray));
   --color-background-page: var(--core-color-white);
-  --color-background-surface: var(--core-color-mist);
+  --color-background-surface: var(--core-color-blush);
   --color-background-elevated: var(--core-color-white);
   --color-background-disabled: var(--core-color-ice-gray);
   --color-text-primary: var(--core-color-ink);
