@@ -14,7 +14,7 @@ export function createIdentityApi(http: HttpClient) {
 
     async register(data: RegisterRequest): Promise<RegisterResponse> {
       return http.request<RegisterResponse>(
-        "/auth/register",
+        "/identity/auth/register",
         {
           method: "POST",
           body: JSON.stringify(data),
@@ -26,7 +26,7 @@ export function createIdentityApi(http: HttpClient) {
     async login(credentials: LoginRequest,): Promise<TokenResponse>
     {
       const tokens = await http.request<TokenResponse>(
-        "/auth/login",
+        "/identity/auth/login",
         {
           method: "POST",
           body: JSON.stringify(credentials),
@@ -41,7 +41,7 @@ export function createIdentityApi(http: HttpClient) {
 
     getMe(): Promise<UserMe> 
     {
-      return http.request<UserMe>("/me");
+      return http.request<UserMe>("/identity/me");
     },
 
     async logout(): Promise<void> 
@@ -49,7 +49,7 @@ export function createIdentityApi(http: HttpClient) {
       try 
       {
         await http.request<void>(
-          "/auth/logout",
+          "/identity/auth/logout",
           {
             method: "POST",
             credentials: "include",
@@ -65,7 +65,7 @@ export function createIdentityApi(http: HttpClient) {
 
     async logoutAll(): Promise<void> 
     {
-      await http.request<void>("/auth/logout-all", {
+      await http.request<void>("/identity/auth/logout-all", {
         method: "POST",
       });
 
