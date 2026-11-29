@@ -52,7 +52,7 @@ describe("Identity API", () => {
       const result = await api.register(registrationData);
 
       expect(http.request).toHaveBeenCalledWith(
-        "/auth/register",
+        "/identity/auth/register",
         {
           method: "POST",
           body: JSON.stringify(registrationData),
@@ -103,7 +103,7 @@ describe("Identity API", () => {
       const result = await api.login(credentials);
 
       expect(http.request).toHaveBeenCalledWith(
-        "/auth/login",
+        "/identity/auth/login",
         {
           method: "POST",
           body: JSON.stringify(credentials),
@@ -149,7 +149,7 @@ describe("Identity API", () => {
 
       const result = await api.getMe();
 
-      expect(http.request).toHaveBeenCalledWith("/me");
+      expect(http.request).toHaveBeenCalledWith("/identity/me");
       expect(result).toEqual(user);
     });
 
@@ -173,7 +173,7 @@ describe("Identity API", () => {
       await api.logout();
 
       expect(http.request).toHaveBeenCalledWith(
-        "/auth/logout",
+        "/identity/auth/logout",
         {
           method: "POST",
           credentials: "include",
@@ -206,7 +206,7 @@ describe("Identity API", () => {
       await api.logoutAll();
 
       expect(http.request).toHaveBeenCalledWith(
-        "/auth/logout-all",
+        "/identity/auth/logout-all",
         {
           method: "POST",
         },
