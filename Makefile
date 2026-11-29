@@ -136,7 +136,7 @@ $(addprefix migrate-version-,$(SERVICES)): migrate-version-%:
 seed-identity: ## Seed identity database with dev users (sara.benali@campus.ma, worker@campus.ma, admin@campus.ma)
 	cd $(SERVICES_DIR)/identity/api && set -a && . ./.env && set +a && $(GO) run ./cmd/seed
 
-seed-housing: ## Seed housing inventory (R1/R2 apartments, R9-R12 rooms)
+seed-housing: ## Seed housing inventory (R1-R4 apartments, R5-R20 rooms)
 	cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && $(GO) run ./cmd/seed
 
 seed-housing-docker: ## Run the housing inventory seed inside Docker

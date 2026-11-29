@@ -4,12 +4,13 @@
 // their natural keys, so running it again updates the existing rows instead of
 // duplicating them. It never deletes operational data (stays, requests, tasks).
 //
-// Layout based on docs/domain-model.md:
-//   - 5 floors per building, building A per residence;
-//   - room residences: 9 rooms per floor (45 rooms per residence);
-//   - apartment residences: 4 apartments per floor, capacity 4 each;
-//   - common areas: one corridor per floor, 3 kitchens, 1 laundry per
-//     residence.
+// Layout:
+//   - R1-R4: apartments (capacity 4), buildings A-H;
+//   - R5-R8: rooms, buildings A-H;
+//   - R9-R20: rooms, buildings A-C;
+//   - 5 floors per building, 15 rooms or 4 apartments per floor;
+//   - common areas per building: one corridor per floor, 3 kitchens
+//     (floors 0, 2, 4) and 1 laundry (floor 0).
 package main
 
 import (
@@ -33,25 +34,49 @@ const (
 )
 
 type residenceSpec struct {
-	Code   string
-	Name   string
-	Gender string
-	Layout layout
+	Code      string
+	Name      string
+	Gender    string
+	Layout    layout
+	Buildings []string
 }
 
-// R11 is explicitly female_only. If the intended policy is male_only, change
-// only this line: the rest of the layout is unchanged.
+var (
+	buildingsAH = []string{"A", "B", "C", "D", "E", "F", "G", "H"}
+	buildingsAC = []string{"A", "B", "C"}
+)
+
+// R1-R4: only apartment residences, buildings A-H.
+// R5-R8: rooms, buildings A-H.
+// R9-R20: rooms, buildings A-C.
+//
+// R13 is not explicitly specified in the source ticket; female_only is used
+// here to keep R9-R13 balanced. Change only that line if it should be male.
 var residences = []residenceSpec{
-	{Code: "1", Name: "R1", Gender: "male_only", Layout: layoutApartments},
-	{Code: "2", Name: "R2", Gender: "female_only", Layout: layoutApartments},
-	{Code: "9", Name: "R9", Gender: "male_only", Layout: layoutRooms},
-	{Code: "10", Name: "R10", Gender: "male_only", Layout: layoutRooms},
-	{Code: "11", Name: "R11", Gender: "female_only", Layout: layoutRooms},
-	{Code: "12", Name: "R12", Gender: "male_only", Layout: layoutRooms},
-}
+	{Code: "1", Name: "R1", Gender: "male_only", Layout: layoutApartments, Buildings: buildingsAH},
+	{Code: "2", Name: "R2", Gender: "female_only", Layout: layoutApartments, Buildings: buildingsAH},
+	{Code: "3", Name: "R3", Gender: "male_only", Layout: layoutApartments, Buildings: buildingsAH},
+	{Code: "4", Name: "R4", Gender: "female_only", Layout: layoutApartments, Buildings: buildingsAH},
 
-// Each residence has three buildings, A, B and C.
-var buildingCodes = []string{"A", "B", "C"}
+	{Code: "5", Name: "R5", Gender: "female_only", Layout: layoutRooms, Buildings: buildingsAH},
+	{Code: "6", Name: "R6", Gender: "male_only", Layout: layoutRooms, Buildings: buildingsAH},
+	{Code: "7", Name: "R7", Gender: "female_only", Layout: layoutRooms, Buildings: buildingsAH},
+	{Code: "8", Name: "R8", Gender: "male_only", Layout: layoutRooms, Buildings: buildingsAH},
+
+	{Code: "9", Name: "R9", Gender: "male_only", Layout: layoutRooms, Buildings: buildingsAC},
+	{Code: "10", Name: "R10", Gender: "male_only", Layout: layoutRooms, Buildings: buildingsAC},
+	{Code: "11", Name: "R11", Gender: "female_only", Layout: layoutRooms, Buildings: buildingsAC},
+	{Code: "12", Name: "R12", Gender: "male_only", Layout: layoutRooms, Buildings: buildingsAC},
+	{Code: "13", Name: "R13", Gender: "female_only", Layout: layoutRooms, Buildings: buildingsAC},
+
+	{Code: "14", Name: "R14", Gender: "male_only", Layout: layoutRooms, Buildings: buildingsAC},
+	{Code: "15", Name: "R15", Gender: "female_only", Layout: layoutRooms, Buildings: buildingsAC},
+	{Code: "16", Name: "R16", Gender: "male_only", Layout: layoutRooms, Buildings: buildingsAC},
+	{Code: "17", Name: "R17", Gender: "female_only", Layout: layoutRooms, Buildings: buildingsAC},
+	{Code: "18", Name: "R18", Gender: "male_only", Layout: layoutRooms, Buildings: buildingsAC},
+	{Code: "19", Name: "R19", Gender: "female_only", Layout: layoutRooms, Buildings: buildingsAC},
+	{Code: "20", Name: "R20", Gender: "male_only", Layout: layoutRooms, Buildings: buildingsAC},
+}
 
 const (
 	floorCount         = 5  // floors 0..4 per building
@@ -68,7 +93,7 @@ func main() {
 }
 
 func run() error {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
 	cfg, err := config.Load()
@@ -117,7 +142,7 @@ func run() error {
 			return fmt.Errorf("residence %s: %w", spec.Name, err)
 		}
 
-		for _, buildingCode := range buildingCodes {
+		for _, buildingCode := range spec.Buildings {
 			buildingID, err := upsertBuilding(ctx, tx, residenceID, buildingCode)
 			if err != nil {
 				return fmt.Errorf("building %s for %s: %w", buildingCode, spec.Name, err)
@@ -172,7 +197,8 @@ func run() error {
 			}
 		}
 
-		log.Printf("✔ %s (%s, %s, buildings A/B/C, floor 0..%d)", spec.Name, spec.Gender, layoutName(spec.Layout), floorCount-1)
+		log.Printf("✔ %s (%s, %s, %d buildings, floor 0..%d)",
+			spec.Name, spec.Gender, layoutName(spec.Layout), len(spec.Buildings), floorCount-1)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
