@@ -3,8 +3,8 @@ import ThemeToggle from "./theme-toggle";
 import styles from "./auth-header.module.css";
 
 const NAV_LINKS = [
-  { href: "/#slide-0", label: "Housing & Facilities" },
-  { href: "/#slide-4", label: "Our Story" },
+  { href: "/#housing", label: "Housing & Facilities" },
+  { href: "/#our-story", label: "Our Story" },
 ];
 
 export default function AuthHeader({

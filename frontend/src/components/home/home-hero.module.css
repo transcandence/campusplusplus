@@ -1,5 +1,5 @@
 /* Full-screen hero: campus photo under a purple gradient, curved bottom edge.
-   Put the photo at frontend/public/images/campus-hero.jpg. Until it exists
+   Put the photo at frontend/public/images/campus-hero.png. Until it exists
    the hero simply shows the purple gradient. */
 
 .hero {
@@ -19,7 +19,7 @@
     rgb(33 6 40 / 0.20) 55%,
     rgb(33 6 40 / 0.50) 100%
   ),
-    url("/images/campus-hero.jpg") center / cover no-repeat,
+    url("/images/campus-hero.png") center / cover no-repeat,
     #210628;
   color: var(--core-color-white);
   font-family: var(--typography-font-family-primary);
