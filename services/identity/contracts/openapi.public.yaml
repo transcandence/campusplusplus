@@ -1,0 +1,458 @@
+openapi: 3.0.3
+
+info:
+  title: Campus Identity — Cleaning Partner Operators API
+  version: 0.1.0
+  description: |
+    Public, API-key-secured **operator roster** surface for the outsourced
+    cleaning company.
+
+    This contract is the Identity half of the partner surface. Cleaning
+    companies use it to provide the platform with their operators — name,
+    email, phone and initial password — and to keep that roster current.
+    Shift data lives in the Housing service
+    (`services/housing/contracts/openapi.public.yaml`).
+
+    The partner experiences **one** API: the two contracts share the same
+    host, the same `X-API-Key` header, and the same key namespace. A key
+    issued for a cleaning company is valid on both surfaces.
+
+    ## What onboarding creates
+    An operator is a normal Identity account with:
+
+    - `role: worker`
+    - `worker_role: housekeeper_operator`
+    - `status: active`
+    - a bcrypt-hashed password (never returned by this API)
+    - the campus of the calling company (the partner cannot choose a campus)
+    - the operator's residence, enforced by the Housing service
+
+    Accounts created here behave like any other worker account: the operator
+    logs in through `/identity/auth/login` with the email and password the
+    partner supplied, and receives a JWT carrying the worker claims.
+
+    ## Registration boundary
+    `POST /identity/auth/register` only accepts `student` and `guest`. Worker
+    accounts — including `housekeeper_operator` — are **never** created by
+    self-registration; they are provisioned here or by an administrator.
+
+    ## Conventions
+    - All bodies are JSON (`application/json`).
+    - All errors use **RFC 9457 Problem Details** (`application/problem+json`).
+    - Every response carries an `X-Request-Id` header.
+
+    ## Authentication
+    Every request must carry a partner API key in the `X-API-Key` header.
+    The key is tenant-scoped: it resolves to exactly one cleaning company,
+    and every list is implicitly filtered to that company's own operators.
+    A missing or invalid key returns `401`.
+
+    ## Rate limiting
+    Requests are rate-limited per key (e.g. 60 req/min). Exceeding the limit
+    returns `429` with a `Retry-After` header.
+  license:
+    name: Proprietary
+    url: https://campus.ma/terms
+
+servers:
+  - url: https://api.campus.ma
+    description: Production (placeholder — public API host to be decided)
+
+tags:
+  - name: Operators
+    description: The cleaning company's own roster.
+
+security:
+  - ApiKeyAuth: []
+
+paths:
+  /api/v1/partner/operators:
+    get:
+      tags: [Operators]
+      operationId: listPartnerOperators
+      summary: List the company's operators
+      description: |
+        Returns the operators currently on the calling company's roster.
+        Offboarded operators are not returned. Passwords are never exposed.
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: The partner's operators.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Operator'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+    post:
+      tags: [Operators]
+      operationId: onboardPartnerOperator
+      summary: Onboard an operator
+      description: |
+        Creates an operator account for the calling company and binds the
+        operator to a residence.
+
+        The account is created as a `worker` with
+        `worker_role: housekeeper_operator` in this (Identity) service, then
+        the Housing service records the operator-to-residence assignment.
+        Both steps must succeed: if the assignment is rejected (for example
+        an unknown residence), the account is rolled back and the error is
+        returned here.
+
+        The email must be globally unique. The password is optional in the
+        sense that the partner chooses it, but it is required on creation; it
+        is hashed before storage and never returned.
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorCreateRequest'
+      responses:
+        '201':
+          description: Operator onboarded.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operator'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/v1/partner/operators/{operatorId}:
+    put:
+      tags: [Operators]
+      operationId: updatePartnerOperator
+      summary: Update operator details
+      description: |
+        Replaces the operator's profile fields. The operator must belong to
+        the calling company's roster; otherwise `404`.
+
+        `residenceId` is the desired residence. If it differs from the
+        current one, the Housing assignment is moved before this call
+        succeeds.
+
+        The password is **write-only and optional on update**: omit it (or
+        send `null`) to keep the current password. Sending a new password
+        rotates it and revokes the operator's active sessions, so the
+        operator must log in again.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: operatorId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+          description: Identity user id of the operator.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperatorUpdateRequest'
+      responses:
+        '200':
+          description: Operator updated.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operator'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+    delete:
+      tags: [Operators]
+      operationId: offboardPartnerOperator
+      summary: Offboard an operator
+      description: |
+        Removes an operator from the calling company's roster:
+
+        - the account is set to `inactive` (it is not deleted, for audit),
+        - all of the operator's active sessions are revoked, and
+        - the Housing residence assignment is released.
+
+        Idempotent: deleting an operator that is unknown, already offboarded,
+        or not on this company's roster returns `204`.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - name: operatorId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+          description: Identity user id of the operator.
+      responses:
+        '204':
+          description: Operator offboarded.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: |
+        Static partner API key. Tenant-scoped: one key resolves to exactly one
+        cleaning company, and all lists are filtered to that company's data.
+        The same key authenticates the Housing half of the partner surface
+        (shifts).
+
+  headers:
+    RequestId:
+      description: Unique id of this request, for tracing and support.
+      schema:
+        type: string
+        format: uuid
+    RetryAfter:
+      description: Seconds to wait before retrying.
+      schema:
+        type: integer
+        minimum: 1
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid API key.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        WWW-Authenticate:
+          description: Authentication scheme expected.
+          schema:
+            type: string
+            example: 'ApiKey realm="campus-partner"'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: The operator does not exist, or is not on this company's roster.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: The email is already used by another account.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ValidationError:
+      description: |
+        Well-formed JSON that violates a business or format rule. Includes an
+        unknown or unavailable `residenceId` (the Housing assignment failed).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblem'
+    TooManyRequests:
+      description: Rate limit exceeded. Wait `Retry-After` seconds.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        code:
+          type: string
+        requestId:
+          type: string
+          format: uuid
+
+    ValidationProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [errors]
+          properties:
+            errors:
+              type: array
+              items:
+                type: object
+                required: [field, code]
+                properties:
+                  field:
+                    type: string
+                  code:
+                    type: string
+                  message:
+                    type: string
+
+    OperatorStatus:
+      type: string
+      enum: [active, inactive]
+      description: |
+        Account state. `inactive` accounts cannot log in. Operators removed
+        with `DELETE` are offboarded and no longer listed; `inactive` here
+        means the account was suspended while still on the roster.
+
+    Operator:
+      type: object
+      required: [id, firstName, lastName, email, residenceId, status]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Identity user id of the operator.
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+          format: email
+          description: Login identifier. Case-insensitive.
+        phone:
+          type: string
+          nullable: true
+        residenceId:
+          type: integer
+          format: int64
+          description: The residence the operator is assigned to.
+        status:
+          $ref: '#/components/schemas/OperatorStatus'
+        createdAt:
+          type: string
+          format: date-time
+
+    OperatorCreateRequest:
+      type: object
+      required: [firstName, lastName, email, password, residenceId]
+      additionalProperties: false
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 70
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 70
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: Login identifier. Must be globally unique.
+        password:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 8
+          maxLength: 72
+          description: |
+            Initial password, supplied by the partner. Hashed before storage
+            and never returned. The operator can change it later through the
+            Identity profile endpoints.
+        phone:
+          type: string
+          maxLength: 20
+        residenceId:
+          type: integer
+          format: int64
+          description: |
+            Residence the operator will work in. Enforced by the Housing
+            service (one residence per operator).
+
+    OperatorUpdateRequest:
+      type: object
+      required: [firstName, lastName, email, residenceId]
+      additionalProperties: false
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 70
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 70
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 8
+          maxLength: 72
+          nullable: true
+          description: |
+            Omit or send `null` to keep the current password. A new password
+            revokes the operator's active sessions.
+        phone:
+          type: string
+          maxLength: 20
+          nullable: true
+          description: Send `null` to clear the phone number.
+        residenceId:
+          type: integer
+          format: int64
+          description: Desired residence; moved in Housing when it changes.
