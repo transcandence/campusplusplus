@@ -27,58 +27,27 @@ type CleaningService interface {
 	AssignHousekeeper(ctx context.Context, userID, residenceID int64) (*model.HousekeeperAssignment, error)
 }
 
-// Handler implements the generated ServerInterface. Only
-// CreateCleaningRequest is wired in this step; the other endpoints answer 501
-// until their PR lands.
-type Handler struct {
-	cleaning CleaningService
+// HousingHandler is the single HTTP handler for the housing service. Cleaning
+// methods live in cleaning.go; stays/inventory methods live in stay.go; both
+// operate on the same type, so the generated ServerInterface is implemented
+// once without stubs or a delegation layer.
+type HousingHandler struct {
+	cleaning  CleaningService
+	stays     StayService
+	inventory InventoryService
 }
 
-func NewHandler(cleaning CleaningService) *Handler {
-	return &Handler{cleaning: cleaning}
+func NewHousingHandler(cleaning CleaningService, stays StayService, inventory InventoryService) *HousingHandler {
+	return &HousingHandler{
+		cleaning:  cleaning,
+		stays:     stays,
+		inventory: inventory,
+	}
 }
 
 // Compile-time check that every generated endpoint is implemented.
-var _ ServerInterface = (*Handler)(nil)
+var _ ServerInterface = (*HousingHandler)(nil)
 
-func (h *Handler) Healthz(c *gin.Context) {
+func (h *HousingHandler) Healthz(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
-}
-
-// --- Stubs for endpoints outside this PR --------------------------------
-
-func (h *Handler) ListDormUnits(c *gin.Context, params ListDormUnitsParams) {
-	notImplemented(c)
-}
-
-func (h *Handler) GetMyStay(c *gin.Context) {
-	notImplemented(c)
-}
-
-func (h *Handler) ListResidences(c *gin.Context, params ListResidencesParams) {
-	notImplemented(c)
-}
-
-func (h *Handler) ListStays(c *gin.Context, params ListStaysParams) {
-	notImplemented(c)
-}
-
-func (h *Handler) CreateStay(c *gin.Context) {
-	notImplemented(c)
-}
-
-func (h *Handler) GetStay(c *gin.Context, stayId int64) {
-	notImplemented(c)
-}
-
-func (h *Handler) CancelStay(c *gin.Context, stayId int64) {
-	notImplemented(c)
-}
-
-func (h *Handler) CheckInStay(c *gin.Context, stayId int64) {
-	notImplemented(c)
-}
-
-func (h *Handler) CheckOutStay(c *gin.Context, stayId int64) {
-	notImplemented(c)
 }

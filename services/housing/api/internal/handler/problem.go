@@ -59,7 +59,3 @@ func RespondValidationProblem(c *gin.Context, status int, code, detail string, f
 	c.Header("Content-Type", "application/problem+json")
 	c.JSON(status, p)
 }
-
-func notImplemented(c *gin.Context) {
-	RespondProblem(c, http.StatusNotImplemented, "not_implemented", "Not implemented yet")
-}

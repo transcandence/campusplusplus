@@ -143,7 +143,7 @@ func integrationRouter(pool *pgxpool.Pool, claims *Claims) *gin.Engine {
 	loc := time.FixedZone("Casa", 3600)
 	repo := repository.NewCleaningRepository(pool)
 	svc := service.NewCleaningService(repo, loc)
-	h := NewHandler(svc)
+	h := NewHousingHandler(svc, nil, nil)
 
 	r := gin.New()
 	r.Use(func(c *gin.Context) {

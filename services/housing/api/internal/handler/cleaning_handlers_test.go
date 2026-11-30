@@ -30,7 +30,7 @@ func housingRouter(svc CleaningService, claims *Claims) *gin.Engine {
 		}
 		c.Next()
 	})
-	RegisterHandlers(r, NewHandler(svc))
+	RegisterHandlers(r, NewHousingHandler(svc, nil, nil))
 	return r
 }
 

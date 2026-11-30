@@ -69,9 +69,7 @@ func run() error {
 	cleaningRepo := repository.NewCleaningRepository(dbPool)
 	cleaningService := service.NewCleaningService(cleaningRepo, loc)
 
-	cleaningHandler := handler.NewHandler(cleaningService)
-	staysHandler := handler.NewStaysHandler(stayService, inventoryService)
-	h := handler.NewAPIHandler(cleaningHandler, staysHandler)
+	h := handler.NewHousingHandler(cleaningService, stayService, inventoryService)
 
 	if cfg.Env == "prod" {
 		gin.SetMode(gin.ReleaseMode)

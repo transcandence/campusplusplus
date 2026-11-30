@@ -14,7 +14,7 @@ import (
 //
 // Authorization is checked before reading the body: only an authenticated
 // student can book a cleaning for their own active stay.
-func (h *Handler) CreateCleaningRequest(c *gin.Context) {
+func (h *HousingHandler) CreateCleaningRequest(c *gin.Context) {
 	claims, ok := ClaimsFromContext(c)
 	if !ok {
 		c.Header("WWW-Authenticate", `Bearer realm="campus-api"`)
@@ -112,7 +112,7 @@ func toCleaningRequestResponse(r *model.CleaningRequest) CleaningRequest {
 }
 
 // ListMyCleaningRequests implements GET /housing/me/cleaning-requests.
-func (h *Handler) ListMyCleaningRequests(c *gin.Context) {
+func (h *HousingHandler) ListMyCleaningRequests(c *gin.Context) {
 	claims, ok := ClaimsFromContext(c)
 	if !ok {
 		RespondProblem(c, http.StatusUnauthorized, "unauthorized", "Authentication required")
@@ -137,7 +137,7 @@ func (h *Handler) ListMyCleaningRequests(c *gin.Context) {
 }
 
 // ListMyShifts implements GET /housing/me/shifts.
-func (h *Handler) ListMyShifts(c *gin.Context, params ListMyShiftsParams) {
+func (h *HousingHandler) ListMyShifts(c *gin.Context, params ListMyShiftsParams) {
 	claims, ok := ClaimsFromContext(c)
 	if !ok {
 		RespondProblem(c, http.StatusUnauthorized, "unauthorized", "Authentication required")
@@ -170,7 +170,7 @@ func (h *Handler) ListMyShifts(c *gin.Context, params ListMyShiftsParams) {
 // ListCleaningTasks implements GET /housing/cleaning-tasks. The scope is
 // decided by the caller's worker_role: operators see their own shifts,
 // supervisors see their campus.
-func (h *Handler) ListCleaningTasks(c *gin.Context, params ListCleaningTasksParams) {
+func (h *HousingHandler) ListCleaningTasks(c *gin.Context, params ListCleaningTasksParams) {
 	claims, ok := ClaimsFromContext(c)
 	if !ok {
 		RespondProblem(c, http.StatusUnauthorized, "unauthorized", "Authentication required")
@@ -230,7 +230,7 @@ func (h *Handler) ListCleaningTasks(c *gin.Context, params ListCleaningTasksPara
 }
 
 // StartCleaningTask implements POST /housing/cleaning-tasks/{taskId}/start.
-func (h *Handler) StartCleaningTask(c *gin.Context, taskId int64) {
+func (h *HousingHandler) StartCleaningTask(c *gin.Context, taskId int64) {
 	claims, ok := ClaimsFromContext(c)
 	if !ok {
 		RespondProblem(c, http.StatusUnauthorized, "unauthorized", "Authentication required")
@@ -250,7 +250,7 @@ func (h *Handler) StartCleaningTask(c *gin.Context, taskId int64) {
 }
 
 // CompleteCleaningTask implements POST /housing/cleaning-tasks/{taskId}/complete.
-func (h *Handler) CompleteCleaningTask(c *gin.Context, taskId int64) {
+func (h *HousingHandler) CompleteCleaningTask(c *gin.Context, taskId int64) {
 	claims, ok := ClaimsFromContext(c)
 	if !ok {
 		RespondProblem(c, http.StatusUnauthorized, "unauthorized", "Authentication required")
@@ -270,7 +270,7 @@ func (h *Handler) CompleteCleaningTask(c *gin.Context, taskId int64) {
 }
 
 // AssignHousekeeper implements POST /housing/housekeeper-assignments.
-func (h *Handler) AssignHousekeeper(c *gin.Context) {
+func (h *HousingHandler) AssignHousekeeper(c *gin.Context) {
 	claims, ok := ClaimsFromContext(c)
 	if !ok {
 		RespondProblem(c, http.StatusUnauthorized, "unauthorized", "Authentication required")

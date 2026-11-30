@@ -116,7 +116,7 @@ func cleaningRouter(svc CleaningService, claims *Claims) *gin.Engine {
 		}
 		c.Next()
 	})
-	r.POST("/housing/cleaning-requests", NewHandler(svc).CreateCleaningRequest)
+	r.POST("/housing/cleaning-requests", NewHousingHandler(svc, nil, nil).CreateCleaningRequest)
 	return r
 }
 

@@ -27,16 +27,7 @@ type InventoryService interface {
 	ListDormUnits(ctx context.Context, f model.DormUnitFilter) ([]model.DormUnit, error)
 }
 
-type StaysHandler struct {
-	stays     StayService
-	inventory InventoryService
-}
-
-func NewStaysHandler(stays StayService, inventory InventoryService) *StaysHandler {
-	return &StaysHandler{stays: stays, inventory: inventory}
-}
-
-func (h *StaysHandler) ListStays(c *gin.Context, params ListStaysParams) {
+func (h *HousingHandler) ListStays(c *gin.Context, params ListStaysParams) {
 	f := model.StayFilter{
 		StudentID:  params.StudentId,
 		DormUnitID: params.DormUnitId,
@@ -55,7 +46,7 @@ func (h *StaysHandler) ListStays(c *gin.Context, params ListStaysParams) {
 	c.JSON(http.StatusOK, toAPIStays(stays))
 }
 
-func (h *StaysHandler) CreateStay(c *gin.Context) {
+func (h *HousingHandler) CreateStay(c *gin.Context) {
 	var req CreateStayRequest
 	if err := decodeStrict(c, &req); err != nil {
 		respondProblem(c, http.StatusBadRequest, "invalid_body", "Malformed JSON body")
@@ -75,7 +66,7 @@ func (h *StaysHandler) CreateStay(c *gin.Context) {
 	c.JSON(http.StatusCreated, toAPIStay(*stay))
 }
 
-func (h *StaysHandler) GetStay(c *gin.Context, stayId int64) {
+func (h *HousingHandler) GetStay(c *gin.Context, stayId int64) {
 	stay, err := h.stays.Get(c.Request.Context(), accountFrom(c), stayId)
 	if err != nil {
 		writeServiceError(c, err)
@@ -84,7 +75,7 @@ func (h *StaysHandler) GetStay(c *gin.Context, stayId int64) {
 	c.JSON(http.StatusOK, toAPIStay(*stay))
 }
 
-func (h *StaysHandler) CheckInStay(c *gin.Context, stayId int64) {
+func (h *HousingHandler) CheckInStay(c *gin.Context, stayId int64) {
 	stay, err := h.stays.CheckIn(c.Request.Context(), accountFrom(c), stayId)
 	if err != nil {
 		writeServiceError(c, err)
@@ -93,7 +84,7 @@ func (h *StaysHandler) CheckInStay(c *gin.Context, stayId int64) {
 	c.JSON(http.StatusOK, toAPIStay(*stay))
 }
 
-func (h *StaysHandler) CheckOutStay(c *gin.Context, stayId int64) {
+func (h *HousingHandler) CheckOutStay(c *gin.Context, stayId int64) {
 	stay, err := h.stays.CheckOut(c.Request.Context(), accountFrom(c), stayId)
 	if err != nil {
 		writeServiceError(c, err)
@@ -102,7 +93,7 @@ func (h *StaysHandler) CheckOutStay(c *gin.Context, stayId int64) {
 	c.JSON(http.StatusOK, toAPIStay(*stay))
 }
 
-func (h *StaysHandler) CancelStay(c *gin.Context, stayId int64) {
+func (h *HousingHandler) CancelStay(c *gin.Context, stayId int64) {
 	var req CancelStayRequest
 	if err := decodeOptional(c, &req); err != nil {
 		respondProblem(c, http.StatusBadRequest, "invalid_body", "Malformed JSON body")
@@ -117,7 +108,7 @@ func (h *StaysHandler) CancelStay(c *gin.Context, stayId int64) {
 	c.JSON(http.StatusOK, toAPIStay(*stay))
 }
 
-func (h *StaysHandler) GetMyStay(c *gin.Context) {
+func (h *HousingHandler) GetMyStay(c *gin.Context) {
 	stay, err := h.stays.GetMyStay(c.Request.Context(), accountFrom(c))
 	if err != nil {
 		writeServiceError(c, err)
@@ -126,7 +117,7 @@ func (h *StaysHandler) GetMyStay(c *gin.Context) {
 	c.JSON(http.StatusOK, toAPIStay(*stay))
 }
 
-func (h *StaysHandler) ListResidences(c *gin.Context, params ListResidencesParams) {
+func (h *HousingHandler) ListResidences(c *gin.Context, params ListResidencesParams) {
 	residences, err := h.inventory.ListResidences(c.Request.Context(), params.CampusId)
 	if err != nil {
 		writeServiceError(c, err)
@@ -146,7 +137,7 @@ func (h *StaysHandler) ListResidences(c *gin.Context, params ListResidencesParam
 	c.JSON(http.StatusOK, out)
 }
 
-func (h *StaysHandler) ListDormUnits(c *gin.Context, params ListDormUnitsParams) {
+func (h *HousingHandler) ListDormUnits(c *gin.Context, params ListDormUnitsParams) {
 	f := model.DormUnitFilter{ResidenceID: params.ResidenceId, FloorID: params.FloorId}
 	if params.UnitType != nil {
 		unitType := string(*params.UnitType)
@@ -171,10 +162,6 @@ func (h *StaysHandler) ListDormUnits(c *gin.Context, params ListDormUnitsParams)
 		})
 	}
 	c.JSON(http.StatusOK, out)
-}
-
-func (h *StaysHandler) Healthz(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"status": "ok"})
 }
 
 func decodeStrict(c *gin.Context, dst any) error {
