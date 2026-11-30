@@ -5,7 +5,7 @@ SERVICES      = identity housing
 svc ?= all
 GEN_SERVICES  = identity housing
 GEN_FILES     = $(foreach s,$(GEN_SERVICES),$(SERVICES_DIR)/$(s)/api/internal/handler/generated.go)
-GEN_PUBLIC_FILES     = $(foreach s,$(GEN_SERVICES),$(SERVICES_DIR)/$(s)/api/internal/handler/generated_public.go)
+GEN_PUBLIC_FILES     = $(foreach s,$(GEN_SERVICES),$(SERVICES_DIR)/$(s)/api/internal/partner/generated.go)
 
 ##@ Secrets
 SECRETS_DIR ?= infra/compose/secrets
@@ -25,7 +25,7 @@ CODEGEN        ?= $(GO) run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-cod
 .DEFAULT_GOAL := help
 .DELETE_ON_ERROR:
 
-.PHONY: help secrets secrets-clean build up up-identity down logs test gen gen-go check-gen lint migrate \
+.PHONY: help secrets secrets-clean build up up-identity down logs test gen gen-go gen-go-public check-gen lint migrate \
         seed-identity-docker \
         $(addprefix migrate-up-,$(SERVICES)) \
         $(addprefix migrate-down-,$(SERVICES)) \
@@ -103,7 +103,7 @@ $(addprefix test-service-,$(SERVICES)): test-service-%:
 	cd $(SERVICES_DIR)/$*/api && $(GO) test ./...
 
 ##@ Code generation
-gen: gen-go gen-ts
+gen: gen-go gen-go-public gen-ts
 
 gen-go: $(GEN_FILES)
 
@@ -117,13 +117,13 @@ $(SERVICES_DIR)/%/api/internal/handler/generated.go: $(SERVICES_DIR)/%/contracts
 	@mkdir -p $(@D)
 	@$(CODEGEN) -generate types,gin-server -package handler -o $@ $<
 
-$(SERVICES_DIR)/%/api/internal/handler/generated_public.go: $(SERVICES_DIR)/%/contracts/openapi.public.yaml
+$(SERVICES_DIR)/%/api/internal/partner/generated.go: $(SERVICES_DIR)/%/contracts/openapi.public.yaml
 	@echo "  -> $*"
 	@mkdir -p $(@D)
-	@$(CODEGEN) -generate types,gin-server -package handler -o $@ $<
+	@$(CODEGEN) -generate types,gin-server -package partner -o $@ $<
 
 check-gen: gen
-	@git diff --exit-code -- $(GEN_FILES) || (echo "generated code is stale, run make gen"; exit 1)
+	@git diff --exit-code -- $(GEN_FILES) $(GEN_PUBLIC_FILES) || (echo "generated code is stale, run make gen"; exit 1)
 
 ##@ Quality
 lint:
