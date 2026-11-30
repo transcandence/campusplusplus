@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -11,21 +10,6 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/model"
 )
-
-type StayService interface {
-	List(ctx context.Context, acct model.Account, f model.StayFilter) ([]model.Stay, error)
-	Get(ctx context.Context, acct model.Account, id int64) (*model.Stay, error)
-	GetMyStay(ctx context.Context, acct model.Account) (*model.Stay, error)
-	Create(ctx context.Context, acct model.Account, in model.CreateStayParams) (*model.Stay, error)
-	CheckIn(ctx context.Context, acct model.Account, id int64) (*model.Stay, error)
-	CheckOut(ctx context.Context, acct model.Account, id int64) (*model.Stay, error)
-	Cancel(ctx context.Context, acct model.Account, id int64, reason *string) (*model.Stay, error)
-}
-
-type InventoryService interface {
-	ListResidences(ctx context.Context, campusID *int64) ([]model.Residence, error)
-	ListDormUnits(ctx context.Context, f model.DormUnitFilter) ([]model.DormUnit, error)
-}
 
 func (h *HousingHandler) ListStays(c *gin.Context, params ListStaysParams) {
 	f := model.StayFilter{
@@ -115,53 +99,6 @@ func (h *HousingHandler) GetMyStay(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, toAPIStay(*stay))
-}
-
-func (h *HousingHandler) ListResidences(c *gin.Context, params ListResidencesParams) {
-	residences, err := h.inventory.ListResidences(c.Request.Context(), params.CampusId)
-	if err != nil {
-		writeServiceError(c, err)
-		return
-	}
-
-	out := make([]Residence, 0, len(residences))
-	for _, r := range residences {
-		out = append(out, Residence{
-			Id:           r.ID,
-			CampusId:     r.CampusID,
-			Code:         r.Code,
-			Name:         r.Name,
-			GenderPolicy: ResidenceGenderPolicy(r.GenderPolicy),
-		})
-	}
-	c.JSON(http.StatusOK, out)
-}
-
-func (h *HousingHandler) ListDormUnits(c *gin.Context, params ListDormUnitsParams) {
-	f := model.DormUnitFilter{ResidenceID: params.ResidenceId, FloorID: params.FloorId}
-	if params.UnitType != nil {
-		unitType := string(*params.UnitType)
-		f.UnitType = &unitType
-	}
-
-	units, err := h.inventory.ListDormUnits(c.Request.Context(), f)
-	if err != nil {
-		writeServiceError(c, err)
-		return
-	}
-
-	out := make([]DormUnit, 0, len(units))
-	for _, u := range units {
-		out = append(out, DormUnit{
-			Id:         u.ID,
-			FloorId:    u.FloorID,
-			UnitNumber: u.UnitNumber,
-			Code:       u.Code,
-			UnitType:   DormUnitType(u.UnitType),
-			Capacity:   u.Capacity,
-		})
-	}
-	c.JSON(http.StatusOK, out)
 }
 
 func decodeStrict(c *gin.Context, dst any) error {

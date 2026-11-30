@@ -95,22 +95,6 @@ func respondCreateCleaningError(c *gin.Context, err error) {
 	}
 }
 
-func toCleaningRequestResponse(r *model.CleaningRequest) CleaningRequest {
-	return CleaningRequest{
-		Id:            r.ID,
-		DormUnitId:    r.DormUnitID,
-		StudentId:     r.StudentID,
-		StayId:        r.StayID,
-		ScheduledDate: openapi_types.Date{Time: r.ScheduledDate},
-		Slot:          CleaningSlot(r.Slot),
-		Status:        CleaningRequestStatus(r.Status),
-		Year:          r.Year,
-		IsoWeek:       r.ISOWeek,
-		CreatedAt:     r.CreatedAt,
-		UpdatedAt:     r.UpdatedAt,
-	}
-}
-
 // ListMyCleaningRequests implements GET /housing/me/cleaning-requests.
 func (h *HousingHandler) ListMyCleaningRequests(c *gin.Context) {
 	claims, ok := ClaimsFromContext(c)
@@ -340,6 +324,22 @@ func respondAssignmentError(c *gin.Context, err error) {
 			"Invalid input", []FieldError{{Field: "_", Code: "invalid_input"}})
 	default:
 		RespondProblem(c, http.StatusInternalServerError, "internal_error", "An unexpected error occurred")
+	}
+}
+
+func toCleaningRequestResponse(r *model.CleaningRequest) CleaningRequest {
+	return CleaningRequest{
+		Id:            r.ID,
+		DormUnitId:    r.DormUnitID,
+		StudentId:     r.StudentID,
+		StayId:        r.StayID,
+		ScheduledDate: openapi_types.Date{Time: r.ScheduledDate},
+		Slot:          CleaningSlot(r.Slot),
+		Status:        CleaningRequestStatus(r.Status),
+		Year:          r.Year,
+		IsoWeek:       r.ISOWeek,
+		CreatedAt:     r.CreatedAt,
+		UpdatedAt:     r.UpdatedAt,
 	}
 }
 

@@ -27,6 +27,21 @@ type CleaningService interface {
 	AssignHousekeeper(ctx context.Context, userID, residenceID int64) (*model.HousekeeperAssignment, error)
 }
 
+type StayService interface {
+	List(ctx context.Context, acct model.Account, f model.StayFilter) ([]model.Stay, error)
+	Get(ctx context.Context, acct model.Account, id int64) (*model.Stay, error)
+	GetMyStay(ctx context.Context, acct model.Account) (*model.Stay, error)
+	Create(ctx context.Context, acct model.Account, in model.CreateStayParams) (*model.Stay, error)
+	CheckIn(ctx context.Context, acct model.Account, id int64) (*model.Stay, error)
+	CheckOut(ctx context.Context, acct model.Account, id int64) (*model.Stay, error)
+	Cancel(ctx context.Context, acct model.Account, id int64, reason *string) (*model.Stay, error)
+}
+
+type InventoryService interface {
+	ListResidences(ctx context.Context, campusID *int64) ([]model.Residence, error)
+	ListDormUnits(ctx context.Context, f model.DormUnitFilter) ([]model.DormUnit, error)
+}
+
 // HousingHandler is the single HTTP handler for the housing service. Cleaning
 // methods live in cleaning.go; stays/inventory methods live in stay.go; both
 // operate on the same type, so the generated ServerInterface is implemented
