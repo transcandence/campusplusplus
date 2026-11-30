@@ -14,7 +14,8 @@ import (
 )
 
 const (
-	BearerAuthScopes = "bearerAuth.Scopes"
+	BearerAuthScopes    = "bearerAuth.Scopes"
+	InternalTokenScopes = "internalToken.Scopes"
 )
 
 // Defines values for AdminCreateUserRequestAffiliation.
@@ -243,6 +244,25 @@ type PageMeta struct {
 	TotalPages int `json:"totalPages"`
 }
 
+// PartnerKeyIntrospection defines model for PartnerKeyIntrospection.
+type PartnerKeyIntrospection struct {
+	// CampusId Campus of that company, injected as `X-Partner-Campus-Id`.
+	CampusId int64 `json:"campusId"`
+
+	// CompanyId Identity id of the cleaning company the key belongs to.
+	CompanyId int64 `json:"companyId"`
+
+	// KeyId The `partner_api_keys.id` value, injected as `X-Partner-Key-Id`.
+	KeyId int64 `json:"keyId"`
+}
+
+// PartnerKeyIntrospectionRequest defines model for PartnerKeyIntrospectionRequest.
+type PartnerKeyIntrospectionRequest struct {
+	// KeyHash SHA-256 of the raw partner API key, lowercase hex (64 characters).
+	// The gateway computes it; the raw key never leaves the gateway.
+	KeyHash string `json:"keyHash"`
+}
+
 // Problem defines model for Problem.
 type Problem struct {
 	// Code Machine-readable code for client logic (`invalid_credentials`, `account_suspended`, `invalid_refresh`...). Stable; clients should switch on this, not on `title`.
@@ -461,8 +481,14 @@ type Conflict = Problem
 // Forbidden defines model for Forbidden.
 type Forbidden = Problem
 
+// InternalUnauthorized defines model for InternalUnauthorized.
+type InternalUnauthorized = Problem
+
 // NotFound defines model for NotFound.
 type NotFound = Problem
+
+// PartnerKeyNotFound defines model for PartnerKeyNotFound.
+type PartnerKeyNotFound = Problem
 
 // TooManyRequests defines model for TooManyRequests.
 type TooManyRequests = Problem
@@ -504,6 +530,9 @@ type RefreshJSONRequestBody = RefreshRequest
 // RegisterJSONRequestBody defines body for Register for application/json ContentType.
 type RegisterJSONRequestBody = RegisterRequest
 
+// IntrospectPartnerKeyJSONRequestBody defines body for IntrospectPartnerKey for application/json ContentType.
+type IntrospectPartnerKeyJSONRequestBody = PartnerKeyIntrospectionRequest
+
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = UpdateMeRequest
 
@@ -530,6 +559,9 @@ type ServerInterface interface {
 	// Register a new user account
 	// (POST /identity/auth/register)
 	Register(c *gin.Context)
+	// Resolve a partner API key (gateway only)
+	// (POST /identity/internal/partner-keys/introspect)
+	IntrospectPartnerKey(c *gin.Context)
 	// Get the current user
 	// (GET /identity/me)
 	GetMe(c *gin.Context)
@@ -633,6 +665,21 @@ func (siw *ServerInterfaceWrapper) Register(c *gin.Context) {
 	}
 
 	siw.Handler.Register(c)
+}
+
+// IntrospectPartnerKey operation middleware
+func (siw *ServerInterfaceWrapper) IntrospectPartnerKey(c *gin.Context) {
+
+	c.Set(InternalTokenScopes, []string{})
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.IntrospectPartnerKey(c)
 }
 
 // GetMe operation middleware
@@ -915,6 +962,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/identity/auth/logout-all", wrapper.LogoutAll)
 	router.POST(options.BaseURL+"/identity/auth/refresh", wrapper.Refresh)
 	router.POST(options.BaseURL+"/identity/auth/register", wrapper.Register)
+	router.POST(options.BaseURL+"/identity/internal/partner-keys/introspect", wrapper.IntrospectPartnerKey)
 	router.GET(options.BaseURL+"/identity/me", wrapper.GetMe)
 	router.PUT(options.BaseURL+"/identity/me", wrapper.UpdateMe)
 	router.GET(options.BaseURL+"/identity/sessions", wrapper.ListSessions)
