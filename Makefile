@@ -6,7 +6,7 @@ svc ?= all
 GEN_SERVICES  = identity housing
 GEN_FILES     = $(foreach s,$(GEN_SERVICES),$(SERVICES_DIR)/$(s)/api/internal/handler/generated.go)
 GEN_PROTO_DIR = platform/go/gen
-GEN_PUBLIC_FILES     = $(foreach s,$(GEN_SERVICES),$(SERVICES_DIR)/$(s)/api/internal/handler/generated_public.go)
+GEN_PUBLIC_FILES     = $(foreach s,$(GEN_SERVICES),$(SERVICES_DIR)/$(s)/api/internal/partner/generated.go)
 
 ##@ Secrets
 SECRETS_DIR ?= infra/compose/secrets
@@ -53,7 +53,7 @@ BUF            ?= buf
         logs \
         seed-identity-docker seed-housing seed-housing-docker seed-assignments \
         scheduler-dry-run scheduler-write scheduler-daemon e2e-housing \
-        gen gen-go check-gen \
+        gen gen-go gen-go-public check-gen \
         proto-gen proto-lint proto-breaking check-proto \
         lint \
         migrate \
@@ -155,7 +155,7 @@ e2e-housing: ## Run the real HTTP cleaning flow against the running stack
 	@bash tools/e2e/cleaning.sh
 
 ##@ Code generation
-gen: gen-go gen-ts
+gen: gen-go gen-go-public gen-ts
 
 gen-go: $(GEN_FILES)
 
@@ -169,13 +169,13 @@ $(SERVICES_DIR)/%/api/internal/handler/generated.go: $(SERVICES_DIR)/%/contracts
 	@mkdir -p $(@D)
 	@$(CODEGEN) -generate types,gin-server -package handler -o $@ $<
 
-$(SERVICES_DIR)/%/api/internal/handler/generated_public.go: $(SERVICES_DIR)/%/contracts/openapi.public.yaml
+$(SERVICES_DIR)/%/api/internal/partner/generated.go: $(SERVICES_DIR)/%/contracts/openapi.public.yaml
 	@echo "  -> $*"
 	@mkdir -p $(@D)
-	@$(CODEGEN) -generate types,gin-server -package handler -o $@ $<
+	@$(CODEGEN) -generate types,gin-server -package partner -o $@ $<
 
 check-gen: gen
-	@git diff --exit-code -- $(GEN_FILES) || (echo "generated code is stale, run make gen"; exit 1)
+	@git diff --exit-code -- $(GEN_FILES) $(GEN_PUBLIC_FILES) || (echo "generated code is stale, run make gen"; exit 1)
 
 proto-gen: ## Generate gRPC stubs from contracts/proto into platform/go/gen
 	$(BUF) generate
