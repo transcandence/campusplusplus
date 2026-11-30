@@ -152,9 +152,10 @@ export interface paths {
         /**
          * Book a next-day cleaning
          * @description Books a cleaning of the caller's assigned unit. Enforces: the caller
-         *     has an `active` stay, `scheduledDate` is strictly **tomorrow**, and at
-         *     most **one request per unit per week** (tracked via `year` + `isoWeek`).
-         *     `dormUnitId` is derived from the caller's active stay.
+         *     has an `active` stay, `scheduledDate` is strictly **tomorrow**, `slot`
+         *     is `morning` or `afternoon`, and at most **one request per unit per
+         *     week** (tracked via `year` + `isoWeek`). `dormUnitId` is derived from
+         *     the caller's active stay.
          */
         post: operations["createCleaningRequest"];
         delete?: never;
@@ -377,6 +378,12 @@ export interface components {
         StayStatus: "planned" | "active" | "ended" | "cancelled";
         /** @enum {string} */
         CleaningRequestStatus: "pending" | "scheduled" | "completed" | "cancelled";
+        /**
+         * @description Half-day booking bucket chosen by the student. The concrete working
+         *     hours are carried by the operator's shift, not by this field.
+         * @enum {string}
+         */
+        CleaningSlot: "morning" | "afternoon";
         /** @enum {string} */
         CleaningShiftStatus: "planned" | "in_progress" | "completed";
         /** @enum {string} */
@@ -483,6 +490,7 @@ export interface components {
              * @description Execution date (tomorrow).
              */
             scheduledDate: string;
+            slot: components["schemas"]["CleaningSlot"];
             status: components["schemas"]["CleaningRequestStatus"];
             year: number;
             /** @description ISO week number (1–53) for the weekly quota. */
@@ -492,13 +500,14 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
-        CreateCleaningRequestRequest: {
+        CleaningRequestInput: {
             /**
              * Format: date
              * @description Must be tomorrow. If omitted, defaults to tomorrow. `dormUnitId`
              *     is always derived from the caller's active stay.
              */
             scheduledDate?: string;
+            slot: components["schemas"]["CleaningSlot"];
         };
         CleaningShift: {
             /** Format: int64 */
@@ -837,9 +846,9 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateCleaningRequestRequest"];
+                "application/json": components["schemas"]["CleaningRequestInput"];
             };
         };
         responses: {
