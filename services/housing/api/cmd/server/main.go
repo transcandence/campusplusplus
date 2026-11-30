@@ -56,17 +56,17 @@ func run() error {
 		return fmt.Errorf("loading public key: %w", err)
 	}
 
-	stayRepo := repository.NewStayRepository(dbPool)
-	inventoryRepo := repository.NewInventoryRepository(dbPool)
-
-	stayService := service.NewStays(stayRepo, inventoryRepo, nil)
-	inventoryService := service.NewInventory(inventoryRepo)
-
 	loc, err := time.LoadLocation("Africa/Casablanca")
 	if err != nil {
 		loc = time.UTC
 	}
+
+	stayRepo := repository.NewStayRepository(dbPool)
+	inventoryRepo := repository.NewInventoryRepository(dbPool)
 	cleaningRepo := repository.NewCleaningRepository(dbPool)
+
+	stayService := service.NewStays(stayRepo, inventoryRepo, nil)
+	inventoryService := service.NewInventory(inventoryRepo)
 	cleaningService := service.NewCleaningService(cleaningRepo, loc)
 
 	h := handler.NewHousingHandler(cleaningService, stayService, inventoryService)

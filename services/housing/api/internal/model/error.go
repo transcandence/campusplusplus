@@ -6,6 +6,18 @@ import (
 )
 
 var (
+	ErrNoActiveStay          = errors.New("no active stay")
+	ErrNotTomorrow           = errors.New("scheduled date must be tomorrow")
+	ErrInvalidSlot           = errors.New("invalid cleaning slot")
+	ErrWeeklyQuotaExceeded   = errors.New("weekly cleaning quota exceeded")
+	ErrTaskNotFound          = errors.New("cleaning task not found")
+	ErrInvalidTaskTransition = errors.New("invalid cleaning task transition")
+	ErrAssignmentExists      = errors.New("housekeeper assignment already exists")
+	ErrResidenceNotFound     = errors.New("residence not found")
+	ErrInvalidInput          = errors.New("invalid input")
+)
+
+var (
 	ErrStayNotFound        = errors.New("stay not found")
 	ErrUnitNotFound        = errors.New("dorm unit not found")
 	ErrUnitNotLiving       = errors.New("dorm unit is not a living unit")
