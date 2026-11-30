@@ -2,7 +2,7 @@ openapi: 3.0.3
 
 info:
   title: Campus Housing — Cleaning Partner Shifts API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     Public, API-key-secured **shifts** surface for the outsourced cleaning
     company.
@@ -26,6 +26,12 @@ info:
     The key is tenant-scoped: it resolves to exactly one cleaning company,
     and every list is implicitly filtered to that company's own operators and
     their shifts. A missing or invalid key returns `401`.
+
+    ## Residences
+    This API is **residence-blind**. A shift identifies the operator and the
+    campus, never the residence. The operator-to-residence assignment is
+    Housing staff data: partners cannot read or change it, and it is not part
+    of any request or response here.
 
     ## Rate limiting
     Requests are rate-limited per key (e.g. 60 req/min). Exceeding the limit
@@ -164,7 +170,7 @@ components:
 
     CleaningShift:
       type: object
-      required: [id, operatorId, shiftDate, startTime, endTime, status, residenceId]
+      required: [id, operatorId, shiftDate, startTime, endTime, status]
       properties:
         id:
           type: integer
@@ -184,9 +190,6 @@ components:
           example: '17:00:00'
         status:
           $ref: '#/components/schemas/ShiftStatus'
-        residenceId:
-          type: integer
-          format: int64
         campusId:
           type: integer
           format: int64
