@@ -2,6 +2,7 @@
 
 - **Status:** Proposed (needs sign-off on the open questions at the bottom)
 - **Date:** 2026-11-29
+- **Amended:** 2026-11-30 — the partner surface is residence-blind
 - **Contracts:** `services/housing/contracts/openapi.public.yaml`,
   `services/identity/contracts/openapi.public.yaml`
 
@@ -13,7 +14,7 @@ ownership domains:
 
 | Endpoint | Real owner | Why |
 |---|---|---|
-| `GET /shifts` | **Housing** | Shifts are scheduled against residences and operators, from housing data. |
+| `GET /shifts` | **Housing** | Shifts are scheduled against operators, from housing data. |
 | `GET /operators` | **Identity** | An operator is a `users` row (`role: worker`, `worker_role: housekeeper_operator`). |
 | `POST /operators` | **Identity** | Creating an operator means creating an account with a password. |
 | `PUT /operators/{id}` | **Identity** | Name, email, phone, password live in `users`. |
@@ -28,12 +29,12 @@ mistaken for the operator provisioning path; it must not be.
 Facts that constrain the design:
 
 - The gateway routes by first path segment only:
-  `/api/v1/identity`, `/api/v1/housing`, `/api/v1/transport`. The current
-  public paths (`/api/v1/shifts`, `/api/v1/operators`) have **no route**.
+  `/api/v1/identity`, `/api/v1/housing`, `/api/v1/transport`. The committed
+  partner paths (`/api/v1/partner/*`) have **no route**.
 - `X-API-Key` and the whole public surface are contract-only today; no
   service implements partner keys.
-- `infra/compose/secrets/internal_token` exists but is unused. It is the
-  natural credential for service-to-service calls.
+- `infra/compose/secrets/internal_token` does **not** exist yet. It must be
+  created before the gateway can call Identity's introspection endpoint.
 - Both services already mount the same JWT public key, and the gateway is the
   only place that currently authenticates callers.
 - There is no "cleaning company" entity anywhere yet.
@@ -59,7 +60,26 @@ gateway absorbs the change.
 Housing keeps **only** the shifts endpoint. Everything about an operator —
 creation, profile, credentials, status, sessions — is Identity's.
 
-### 2. One key, validated once, at the gateway
+### 2. The partner surface is residence-blind
+
+The partner API never accepts or returns a residence:
+
+- `Operator`, `OperatorCreateRequest`, `OperatorUpdateRequest` and
+  `CleaningShift` contain no `residenceId`, and no endpoint takes one.
+- `PUT /api/v1/partner/operators/{operatorId}` updates **name, email and
+  phone only** (plus an optional password). Both request schemas set
+  `additionalProperties: false`, so a client that sends `residenceId` gets
+  `422` with the field named.
+- The operator-to-residence assignment lives only in Housing's
+  `housekeeper_assignments`. It is created by **housing staff** through the
+  staff assignment API, after the Identity account exists. Partners cannot
+  read or change it.
+- A newly onboarded operator therefore has **no residence and no shifts**
+  until staff assign one.
+- Identity never stores, projects or proxies a residence. There is no
+  onboarding saga and no `residence_id` column in Identity.
+
+### 3. One key, validated once, at the gateway
 
 Both contracts declare the same scheme:
 
@@ -73,7 +93,10 @@ components:
 ```
 
 A key is issued to exactly one cleaning company and works on **both**
-surfaces. Validation lives in one place:
+surfaces. Every list is implicitly scoped to that company: `GET /operators`
+returns only the roster rows of the calling company, and `GET /shifts`
+returns only shifts of that company's operators. Validation lives in one
+place:
 
 ```
 Partner ──X-API-Key──▶ API gateway
@@ -104,7 +127,7 @@ service verifies locally. It removes the introspection call but makes
 revocation slow (a leaked key stays valid until expiry) and split rate
 limiting across services. Revisit if introspection latency ever matters.
 
-### 3. Identity owns companies, keys and the roster
+### 4. Identity owns companies, keys and the roster
 
 New Identity tables (migration `0007_partner_companies`):
 
@@ -130,7 +153,6 @@ CREATE TABLE partner_api_keys (
 CREATE TABLE partner_operators (
     user_id       BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     company_id    BIGINT NOT NULL REFERENCES partner_companies(id) ON DELETE RESTRICT,
-    residence_id  BIGINT NOT NULL,             -- external ref, authoritative in housing
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     offboarded_at TIMESTAMPTZ
 );
@@ -139,11 +161,10 @@ CREATE INDEX partner_operators_roster_idx
     ON partner_operators (company_id) WHERE offboarded_at IS NULL;
 ```
 
-`partner_operators.residence_id` is a **projection**, not the source of
-truth. Housing's `housekeeper_assignments` owns the operator↔residence
-invariant ("an operator never leaves their residence"). The projection exists
-so `GET /operators` stays one query instead of N calls to Housing; drift is
-repairable by a reconciliation job.
+`partner_operators` is the only roster: it answers "which operators belong to
+which company", and every partner query filters on `company_id` (and
+`offboarded_at IS NULL` for listings). It carries **no residence**, because
+residence is Housing data.
 
 Housing gets a matching migration `0005_partner_company`:
 
@@ -156,9 +177,10 @@ CREATE INDEX idx_housekeeper_assignments_partner_company_id
 It is an external id to Identity's `partner_companies`, in the same spirit as
 `user_id`. `GET /partner/shifts` filters shifts through this column, which is
 how "the company sees only its own shifts" is enforced without calling
-Identity on the hot path.
+Identity on the hot path. Because the shift response no longer contains a
+residence, the partner query does not need to join the residence table at all.
 
-### 4. Onboarding is a saga, not a distributed transaction
+### 5. Onboarding and offboarding are local Identity transactions
 
 `POST /api/v1/partner/operators`:
 
@@ -167,34 +189,40 @@ Identity on the hot path.
 3. In one Identity transaction: insert the `users` row
    (`role: worker`, `worker_role: housekeeper_operator`, `status: active`,
    bcrypt hash) and the `partner_operators` row.
-4. Call Housing `POST /internal/housekeeper-assignments`
-   `{userId, residenceId, companyId}` with `X-Internal-Token`.
-5. If Housing rejects (unknown residence, conflicting assignment), run a
-   compensating transaction that removes the `partner_operators` row and the
-   user, then return `422`/`409`.
 
-Housing's internal routes (not in the JWT contract, guarded by the internal
-token):
+There is **no Housing call**: the account is created with no residence and
+therefore no shifts. Housing staff assign the residence afterwards through
+their own API, after the operator exists.
 
-| Route | Purpose |
-|---|---|
-| `POST /internal/housekeeper-assignments` | bind operator → residence + company |
-| `PUT /internal/housekeeper-assignments/{userId}` | move operator to another residence |
-| `DELETE /internal/housekeeper-assignments/{userId}` | release the residence |
+`PUT /api/v1/partner/operators/{operatorId}` updates name, email and phone
+(and optionally rotates the password). It is a local Identity update. A
+`residenceId` in the body is an unknown property and is rejected with `422`.
 
-Updates and offboarding follow the same pattern: local transaction first,
-Housing call second, compensation or retry on failure. Offboarding is
-idempotent, sets `offboarded_at`, suspends the user, revokes all sessions and
-deletes the assignment.
+`DELETE /api/v1/partner/operators/{operatorId}` is idempotent: it sets
+`offboarded_at`, suspends the user, and revokes all sessions. Releasing the
+Housing assignment is a housing-staff action (see open questions); Identity
+does not touch residence data.
 
-### 5. Registration boundary
+Staff assignment today exists on `origin/feat/SCRUM-150-cleaning-operations`,
+not on this branch:
+
+| Route | Guard | Body |
+|---|---|---|
+| `POST /housing/housekeeper-assignments` | bearer JWT, `housing_manager` | `{userId, residenceId}` |
+
+That branch has no `PUT`/`DELETE` assignment routes and no
+`X-Internal-Token`. Merge it (and add move/release routes there if needed)
+rather than duplicating assignment logic in Identity.
+
+### 6. Registration boundary
 
 `POST /identity/auth/register` stays public and keeps `userType` restricted
 to `student` and `guest`. The service already enforces this through
-`model.IsSelfRegisterRole`, so `worker`, `staff` and `admin` return
-`422 invalid_role`. This ADR makes the rule explicit in the contract (each
-public contract now says so too) and adds a regression test
-(`TestRegisterRejectsPrivilegedAndWorkerRoles`).
+`model.IsSelfRegisterRole` (`services/identity/api/internal/model/user.go`),
+so `worker`, `staff` and `admin` return `422 invalid_role`. This ADR makes
+the rule explicit in the contract (each public contract now says so too) and
+adds a regression test (`TestRegisterRejectsPrivilegedAndWorkerRoles`) that
+does not exist yet.
 
 Operator accounts can therefore come from exactly two places:
 
@@ -206,18 +234,23 @@ Operator accounts can therefore come from exactly two places:
 **Good**
 
 - Each service owns its data: Housing never writes credential fields,
-  Identity never writes shift data.
+  Identity never stores residence or shift data.
+- Onboarding is a single local transaction; there is no cross-service saga,
+  no compensation path and no reconciliation job.
 - One key, one validation point, one rate-limit scope; revocation is
   immediate at the gateway.
 - `/api/v1/partner/*` makes the external surface impossible to confuse with
   the internal JWT routes, and fixes the currently unroutable paths.
-- The operator payload now carries the initial password the partner needs to
-  supply, while responses never leak it.
+- The operator payload carries the initial password the partner needs to
+  supply, while responses never leak it and never leak a residence.
 
 **Costs / risks**
 
-- Operator creation is a cross-service saga; it needs compensation tests and
-  a reconciliation job for the `residence_id` projection.
+- Onboarding does not produce a working operator by itself: a partner can
+  create an account that has no shifts until housing staff assign a
+  residence. Support must know this.
+- Offboarding leaves the Housing assignment in place unless staff release
+  it, so shifts may outlive the roster entry.
 - The gateway needs an introspection call and a small cache; services must be
   network-isolated so injected headers cannot be spoofed.
 - `DELETE` is a soft offboard. Re-hiring the same person is currently blocked
@@ -238,20 +271,21 @@ Operator accounts can therefore come from exactly two places:
 2. Gateway: `ApiKeyAuth` middleware + introspection client + per-key limiter;
    partner routes bypass `JwtAuth`.
 3. Identity: `partner` repository/handler/service, introspection endpoint,
-   migration `0007`.
-4. Housing: partner shifts handler + `partner_company_id` migration `0005`,
-   and the internal assignment routes behind `X-Internal-Token`.
-5. Compose: stop publishing `4040`/`4041` on `0.0.0.0`; wire `internal_token`
-   into both services.
+   migration `0007`, registration regression test.
+4. Housing: partner shifts handler + `partner_company_id` migration `0005`;
+   merge SCRUM-150's staff assignment route.
+5. Compose: create `internal_token`; stop publishing `4040`/`4041` on
+   `0.0.0.0`; wire the token into gateway and Identity.
 
 ## Open questions
 
 1. **Re-hiring.** Should `POST /operators` with an offboarded operator's email
    reactivate the existing account instead of returning `409`? Today's
    contract says `409`, which blocks a legitimate re-hire.
-2. **Residence changes.** Is moving an operator between residences allowed
-   once they have shifts? The domain note says "an operator never leaves their
-   residence"; the `PUT` currently exposes `residenceId`.
+2. **Assignment release on offboarding.** Should housing staff release the
+   assignment manually, or should Identity call a token-guarded Housing
+   release route? Manual keeps rule 2 intact; automatic needs the internal
+   token and a small saga.
 3. **Company lifecycle.** Who creates `partner_companies` and rotates keys —
    admin-only tooling, or a seed script for the pilot?
 4. **Campus scope.** The contract derives campus from the company. Does one
@@ -259,3 +293,6 @@ Operator accounts can therefore come from exactly two places:
    assignment (and shift filtering), not on the company.
 5. **Response for suspended-but-rostered operators.** Keep the `inactive`
    status visible on `GET /operators`, or hide it until re-activated?
+6. **`campusId` on shifts.** It is not a residence, so rule 2 allows it, but
+   it is the only location hint left. Keep it, or drop it for a fully
+   location-blind shift payload?
