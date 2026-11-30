@@ -10,6 +10,7 @@ require (
 	github.com/joho/godotenv v1.5.1
 	github.com/oapi-codegen/runtime v1.8.0
 	github.com/transcandence/campusplusplus/platform/go v0.0.0-20261128035245-7bbeaab35e4e
+	google.golang.org/grpc v1.82.0
 )
 
 require (
@@ -48,5 +49,8 @@ require (
 	golang.org/x/sync v0.21.0 // indirect
 	golang.org/x/sys v0.46.0 // indirect
 	golang.org/x/text v0.38.0 // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20260630182238-925bb5da69e7 // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
 )
+
+replace github.com/transcandence/campusplusplus/platform/go => ../../../platform/go

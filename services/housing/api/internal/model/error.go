@@ -6,8 +6,9 @@ import (
 )
 
 var (
-	ErrStudentNotFound      = errors.New("student not found")
-	ErrDirectoryUnavailable = errors.New("identity directory unavailable")
+	ErrStudentNotFound        = errors.New("student not found")
+	ErrDirectoryUnavailable   = errors.New("identity directory unavailable")
+	ErrDirectoryMisconfigured = errors.New("identity client misconfigured")
 )
 
 var (

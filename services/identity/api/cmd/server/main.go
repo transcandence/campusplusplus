@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -14,10 +16,14 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/transcandence/campusplusplus/platform/go/auth"
+	identityv1 "github.com/transcandence/campusplusplus/platform/go/gen/identity/v1"
+	"github.com/transcandence/campusplusplus/platform/go/grpcx"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/config"
+	"github.com/transcandence/campusplusplus/services/identity/api/internal/grpcserver"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/handler"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/repository"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/service"
+	"google.golang.org/grpc"
 )
 
 func main() {
@@ -35,6 +41,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("loading config: %w", err)
 	}
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	// Database connection pool
 	poolConfig, err := pgxpool.ParseConfig(cfg.DatabaseURL)
 	if err != nil {
@@ -119,10 +126,40 @@ func run() error {
 			serverErr <- err
 		}
 	}()
+	grpcSrv := grpc.NewServer(grpc.ChainUnaryInterceptor(
+		grpcx.ServerRequestID(),
+		grpcx.ServerRecover(logger),
+		grpcx.ServerAuth(cfg.InternalToken),
+	))
+	identityv1.RegisterInternalIdentityServiceServer(grpcSrv, grpcserver.New(userRepo, logger))
+
+	lis, err := net.Listen("tcp", cfg.GRPCAddr)
+	if err != nil {
+		return fmt.Errorf("listening on %s: %w", cfg.GRPCAddr, err)
+	}
+	go func() {
+		if err := grpcSrv.Serve(lis); err != nil {
+			serverErr <- fmt.Errorf("grpc serve: %w", err)
+		}
+	}()
 
 	select {
 	case <-ctx.Done():
 		log.Println("shutting down identity-service gracefully...")
+
+		// Drain gRPC first; GracefulStop blocks until in-flight RPCs finish,
+		// so bound it and force Stop() if a call refuses to come back.
+		stopped := make(chan struct{})
+		go func() {
+			grpcSrv.GracefulStop()
+			close(stopped)
+		}()
+		select {
+		case <-stopped:
+		case <-time.After(5 * time.Second):
+			grpcSrv.Stop()
+		}
+
 		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer shutdownCancel()
 		if err := srv.Shutdown(shutdownCtx); err != nil {

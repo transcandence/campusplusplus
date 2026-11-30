@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 	"github.com/transcandence/campusplusplus/platform/go/auth"
+	"github.com/transcandence/campusplusplus/platform/go/grpcx"
 )
 
 const (
@@ -28,6 +29,8 @@ func RequestIDMiddleware() gin.HandlerFunc {
 		}
 		c.Header("X-Request-Id", reqID)
 		c.Set(contextRequestID, reqID)
+		// Carry the same id on any outgoing gRPC call (service -> identity).
+		c.Request = c.Request.WithContext(grpcx.WithRequestID(c.Request.Context(), reqID))
 		c.Next()
 	}
 }
