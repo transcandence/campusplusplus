@@ -79,7 +79,7 @@ up-identity: ## Start PostgreSQL, migrations, and identity
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile identity up --build -d
 
 down:
-	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(svc) down
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(svc) down --remove-orphans
 
 logs: ## Follow logs (svc=<profile>, optional s=<service>, e.g. make logs s=identity)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(svc) logs -f --tail=100 $(s)
