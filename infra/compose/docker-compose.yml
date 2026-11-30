@@ -93,8 +93,11 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_housing?sslmode=disable
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
+      IDENTITY_GRPC_ADDR: identity:9090
+      INTERNAL_TOKEN_PATH: /run/secrets/internal_token
     secrets:
       - jwt_public_key
+      - internal_token
     env_file:
       - ../../services/housing/api/.env.docker
     expose:

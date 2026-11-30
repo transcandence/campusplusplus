@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -31,14 +32,13 @@ func Load() (*Config, error) {
 
 	c := &Config{
 		HTTPAddr:         getenv("HTTP_ADDR", ":8080"),
+		IdentityGRPCAddr: getenv("IDENTITY_GRPC_ADDR", ":9090"),
 		Env:              getenv("ENV", "dev"),
 		DatabaseURL:      os.Getenv("DATABASE_URL"),
 		DBMaxConns:       getenvInt("DB_MAX_CONNS", 10),
 		JWTPublicKeyPath: getenv("JWT_PUBLIC_KEY_PATH", "public.pem"),
 		LogLevel:         getenv("LOG_LEVEL", "info"),
 		MigrationsDir:    getenv("MIGRATIONS_DIR", "migrations"),
-		IdentityGRPCAddr: os.Getenv("IDENTITY_GRPC_ADDR"),
-		InternalToken:    os.Getenv("INTERNAL_TOKEN"),
 	}
 
 	if c.DatabaseURL == "" {
@@ -48,7 +48,9 @@ func Load() (*Config, error) {
 	if c.IdentityTimeout, err = getenvDuration("IDENTITY_GRPC_TIMEOUT", 200*time.Millisecond); err != nil {
 		return nil, fmt.Errorf("IDENTITY_GRPC_TIMEOUT: %w", err)
 	}
-
+	if c.InternalToken, err = getenvSecret("INTERNAL_TOKEN"); err != nil {
+		return nil, err
+	}
 	return c, nil
 }
 
@@ -89,4 +91,19 @@ func getenvDuration(key string, fallback time.Duration) (time.Duration, error) {
 		return 0, fmt.Errorf("invalid duration %q: %w", v, err)
 	}
 	return d, nil
+}
+
+func getenvSecret(key string) (string, error) {
+	if v := os.Getenv(key); v != "" {
+		return strings.TrimSpace(v), nil
+	}
+	path := os.Getenv(key + "_PATH")
+	if path == "" {
+		return "", nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("reading %s_PATH: %w", key, err)
+	}
+	return strings.TrimSpace(string(data)), nil
 }

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -28,6 +29,8 @@ type Config struct {
 	JWTAudience            string
 	RateLimitLoginPerMin   int
 	MaxActiveSessions      int
+	GRPCAddr               string
+	InternalToken          string
 	SessionRetention       time.Duration
 	SessionCleanupInterval time.Duration
 	LogLevel               string
@@ -46,6 +49,7 @@ func Load() (*Config, error) {
 		JWTPrivateKeyPath: getenv("JWT_PRIVATE_KEY_PATH", "private.pem"),
 		JWTPublicKeyPath:  getenv("JWT_PUBLIC_KEY_PATH", "public.pem"),
 		JWTIssuer:         getenv("JWT_ISSUER", "campus-identity"),
+		GRPCAddr:          getenv("GRPC_ADDR", ":9090"),
 		JWTAudience:       getenv("JWT_AUDIENCE", "campus-api"),
 		LogLevel:          getenv("LOG_LEVEL", "info"),
 	}
@@ -79,7 +83,9 @@ func Load() (*Config, error) {
 	if c.SessionCleanupInterval <= 0 {
 		return nil, fmt.Errorf("SESSION_CLEANUP_INTERVAL must be positive")
 	}
-
+	if c.InternalToken, err = getenvSecret("INTERNAL_TOKEN"); err != nil {
+		return nil, err
+	}
 	return c, nil
 }
 
@@ -135,4 +141,19 @@ func getenvDuration(key string, fallback time.Duration) (time.Duration, error) {
 		return 0, fmt.Errorf("invalid duration %q: %w", v, err)
 	}
 	return d, nil
+}
+
+func getenvSecret(key string) (string, error) {
+	if v := os.Getenv(key); v != "" {
+		return strings.TrimSpace(v), nil
+	}
+	path := os.Getenv(key + "_PATH")
+	if path == "" {
+		return "", nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("reading %s_PATH: %w", key, err)
+	}
+	return strings.TrimSpace(string(data)), nil
 }
