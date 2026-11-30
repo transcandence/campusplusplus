@@ -1,10 +1,11 @@
 # --- Configuration & Paths ---
 COMPOSE_FILE ?= infra/compose/docker-compose.yml
 SERVICES_DIR ?= services
-SERVICES      = identity housing transport
+SERVICES      = identity housing
 svc ?= all
 GEN_SERVICES  = identity housing
 GEN_FILES     = $(foreach s,$(GEN_SERVICES),$(SERVICES_DIR)/$(s)/api/internal/handler/generated.go)
+GEN_PUBLIC_FILES     = $(foreach s,$(GEN_SERVICES),$(SERVICES_DIR)/$(s)/api/internal/handler/generated_public.go)
 
 ##@ Secrets
 SECRETS_DIR ?= infra/compose/secrets
@@ -106,10 +107,17 @@ gen: gen-go gen-ts
 
 gen-go: $(GEN_FILES)
 
+gen-go-public: $(GEN_PUBLIC_FILES)
+
 gen-ts: 	
 	npx pnpm gen
 
 $(SERVICES_DIR)/%/api/internal/handler/generated.go: $(SERVICES_DIR)/%/contracts/openapi.yaml
+	@echo "  -> $*"
+	@mkdir -p $(@D)
+	@$(CODEGEN) -generate types,gin-server -package handler -o $@ $<
+
+$(SERVICES_DIR)/%/api/internal/handler/generated_public.go: $(SERVICES_DIR)/%/contracts/openapi.public.yaml
 	@echo "  -> $*"
 	@mkdir -p $(@D)
 	@$(CODEGEN) -generate types,gin-server -package handler -o $@ $<
