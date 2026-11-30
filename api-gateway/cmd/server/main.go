@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/config"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/middleware"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/proxy"
@@ -33,10 +34,14 @@ func main() {
 	}
 
 	protectedProxy := middleware.JwtAuth(publicKey, gatewayProxy)
+	
+	mux := http.NewServeMux()
+	mux.Handle("GET /metrics", promhttp.Handler())
+	mux.Handle("/", protectedProxy)
 
 	server := &http.Server{
 		Addr:    cfg.Port,
-		Handler: protectedProxy,
+		Handler: mux,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -56,17 +61,17 @@ func main() {
 
 	<-stop
 	log.Println("Shutting down API Gateway...")
-		
+
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-		
+
 	if err := server.Shutdown(ctx); err != nil {
 	    log.Printf("failed to gracefully shutdown server: %v", err)
-	
+
 	    if closeErr := server.Close(); closeErr != nil {
 	        log.Printf("Force close failed: %v", closeErr)
 	    }
 	}
-	
+
 	log.Println("API Gateway stopped")
 }

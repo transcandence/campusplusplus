@@ -168,7 +168,22 @@ services:
       NODE_ENV: development
     networks:
       - app_net
-
+  prometheus:
+    image: prom/prometheus
+    container_name: prometheus
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+    profiles: [monitoring, all]
+    networks:
+      - app_net
 
 secrets:
   jwt_private_key:
@@ -178,7 +193,7 @@ secrets:
 
 volumes:
   postgres_data:
-  
+  prometheus_data:
 
 networks:
   app_net:
