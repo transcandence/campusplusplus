@@ -147,7 +147,7 @@ services:
       - ./initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test:
-        ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+        ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d template1']
       interval: 5s
       timeout: 3s
       retries: 10
