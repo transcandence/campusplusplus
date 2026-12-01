@@ -25,7 +25,7 @@ const (
 
 // BearerAuthScopes is the gin context key used by generated handlers to
 // indicate that a route requires Bearer authentication.
-const BearerAuthScopes = "BearerAuthScopes"
+const BearerAuthScopes = "bearerAuth.Scopes"
 
 // RequestIDMiddleware injects an RFC 4122 UUID into the X-Request-Id header
 // and context. When bridgeGRPC is true, the ID is also attached to the
