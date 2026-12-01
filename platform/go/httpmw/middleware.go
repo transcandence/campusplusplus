@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/transcandence/campusplusplus/platform/go/auth"
 	"github.com/transcandence/campusplusplus/platform/go/grpcx"
+	"github.com/transcandence/campusplusplus/platform/go/problem"
 )
 
 const ContextRequestID = "requestId"
@@ -70,13 +71,15 @@ func BearerAuthMiddleware(publicKey *rsa.PublicKey) gin.HandlerFunc {
 
 		parts := strings.Fields(c.GetHeader("Authorization"))
 		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing or malformed authorization header"})
+			problem.Respond(c, http.StatusUnauthorized, "unauthorized", "Missing or malformed Authorization header")
+			c.Abort()
 			return
 		}
 
 		claims, err := auth.VerifyAccessToken(parts[1], publicKey)
 		if err != nil {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid or expired access token"})
+			problem.Respond(c, http.StatusUnauthorized, "unauthorized", "Invalid or expired access token")
+			c.Abort()
 			return
 		}
 

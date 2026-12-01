@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/transcandence/campusplusplus/platform/go/problem"
 )
 
 type FieldError struct {
@@ -24,7 +25,7 @@ func RespondValidationProblem(c *gin.Context, status int, code, detail string, f
 		Status:    status,
 		Code:      &code,
 		Detail:    &detail,
-		RequestId: requestID(c),
+		RequestId: problem.RequestID(c),
 		Errors: make([]struct {
 			Code    string  `json:"code"`
 			Field   string  `json:"field"`
