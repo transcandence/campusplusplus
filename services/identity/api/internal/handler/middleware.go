@@ -11,7 +11,6 @@ import (
 	"github.com/transcandence/campusplusplus/platform/go/auth"
 )
 
-// RequestIDMiddleware injects an RFC 4122 UUID into the X-Request-Id header and context.
 func RequestIDMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		reqID := c.GetHeader("X-Request-Id")
@@ -24,7 +23,6 @@ func RequestIDMiddleware() gin.HandlerFunc {
 	}
 }
 
-// CORSMiddleware handles CORS headers and preflight OPTIONS requests.
 func CORSMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Header("Access-Control-Allow-Origin", "*")
@@ -41,10 +39,8 @@ func CORSMiddleware() gin.HandlerFunc {
 	}
 }
 
-// BearerAuthMiddleware validates Bearer JWT access tokens for protected routes.
 func BearerAuthMiddleware(publicKey *rsa.PublicKey) MiddlewareFunc {
 	return func(c *gin.Context) {
-		// Only enforce authentication if BearerAuthScopes was set by generated wrapper
 		if _, exists := c.Get(BearerAuthScopes); !exists {
 			c.Next()
 			return
@@ -73,7 +69,6 @@ func BearerAuthMiddleware(publicKey *rsa.PublicKey) MiddlewareFunc {
 	}
 }
 
-// CustomErrorHandler formats framework and binding errors as RFC 9457 Problem Details.
 func CustomErrorHandler(c *gin.Context, err error, statusCode int) {
 	respondProblem(c, statusCode, "validation_failed", err.Error())
 }
