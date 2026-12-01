@@ -1,0 +1,25 @@
+.main {
+  display: flex;
+  flex: 1; /* fills the space between the header and footer (see (auth)/layout.tsx) */
+  align-items: center;
+  justify-content: center;
+  padding: 3rem 1rem;
+  background: var(--color-background-surface); /* light: #FFF4FF tint behind the white card */
+}
+
+.card {
+  width: 100%;
+  max-width: 32rem;
+  min-width: 0;
+  padding: 2.5rem;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-2xl);
+  background: var(--color-background-elevated);
+  box-shadow: var(--shadow-card-hover);
+}
+
+@media (max-width: 640px) {
+  .card {
+    padding: 1.5rem;
+  }
+}

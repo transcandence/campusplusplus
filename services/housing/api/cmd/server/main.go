@@ -11,10 +11,11 @@ import (
 	"syscall"
 	"time"
 
+	_ "time/tzdata"
+
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/transcandence/campusplusplus/platform/go/auth"
-	"github.com/transcandence/campusplusplus/services/housing/api/internal/client"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/config"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/handler"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/repository"
@@ -56,18 +57,20 @@ func run() error {
 		return fmt.Errorf("loading public key: %w", err)
 	}
 
+	loc, err := time.LoadLocation("Africa/Casablanca")
+	if err != nil {
+		loc = time.UTC
+	}
+
 	stayRepo := repository.NewStayRepository(dbPool)
 	inventoryRepo := repository.NewInventoryRepository(dbPool)
+	cleaningRepo := repository.NewCleaningRepository(dbPool)
 
-	identity, err := client.NewIdentity(cfg.IdentityGRPCAddr, cfg.InternalToken, cfg.IdentityTimeout)
-	if err != nil {
-		return fmt.Errorf("connecting to identity: %w", err)
-	}
-	defer func() { _ = identity.Close() }()
-
-	stayService := service.NewStays(stayRepo, inventoryRepo, identity)
+	stayService := service.NewStays(stayRepo, inventoryRepo, nil)
 	inventoryService := service.NewInventory(inventoryRepo)
-	h := handler.NewStaysHandler(stayService, inventoryService)
+	cleaningService := service.NewCleaningService(cleaningRepo, loc)
+
+	h := handler.NewHousingHandler(cleaningService, stayService, inventoryService)
 
 	if cfg.Env == "prod" {
 		gin.SetMode(gin.ReleaseMode)

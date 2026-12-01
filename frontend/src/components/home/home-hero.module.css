@@ -1,0 +1,109 @@
+/* Full-screen hero: campus photo under a purple gradient, curved bottom edge.
+   Put the photo at frontend/public/images/campus-hero.jpg. Until it exists
+   the hero simply shows the purple gradient. */
+
+.hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100svh;
+  padding: 7rem var(--spacing-6) 8rem; /* top clears the floating header */
+  overflow: hidden;
+  /* Curved bottom edge: the page background shows in the two corners. */
+  border-radius: 0 0 50% 50% / 0 0 5rem 5rem;
+  background:
+  linear-gradient(
+    180deg,
+    rgb(60 10 90 / 0.05) 0%,
+    rgb(33 6 40 / 0.20) 55%,
+    rgb(33 6 40 / 0.50) 100%
+  ),
+    url("/images/campus-hero.jpg") center / cover no-repeat,
+    #210628;
+  color: var(--core-color-white);
+  font-family: var(--typography-font-family-primary);
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-6);
+  max-width: 48rem;
+  text-align: center;
+}
+
+.title {
+  margin: 0;
+  font-size: clamp(2.25rem, 6vw, 4rem); /* no token is large enough for the hero */
+  font-weight: var(--typography-font-weight-bold);
+  line-height: var(--typography-line-height-tight);
+  letter-spacing: -0.02em;
+  text-shadow: 0 2px 24px rgb(0 0 0 / 0.35);
+}
+
+.subtitle {
+  max-width: 40rem;
+  margin: 0;
+  color: rgb(255 255 255 / 0.88);
+  font-size: var(--typography-font-size-lg);
+  line-height: var(--typography-line-height-normal);
+  text-shadow: 0 1px 12px rgb(0 0 0 / 0.4);
+}
+
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  margin-top: var(--spacing-2);
+  padding: var(--spacing-4) var(--spacing-8);
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: var(--radius-pill);
+  /* Sampled from the original design: purple fading to deep plum. */
+  background: linear-gradient(90deg, #78009c, #41003f);
+  color: var(--core-color-white);
+  font-size: var(--typography-font-size-md);
+  font-weight: var(--typography-font-weight-semibold);
+  text-decoration: none;
+  transition:
+    transform var(--motion-duration) var(--motion-easing),
+    box-shadow var(--motion-duration) var(--motion-easing);
+}
+
+.cta:hover {
+  transform: translateY(var(--motion-button-hover-lift));
+  box-shadow: 0 10px 25px -5px rgb(162 28 175 / 0.4);
+}
+
+.cta:focus-visible {
+  outline: 2px solid var(--core-color-white);
+  outline-offset: 3px;
+}
+
+.ctaIcon {
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+  transition: transform var(--motion-duration) var(--motion-easing);
+}
+
+.cta:hover .ctaIcon {
+  transform: translateX(var(--spacing-1));
+}
+
+@media (max-width: 640px) {
+  .hero {
+    padding-bottom: 6rem;
+  }
+
+  .subtitle {
+    font-size: var(--typography-font-size-md);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cta:hover,
+  .cta:hover .ctaIcon {
+    transform: none;
+  }
+}

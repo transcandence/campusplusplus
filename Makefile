@@ -1,7 +1,7 @@
 # --- Configuration & Paths ---
 COMPOSE_FILE ?= infra/compose/docker-compose.yml
 SERVICES_DIR ?= services
-SERVICES      = identity housing transport
+SERVICES      = identity housing
 svc ?= all
 GEN_SERVICES  = identity housing
 GEN_FILES     = $(foreach s,$(GEN_SERVICES),$(SERVICES_DIR)/$(s)/api/internal/handler/generated.go)
@@ -30,13 +30,18 @@ BUF            ?= buf
 .DEFAULT_GOAL := help
 .DELETE_ON_ERROR:
 
-.PHONY: help secrets secrets-clean build up up-identity down logs test gen gen-go check-gen lint migrate \
+.PHONY: help secrets secrets-clean \
+        build up up-identity down \
+        test test-gateway test-platform \
+        logs \
+        seed-identity-docker seed-housing seed-housing-docker \
+        gen gen-go check-gen \
         proto-gen proto-lint proto-breaking check-proto \
-        seed-identity-docker \
+        lint \
+        migrate \
         $(addprefix migrate-up-,$(SERVICES)) \
         $(addprefix migrate-down-,$(SERVICES)) \
         $(addprefix migrate-version-,$(SERVICES)) \
-        test-gateway test-platform \
         $(addprefix test-service-,$(SERVICES))
 
 ##@ Getting started
@@ -47,7 +52,7 @@ help:
 		/^[a-zA-Z_0-9-]+:.*?##/ { printf "  %-30s %s\n", $$1, $$2 } \
 		/^##@/ { printf "\n%s\n", substr($$0, 5) }' $(MAKEFILE_LIST)
 	@printf '\nCommon variables (override on the command line)\n'
-	@printf '  %-30s %s\n' 'svc=<profile>'    'compose profile: all | identity | housing | transport (default: $(svc))'
+	@printf '  %-30s %s\n' 'svc=<profile>'    'compose profile: all | identity | housing (default: $(svc))'
 	@printf '  %-30s %s\n' 'SERVICES=...'     'services for test/migrate (default: $(SERVICES))'
 	@printf '  %-30s %s\n' 'GEN_SERVICES=...' 'services with OpenAPI codegen (default: $(GEN_SERVICES))'
 	@printf '  %-30s %s\n' 'COMPOSE_FILE=...' 'compose file (default: $(COMPOSE_FILE))'
@@ -59,7 +64,7 @@ help:
 	@printf '  make test-service-identity\n'
 	@printf '  make migrate-up-housing\n\n'
 
-secrets: $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN) ## Create dev keys and the internal service token if missing (never overwrites)
+secrets: $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN)
 
 $(JWT_PRIV):
 	@mkdir -p $(SECRETS_DIR)
@@ -67,15 +72,11 @@ $(JWT_PRIV):
 	@openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:$(JWT_BITS) -out $@
 	@chmod 644 $@
 
-# Public key is always derived from the private one, so the pair can never mismatch.
 $(JWT_PUB): $(JWT_PRIV)
 	@echo "Deriving public key -> $@"
 	@openssl pkey -in $(JWT_PRIV) -pubout -out $@
 	@chmod 644 $@
 
-# Shared secret authenticating service-to-service gRPC calls. Generated once and
-# mounted into identity and housing; 0600 because it is never public material.
-# `tr -d '\n'` keeps the file exactly 64 hex chars so readers need no trimming.
 $(INTERNAL_TOKEN):
 	@mkdir -p $(SECRETS_DIR)
 	@echo "Generating internal service token -> $@"
@@ -95,7 +96,7 @@ up-identity: ## Start PostgreSQL, migrations, and identity
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile identity up --build -d
 
 down:
-	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(svc) down
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(svc) down --remove-orphans
 
 logs: ## Follow logs (svc=<profile>, optional s=<service>, e.g. make logs s=identity)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(svc) logs -f --tail=100 $(s)
@@ -122,7 +123,7 @@ gen: gen-go gen-ts
 
 gen-go: $(GEN_FILES)
 
-gen-ts: 	
+gen-ts:
 	npx pnpm gen
 
 $(SERVICES_DIR)/%/api/internal/handler/generated.go: $(SERVICES_DIR)/%/contracts/openapi.yaml
@@ -164,3 +165,10 @@ $(addprefix migrate-version-,$(SERVICES)): migrate-version-%:
 ##@ Seeding
 seed-identity: ## Seed identity database with dev users (sara.benali@campus.ma, worker@campus.ma, admin@campus.ma)
 	cd $(SERVICES_DIR)/identity/api && set -a && . ./.env && set +a && $(GO) run ./cmd/seed
+
+seed-housing: ## Seed housing inventory (R1-R4 apartments, R5-R20 rooms)
+	cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && $(GO) run ./cmd/seed
+
+seed-housing-docker: ## Run the housing inventory seed inside Docker
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile housing --profile seed build housing
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile housing --profile seed run --rm housing-seed

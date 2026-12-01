@@ -138,8 +138,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test:
-        ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      test: ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d template1']
       interval: 5s
       timeout: 3s
       retries: 10
@@ -161,6 +160,17 @@ services:
       - gateway
       - identity
       - all
+    networks:
+      - app_net
+  frontend:
+    build:
+      context: ../..
+      dockerfile: frontend/Dockerfile
+    container_name: campus-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: development
     networks:
       - app_net
 

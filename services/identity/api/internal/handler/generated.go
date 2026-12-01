@@ -133,13 +133,21 @@ type RegisterRequest struct {
 
 	// SubtypeAttributes Optional attributes specific to the userType (e.g. affiliation for students).
 	SubtypeAttributes *map[string]interface{} `json:"subtypeAttributes,omitempty"`
-	UserType          RegisterRequestUserType `json:"userType"`
+
+	// UserType Self-registration roles only. Worker accounts (housekeeper
+	// operators, supervisors, housing managers), staff and admin are
+	// provisioned by the platform; `worker`, `staff` and `admin` are
+	// rejected with `422 invalid_role`.
+	UserType RegisterRequestUserType `json:"userType"`
 }
 
 // RegisterRequestGender defines model for RegisterRequest.Gender.
 type RegisterRequestGender string
 
-// RegisterRequestUserType defines model for RegisterRequest.UserType.
+// RegisterRequestUserType Self-registration roles only. Worker accounts (housekeeper
+// operators, supervisors, housing managers), staff and admin are
+// provisioned by the platform; `worker`, `staff` and `admin` are
+// rejected with `422 invalid_role`.
 type RegisterRequestUserType string
 
 // SessionSummary defines model for SessionSummary.
