@@ -1,3 +1,4 @@
+// Package auth provides functionality for auth.
 package auth
 
 // WorkerRole is the fine-grained function a worker performs. It lives under

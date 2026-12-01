@@ -1,3 +1,4 @@
+// Package grpcserver provides functionality for grpcserver.
 package grpcserver
 
 import (

@@ -1,3 +1,4 @@
+// Package repository provides functionality for repository.
 package repository
 
 import (

@@ -1,3 +1,4 @@
+// Package main provides functionality for migrate.
 package main
 
 import (

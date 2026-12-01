@@ -1,3 +1,4 @@
+// Package grpcx provides functionality for grpcx.
 package grpcx
 
 import (

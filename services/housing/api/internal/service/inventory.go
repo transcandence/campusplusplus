@@ -1,3 +1,4 @@
+// Package service provides functionality for service.
 package service
 
 import (
