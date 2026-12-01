@@ -10,7 +10,6 @@ import (
 )
 
 const (
-	contextRequestID  = httpmw.ContextRequestID
 	ContextUserID     = httpmw.ContextUserID
 	ContextSessionID  = httpmw.ContextSessionID
 	ContextCampusID   = httpmw.ContextCampusID
