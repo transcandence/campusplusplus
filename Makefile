@@ -25,7 +25,7 @@ CODEGEN        ?= $(GO) run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-cod
 .DELETE_ON_ERROR:
 
 .PHONY: help secrets secrets-clean build up up-identity down logs test gen gen-go check-gen lint migrate \
-        seed-identity-docker \
+        seed-identity-docker seed-housing seed-housing-docker \
         $(addprefix migrate-up-,$(SERVICES)) \
         $(addprefix migrate-down-,$(SERVICES)) \
         $(addprefix migrate-version-,$(SERVICES)) \
@@ -79,7 +79,7 @@ up-identity: ## Start PostgreSQL, migrations, and identity
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile identity up --build -d
 
 down:
-	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(svc) down
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(svc) down --remove-orphans
 
 logs: ## Follow logs (svc=<profile>, optional s=<service>, e.g. make logs s=identity)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(svc) logs -f --tail=100 $(s)
@@ -135,3 +135,10 @@ $(addprefix migrate-version-,$(SERVICES)): migrate-version-%:
 ##@ Seeding
 seed-identity: ## Seed identity database with dev users (sara.benali@campus.ma, worker@campus.ma, admin@campus.ma)
 	cd $(SERVICES_DIR)/identity/api && set -a && . ./.env && set +a && $(GO) run ./cmd/seed
+
+seed-housing: ## Seed housing inventory (R1-R4 apartments, R5-R20 rooms)
+	cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && $(GO) run ./cmd/seed
+
+seed-housing-docker: ## Run the housing inventory seed inside Docker
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile housing --profile seed build housing
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile housing --profile seed run --rm housing-seed
