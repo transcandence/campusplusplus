@@ -18,6 +18,7 @@ import (
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/handler"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/repository"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/service"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 func main() {
@@ -67,7 +68,8 @@ func run() error {
 	}
 	router := gin.New()
 	router.Use(gin.Recovery(), gin.Logger(), handler.RequestIDMiddleware(), handler.CORSMiddleware())
-
+	router.Use(handler.Metrics())
+	router.GET("/metrics", gin.WrapH(promhttp.Handler()))
 	handler.RegisterHandlersWithOptions(router, h, handler.GinServerOptions{
 		Middlewares:  []handler.MiddlewareFunc{handler.BearerAuthMiddleware(publicKey)},
 		ErrorHandler: handler.CustomErrorHandler,

@@ -6,6 +6,15 @@ scrape_configs:
   - job_name: 'prometheus'
     static_configs:
       - targets: ['localhost:9090']
+
   - job_name: 'api-gateway'
     static_configs:
       - targets: ['api-gateway:8080']
+  
+  - job_name:  'identity'
+    static_configs:
+      - targets: ['identity:8080']
+  
+  - job_name: 'housing'
+    static_configs:
+      - targets: ['housing:8080']

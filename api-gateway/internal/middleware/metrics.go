@@ -15,8 +15,8 @@ var (
 		prometheus.CounterOpts{
 			Namespace: "campus",
 			Subsystem: "gateway",
-			Name: "http_requests_total",
-			Help: "Total number of HTTP requests received by the API Gateway.",
+			Name:      "http_requests_total",
+			Help:      "Total number of HTTP requests received by the API Gateway.",
 		},
 		[]string{"method", "route", "status"},
 	)
@@ -25,8 +25,8 @@ var (
 		prometheus.HistogramOpts{
 			Namespace: "campus",
 			Subsystem: "gateway",
-			Name: "http_requests_durtion_seconds",
-			Help: "Duration of HTTP requests handled by the API Gateway.",
+			Name:      "http_request_duration_seconds",
+			Help:      "Duration of HTTP requests handled by the API Gateway.",
 		},
 		[]string{"method", "route"},
 	)
@@ -39,11 +39,10 @@ var (
 			Help:      "Number of HTTP requests currently being handled by the API Gateway.",
 		},
 	)
-
 )
 
 func Metrics(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request){
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 
 		method := r.Method
@@ -53,18 +52,18 @@ func Metrics(next http.Handler) http.Handler {
 		defer httpRequestsInFlight.Dec()
 
 		recorder := &statusRecorder{
-			http.ResponseWriter: w,
+			ResponseWriter: w,
 		}
 		next.ServeHTTP(recorder, r)
 		status := recorder.status
 		if status == 0 {
-			status = http.statusOK
+			status = http.StatusOK
 		}
 
 		httpRequestsTotal.WithLabelValues(
 			method,
 			route,
-			strconv.Itoa(status)
+			strconv.Itoa(status),
 		).Inc()
 
 		httpRequestDuration.WithLabelValues(
@@ -75,9 +74,45 @@ func Metrics(next http.Handler) http.Handler {
 	})
 }
 
-type statusRecorder struct{
+type statusRecorder struct {
 	http.ResponseWriter
 	status int
 }
 
-func (r *statusRecorder) WriteHeader
+func (r *statusRecorder) WriteHeader(status int) {
+	if r.status != 0 {
+		return
+	}
+	r.status = status
+	r.ResponseWriter.WriteHeader(status)
+}
+
+func (r *statusRecorder) Write(data []byte) (int, error) {
+	if r.status == 0 {
+		r.WriteHeader(http.StatusOK)
+	}
+
+	return r.ResponseWriter.Write(data)
+}
+
+func (r *statusRecorder) Unwrap() http.ResponseWriter {
+	return r.ResponseWriter
+}
+
+func normalizeRoute(path string) string {
+	routes := []string{
+		"/api/v1/identity",
+		"/api/v1/housing",
+		"/api/v1/transport",
+	}
+
+	for _, route := range routes {
+		if path == route || strings.HasPrefix(path, route+"/") {
+			return route
+		}
+	}
+	if path == "/healthz" {
+		return "/healthz"
+	}
+	return "other"
+}

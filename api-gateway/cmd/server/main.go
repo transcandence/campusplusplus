@@ -34,14 +34,14 @@ func main() {
 	}
 
 	protectedProxy := middleware.JwtAuth(publicKey, gatewayProxy)
-	
+	metricsProxy := middleware.Metrics(protectedProxy)
 	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", promhttp.Handler())
-	mux.Handle("/", protectedProxy)
+	mux.Handle("/", metricsProxy)
 
 	server := &http.Server{
-		Addr:    cfg.Port,
-		Handler: mux,
+		Addr:              cfg.Port,
+		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -66,11 +66,11 @@ func main() {
 	defer cancel()
 
 	if err := server.Shutdown(ctx); err != nil {
-	    log.Printf("failed to gracefully shutdown server: %v", err)
+		log.Printf("failed to gracefully shutdown server: %v", err)
 
-	    if closeErr := server.Close(); closeErr != nil {
-	        log.Printf("Force close failed: %v", closeErr)
-	    }
+		if closeErr := server.Close(); closeErr != nil {
+			log.Printf("Force close failed: %v", closeErr)
+		}
 	}
 
 	log.Println("API Gateway stopped")
