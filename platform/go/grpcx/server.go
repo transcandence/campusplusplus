@@ -15,17 +15,24 @@ import (
 
 type ctxKey struct{}
 
-// ServerRequestID stores the incoming correlation id on the context.
 func ServerRequestID() grpc.UnaryServerInterceptor {
-	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, h grpc.UnaryHandler) (any, error) {
+	return func(
+		ctx context.Context,
+		req any,
+		info *grpc.UnaryServerInfo,
+		h grpc.UnaryHandler,
+	) (any, error) {
 		return h(context.WithValue(ctx, ctxKey{}, RequestIDFrom(ctx)), req)
 	}
 }
 
-// ServerRecover converts a panic into codes.Internal instead of killing the
-// whole process.
 func ServerRecover(log *slog.Logger) grpc.UnaryServerInterceptor {
-	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, h grpc.UnaryHandler) (resp any, err error) {
+	return func(
+		ctx context.Context,
+		req any,
+		info *grpc.UnaryServerInfo,
+		h grpc.UnaryHandler,
+	) (resp any, err error) {
 		defer func() {
 			if r := recover(); r != nil {
 				log.Error("panic in grpc handler", "method", info.FullMethod, "stack", string(debug.Stack()))
@@ -36,10 +43,13 @@ func ServerRecover(log *slog.Logger) grpc.UnaryServerInterceptor {
 	}
 }
 
-// ServerAuth requires a shared internal token. Service-to-service calls are
-// authenticated by service identity, not by forwarding a user's JWT.
 func ServerAuth(token string) grpc.UnaryServerInterceptor {
-	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, h grpc.UnaryHandler) (any, error) {
+	return func(
+		ctx context.Context,
+		req any,
+		info *grpc.UnaryServerInfo,
+		h grpc.UnaryHandler,
+	) (any, error) {
 		md, _ := metadata.FromIncomingContext(ctx)
 		got := strings.TrimPrefix(first(md.Get("authorization")), "Bearer ")
 		if token == "" || subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {

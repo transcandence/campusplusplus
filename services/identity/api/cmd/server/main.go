@@ -117,7 +117,7 @@ func run() error {
 	}
 	grpcLis, err := net.Listen("tcp", cfg.GRPCAddr)
 	if err != nil {
-		httpLis.Close()
+		_ = httpLis.Close()
 		return fmt.Errorf("listening on %s: %w", cfg.GRPCAddr, err)
 	}
 
@@ -169,7 +169,7 @@ func run() error {
 		go func() {
 			defer wg.Done()
 			if err := srv.Shutdown(shutdownCtx); err != nil {
-				srv.Close()
+				_ = srv.Close()
 			}
 		}()
 		go func() {
