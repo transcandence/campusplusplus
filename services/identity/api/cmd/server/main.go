@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -23,6 +23,7 @@ import (
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/handler"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/repository"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/service"
+	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
 )
 
@@ -110,62 +111,83 @@ func run() error {
 		ErrorHandler: handler.CustomErrorHandler,
 	})
 
-	srv := &http.Server{
-		Addr:              cfg.HTTPAddr,
-		Handler:           router,
-		ReadHeaderTimeout: 5 * time.Second,
-	}
-
-	grpcSrv := grpc.NewServer(grpc.ChainUnaryInterceptor(
-		grpcx.ServerRequestID(),
-		grpcx.ServerRecover(logger),
-		grpcx.ServerAuth(cfg.InternalToken),
-	))
-	identityv1.RegisterInternalIdentityServiceServer(grpcSrv, grpcserver.New(userRepo, logger))
-	lis, err := net.Listen("tcp", cfg.GRPCAddr)
+	httpLis, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
+		return fmt.Errorf("listening on %s: %w", cfg.HTTPAddr, err)
+	}
+	grpcLis, err := net.Listen("tcp", cfg.GRPCAddr)
+	if err != nil {
+		httpLis.Close()
 		return fmt.Errorf("listening on %s: %w", cfg.GRPCAddr, err)
 	}
 
-	serverErr := make(chan error, 1)
-	go func() {
-		log.Printf("identity-service listening on %s (env=%s)", cfg.HTTPAddr, cfg.Env)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			serverErr <- err
-		}
-	}()
-
-	go func() {
-		if err := grpcSrv.Serve(lis); err != nil {
-			serverErr <- fmt.Errorf("grpc serve: %w", err)
-		}
-	}()
-
-	select {
-	case <-ctx.Done():
-		log.Println("shutting down identity-service gracefully...")
-
-		stopped := make(chan struct{})
-		go func() {
-			grpcSrv.GracefulStop()
-			close(stopped)
-		}()
-
-		select {
-		case <-stopped:
-		case <-time.After(5 * time.Second):
-			grpcSrv.Stop()
-		}
-
-		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer shutdownCancel()
-		if err := srv.Shutdown(shutdownCtx); err != nil {
-			return fmt.Errorf("server shutdown: %w", err)
-		}
-		log.Println("identity-service stopped.")
-		return nil
-
-	case err := <-serverErr:
-		return fmt.Errorf("server listen: %w", err)
+	srv := &http.Server{
+		Handler:           router,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
+
+	grpcSrv := grpc.NewServer(
+		grpc.ChainUnaryInterceptor(
+			grpcx.ServerRecover(logger),
+			grpcx.ServerRequestID(),
+			grpcx.ServerAuth(cfg.InternalToken),
+		),
+		// TODO: grpc.ChainStreamInterceptor(...) before adding any streaming RPC
+	)
+	identityv1.RegisterInternalIdentityServiceServer(grpcSrv, grpcserver.New(userRepo, logger))
+
+	g, gctx := errgroup.WithContext(ctx)
+
+	g.Go(func() error {
+		logger.Info("http listening", "addr", cfg.HTTPAddr, "env", cfg.Env)
+		if err := srv.Serve(httpLis); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return fmt.Errorf("http serve: %w", err)
+		}
+		return nil
+	})
+
+	g.Go(func() error {
+		logger.Info("grpc listening", "addr", cfg.GRPCAddr)
+		if err := grpcSrv.Serve(grpcLis); err != nil {
+			return fmt.Errorf("grpc serve: %w", err)
+		}
+		return nil
+	})
+
+	g.Go(func() error {
+		<-gctx.Done()
+		logger.Info("shutting down identity-service")
+
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			if err := srv.Shutdown(shutdownCtx); err != nil {
+				srv.Close()
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			done := make(chan struct{})
+			go func() { grpcSrv.GracefulStop(); close(done) }()
+			select {
+			case <-done:
+			case <-shutdownCtx.Done():
+				grpcSrv.Stop()
+			}
+		}()
+		wg.Wait()
+		return nil
+	})
+	if err := g.Wait(); err != nil {
+		return err
+	}
+	logger.Info("identity-service stopped")
+	return nil
 }
