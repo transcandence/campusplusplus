@@ -34,7 +34,6 @@ func NewIdentity(addr, token string, timeout time.Duration) (*Identity, error) {
 
 func (c *Identity) Close() error { return c.conn.Close() }
 
-// Gender satisfies service.StudentDirectory.
 func (c *Identity) Gender(ctx context.Context, studentID int64) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
@@ -45,7 +44,6 @@ func (c *Identity) Gender(ctx context.Context, studentID int64) (string, error) 
 		case codes.NotFound, codes.InvalidArgument:
 			return "", model.ErrStudentNotFound
 		case codes.Unauthenticated, codes.PermissionDenied:
-			// The shared token is wrong or missing: our configuration, not an outage.
 			return "", model.ErrDirectoryMisconfigured
 		case codes.Unavailable, codes.DeadlineExceeded:
 			return "", model.ErrDirectoryUnavailable

@@ -9,8 +9,6 @@ import (
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/model"
 )
 
-// CleaningService is the handler's view of the cleaning use cases. Keeping it
-// narrow lets the handler tests use a fake.
 type CleaningService interface {
 	CreateCleaningRequest(
 		ctx context.Context,
@@ -42,10 +40,6 @@ type InventoryService interface {
 	ListDormUnits(ctx context.Context, f model.DormUnitFilter) ([]model.DormUnit, error)
 }
 
-// HousingHandler is the single HTTP handler for the housing service. Cleaning
-// methods live in cleaning.go; stays/inventory methods live in stay.go; both
-// operate on the same type, so the generated ServerInterface is implemented
-// once without stubs or a delegation layer.
 type HousingHandler struct {
 	cleaning  CleaningService
 	stays     StayService
@@ -60,7 +54,6 @@ func NewHousingHandler(cleaning CleaningService, stays StayService, inventory In
 	}
 }
 
-// Compile-time check that every generated endpoint is implemented.
 var _ ServerInterface = (*HousingHandler)(nil)
 
 func (h *HousingHandler) Healthz(c *gin.Context) {

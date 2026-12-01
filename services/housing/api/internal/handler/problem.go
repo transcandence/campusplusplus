@@ -6,24 +6,16 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// FieldError is the internal shape used by handlers to build the RFC 9457
-// `errors[]` array required by the contract's ValidationProblem.
 type FieldError struct {
 	Field   string
 	Code    string
 	Message string
 }
 
-// RespondProblem writes an RFC 9457 Problem Details response. It delegates to
-// the middleware helper so the X-Request-Id header and WWW-Authenticate are
-// handled consistently with the auth middleware.
 func RespondProblem(c *gin.Context, status int, code, detail string) {
 	respondProblem(c, status, code, detail)
 }
 
-// RespondValidationProblem writes a ValidationProblem (422) with the required
-// `errors[]` array. Use it for every 422; a plain Problem does not satisfy the
-// housing contract for that status.
 func RespondValidationProblem(c *gin.Context, status int, code, detail string, fields []FieldError) {
 	p := ValidationProblem{
 		Type:      "about:blank",

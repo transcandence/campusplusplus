@@ -46,7 +46,6 @@ type CreateStayParams struct {
 	AssignedBy int64
 }
 
-// StayFilter holds the optional listStays filters. Nil means "not filtered".
 type StayFilter struct {
 	Status     *StayStatus
 	StudentID  *int64
@@ -54,8 +53,6 @@ type StayFilter struct {
 	CampusID   *int64
 }
 
-// UnitWithPolicy is a dorm unit joined to its residence, used to enforce the
-// living-unit, capacity and gender-policy rules atomically.
 type UnitWithPolicy struct {
 	ID           int64
 	FloorID      int64

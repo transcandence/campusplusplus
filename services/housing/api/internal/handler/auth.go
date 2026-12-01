@@ -19,26 +19,20 @@ const (
 	workerRoleHousekeeperOperator   = "housekeeper_operator"
 )
 
-// IsStudent reports whether the caller has the student role.
 func (c Claims) IsStudent() bool { return c.Role == "student" }
 
-// IsOperator reports whether the caller is a housekeeper operator.
 func (c Claims) IsOperator() bool {
 	return c.Role == "worker" && c.WorkerRole == workerRoleHousekeeperOperator
 }
 
-// IsSupervisor reports whether the caller is a housekeeper supervisor.
 func (c Claims) IsSupervisor() bool {
 	return c.Role == "worker" && c.WorkerRole == workerRoleHousekeeperSupervisor
 }
 
-// IsHousingManager reports whether the caller is a housing manager.
 func (c Claims) IsHousingManager() bool {
 	return c.Role == "worker" && c.WorkerRole == workerRoleHousingManager
 }
 
-// ClaimsFromContext reads the claims set by the auth middleware. It returns
-// false when there is no authenticated user (missing token / invalid token).
 func ClaimsFromContext(c *gin.Context) (Claims, bool) {
 	rawUserID, exists := c.Get("userID")
 	if !exists {

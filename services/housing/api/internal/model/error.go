@@ -29,7 +29,6 @@ var (
 	ErrDuplicateActiveStay = errors.New("student already has an active stay")
 )
 
-// AppError is the only error the HTTP layer knows how to render.
 type AppError struct {
 	Status int
 	Code   string

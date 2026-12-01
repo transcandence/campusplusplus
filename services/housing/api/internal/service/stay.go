@@ -182,7 +182,6 @@ func (s *Stays) Cancel(ctx context.Context, acct model.Account, id int64, reason
 	}
 }
 
-// authorizeStay is the campus visibility check shared by the three transitions.
 func (s *Stays) authorizeStay(ctx context.Context, acct model.Account, id int64) error {
 	_, campusID, err := s.stays.Get(ctx, id)
 	if err != nil {
@@ -199,7 +198,7 @@ func (s *Stays) authorizeStay(ctx context.Context, acct model.Account, id int64)
 
 func (s *Stays) checkGenderPolicy(ctx context.Context, unit model.UnitWithPolicy, studentID int64) error {
 	if s.directory == nil {
-		return nil // directory not wired (local runs without identity)
+		return nil
 	}
 
 	gender, err := s.directory.Gender(ctx, studentID)
@@ -208,15 +207,12 @@ func (s *Stays) checkGenderPolicy(ctx context.Context, unit model.UnitWithPolicy
 		case errors.Is(err, model.ErrStudentNotFound):
 			return model.Invalid("studentId", "unknown_student", "no student with this id")
 		case errors.Is(err, model.ErrDirectoryMisconfigured):
-			// 500: our misconfiguration, not the caller's fault. The handler
-			// hides the detail; the client logs it at the boundary.
 			return err
 		default:
 			return model.Unavailable("identity_unavailable", "cannot resolve the student's gender")
 		}
 	}
 
-	// Identity may hold a NULL gender; that cannot satisfy either policy.
 	if gender == "" {
 		return model.Invalid("studentId", "gender_policy_mismatch", "student gender is not on file")
 	}
