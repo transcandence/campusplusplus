@@ -41,8 +41,9 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("loading config: %w", err)
 	}
+
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	// Database connection pool
+
 	poolConfig, err := pgxpool.ParseConfig(cfg.DatabaseURL)
 	if err != nil {
 		return fmt.Errorf("parsing database url: %w", err)
@@ -56,30 +57,27 @@ func run() error {
 	if err := dbPool.Ping(ctx); err != nil {
 		return fmt.Errorf("pinging database: %w", err)
 	}
-	// RSA Keypair for JWT issuance and verification
+
 	privKeyPath := cfg.JWTPrivateKeyPath
 	pubKeyPath := cfg.JWTPublicKeyPath
-
 	if _, err := os.Stat(privKeyPath); os.IsNotExist(err) {
 		if cfg.Env == "prod" {
 			return fmt.Errorf("private key not found at %s in production: provision keys before starting", privKeyPath)
 		}
-		// In dev, auto-generate so local onboarding works out of the box
 		fmt.Fprintf(os.Stderr, "WARNING: RSA keys not found at %s. Generating local development keys...\n", privKeyPath)
 		if err := auth.GenerateKeys(); err != nil {
 			return fmt.Errorf("generating dev rsa keys: %w", err)
 		}
 	}
-
 	privateKey, err := auth.LoadPrivateKey(privKeyPath)
 	if err != nil {
 		return fmt.Errorf("loading private key from %s: %w", privKeyPath, err)
 	}
-
 	publicKey, err := auth.LoadPublicKey(pubKeyPath)
 	if err != nil {
 		return fmt.Errorf("loading public key from %s: %w", pubKeyPath, err)
 	}
+
 	userRepo := repository.NewUserRepository(dbPool)
 	sessionRepo := repository.NewSessionRepository(dbPool)
 	authService := service.NewAuthService(
@@ -91,16 +89,15 @@ func run() error {
 		cfg.MaxActiveSessions,
 	)
 	authHandler := handler.NewAuthHandler(authService, publicKey)
+
 	if cfg.Env == "prod" {
 		gin.SetMode(gin.ReleaseMode)
 	}
-
 	router := gin.New()
 	router.Use(gin.Recovery())
 	router.Use(gin.Logger())
 	router.Use(handler.RequestIDMiddleware())
 	router.Use(handler.CORSMiddleware())
-
 	router.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
@@ -119,6 +116,17 @@ func run() error {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
+	grpcSrv := grpc.NewServer(grpc.ChainUnaryInterceptor(
+		grpcx.ServerRequestID(),
+		grpcx.ServerRecover(logger),
+		grpcx.ServerAuth(cfg.InternalToken),
+	))
+	identityv1.RegisterInternalIdentityServiceServer(grpcSrv, grpcserver.New(userRepo, logger))
+	lis, err := net.Listen("tcp", cfg.GRPCAddr)
+	if err != nil {
+		return fmt.Errorf("listening on %s: %w", cfg.GRPCAddr, err)
+	}
+
 	serverErr := make(chan error, 1)
 	go func() {
 		log.Printf("identity-service listening on %s (env=%s)", cfg.HTTPAddr, cfg.Env)
@@ -126,17 +134,7 @@ func run() error {
 			serverErr <- err
 		}
 	}()
-	grpcSrv := grpc.NewServer(grpc.ChainUnaryInterceptor(
-		grpcx.ServerRequestID(),
-		grpcx.ServerRecover(logger),
-		grpcx.ServerAuth(cfg.InternalToken),
-	))
-	identityv1.RegisterInternalIdentityServiceServer(grpcSrv, grpcserver.New(userRepo, logger))
 
-	lis, err := net.Listen("tcp", cfg.GRPCAddr)
-	if err != nil {
-		return fmt.Errorf("listening on %s: %w", cfg.GRPCAddr, err)
-	}
 	go func() {
 		if err := grpcSrv.Serve(lis); err != nil {
 			serverErr <- fmt.Errorf("grpc serve: %w", err)
@@ -147,13 +145,12 @@ func run() error {
 	case <-ctx.Done():
 		log.Println("shutting down identity-service gracefully...")
 
-		// Drain gRPC first; GracefulStop blocks until in-flight RPCs finish,
-		// so bound it and force Stop() if a call refuses to come back.
 		stopped := make(chan struct{})
 		go func() {
 			grpcSrv.GracefulStop()
 			close(stopped)
 		}()
+
 		select {
 		case <-stopped:
 		case <-time.After(5 * time.Second):
@@ -167,6 +164,7 @@ func run() error {
 		}
 		log.Println("identity-service stopped.")
 		return nil
+
 	case err := <-serverErr:
 		return fmt.Errorf("server listen: %w", err)
 	}
