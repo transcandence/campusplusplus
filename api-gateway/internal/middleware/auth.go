@@ -37,6 +37,8 @@ func isPublicRoute(Method, Path string) bool {
 		return true
 	case Method == http.MethodGet && Path == "/healthz":
 		return true
+	case Method == http.MethodGet && Path == "/api/v1/housing/healthz":
+		return true
 	default:
 		return false
 	}
