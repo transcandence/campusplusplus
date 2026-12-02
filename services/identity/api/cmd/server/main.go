@@ -84,6 +84,7 @@ func run() error {
 
 	userRepo := repository.NewUserRepository(dbPool)
 	sessionRepo := repository.NewSessionRepository(dbPool)
+	partnerKeyRepo := repository.NewPartnerKeyRepository(dbPool)
 	authService := service.NewAuthService(
 		userRepo,
 		sessionRepo,
@@ -92,8 +93,8 @@ func run() error {
 		cfg.JWTRefreshTTL,
 		cfg.MaxActiveSessions,
 	)
-	authHandler := handler.NewAuthHandler(authService, publicKey, cfg.CookieSecure ,cfg.JWTRefreshTTL,)
 
+	authHandler := handler.NewAuthHandler(authService, partnerKeyRepo, publicKey, cfg.CookieSecure, cfg.JWTRefreshTTL)
 	if cfg.Env == "prod" {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -108,11 +109,16 @@ func run() error {
 	registerHealthRoutes(router, dbPool)
 	router.GET("/metrics", gin.WrapH(promhttp.Handler()))
 
+	// Routes under /identity/internal/* are protected by the apiKey/internalApiToken
+	// security scheme declared in the OpenAPI spec: the generated handler wrapper
+	// sets InternalApiTokenScopes and InternalApiTokenMiddleware enforces X-Internal-Api-Token.
+	// Do not register internal routes without that middleware.
 	handler.RegisterHandlersWithOptions(router, authHandler, handler.GinServerOptions{
 		BaseURL: "",
 		Middlewares: []handler.MiddlewareFunc{
 			handler.BearerAuthMiddleware(publicKey),
 			handler.UserStatusMiddleware(authService),
+			handler.InternalApiTokenMiddleware(cfg.InternalApiToken),
 		},
 		ErrorHandler: handler.CustomErrorHandler,
 	})

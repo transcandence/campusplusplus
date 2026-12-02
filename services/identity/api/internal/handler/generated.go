@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	BearerAuthScopes    = "bearerAuth.Scopes"
-	InternalTokenScopes = "internalToken.Scopes"
+	BearerAuthScopes       = "bearerAuth.Scopes"
+	InternalApiTokenScopes = "internalApiToken.Scopes"
 )
 
 // Defines values for AdminCreateUserRequestAffiliation.
@@ -670,7 +670,7 @@ func (siw *ServerInterfaceWrapper) Register(c *gin.Context) {
 // IntrospectPartnerKey operation middleware
 func (siw *ServerInterfaceWrapper) IntrospectPartnerKey(c *gin.Context) {
 
-	c.Set(InternalTokenScopes, []string{})
+	c.Set(InternalApiTokenScopes, []string{})
 
 	for _, middleware := range siw.HandlerMiddlewares {
 		middleware(c)
