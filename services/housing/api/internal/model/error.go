@@ -1,3 +1,4 @@
+// Package model provides functionality for model.
 package model
 
 import (
@@ -6,15 +7,18 @@ import (
 )
 
 var (
-	ErrNoActiveStay          = errors.New("no active stay")
-	ErrNotTomorrow           = errors.New("scheduled date must be tomorrow")
-	ErrInvalidSlot           = errors.New("invalid cleaning slot")
-	ErrWeeklyQuotaExceeded   = errors.New("weekly cleaning quota exceeded")
-	ErrTaskNotFound          = errors.New("cleaning task not found")
-	ErrInvalidTaskTransition = errors.New("invalid cleaning task transition")
-	ErrAssignmentExists      = errors.New("housekeeper assignment already exists")
-	ErrResidenceNotFound     = errors.New("residence not found")
-	ErrInvalidInput          = errors.New("invalid input")
+	ErrStudentNotFound        = errors.New("student not found")
+	ErrDirectoryUnavailable   = errors.New("identity directory unavailable")
+	ErrDirectoryMisconfigured = errors.New("identity client misconfigured")
+	ErrNoActiveStay           = errors.New("no active stay")
+	ErrNotTomorrow            = errors.New("scheduled date must be tomorrow")
+	ErrInvalidSlot            = errors.New("invalid cleaning slot")
+	ErrWeeklyQuotaExceeded    = errors.New("weekly cleaning quota exceeded")
+	ErrTaskNotFound           = errors.New("cleaning task not found")
+	ErrInvalidTaskTransition  = errors.New("invalid cleaning task transition")
+	ErrAssignmentExists       = errors.New("housekeeper assignment already exists")
+	ErrResidenceNotFound      = errors.New("residence not found")
+	ErrInvalidInput           = errors.New("invalid input")
 )
 
 var (
@@ -26,7 +30,6 @@ var (
 	ErrDuplicateActiveStay = errors.New("student already has an active stay")
 )
 
-// AppError is the only error the HTTP layer knows how to render.
 type AppError struct {
 	Status int
 	Code   string

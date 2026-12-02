@@ -1,3 +1,4 @@
+// Package auth provides functionality for auth.
 package auth
 
 import (
