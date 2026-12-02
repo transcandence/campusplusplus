@@ -21,9 +21,6 @@ func NewUserRepository(pool *pgxpool.Pool) *UserRepository {
 	return &UserRepository{pool: pool}
 }
 
-// mapUserWriteError converts PostgreSQL constraint/data errors into the
-// sentinels the HTTP layer knows how to map (409 for duplicates, 422 for
-// invalid values). Everything else stays an internal error.
 func mapUserWriteError(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
@@ -203,7 +200,6 @@ func (r *UserRepository) FindMeByID(ctx context.Context, userID int64) (*model.U
 	return &me, nil
 }
 
-// FindCampusIDByCode returns the numeric PK for a given campus code.
 func (r *UserRepository) FindCampusIDByCode(ctx context.Context, code model.CampusCode) (int64, error) {
 	const query = `SELECT id FROM campuses WHERE code = $1;`
 	var id int64
@@ -217,9 +213,6 @@ func (r *UserRepository) FindCampusIDByCode(ctx context.Context, code model.Camp
 	return id, nil
 }
 
-// UpdateMe applies the provided (non-nil) fields only. COALESCE keeps the
-// current value when the caller omitted a field, so a partial PUT cannot
-// accidentally erase the user's gender or contact information.
 func (r *UserRepository) UpdateMe(ctx context.Context, userID int64, input model.UpdateMeInput) (*model.UserMe, error) {
 	const query = `
 		UPDATE users

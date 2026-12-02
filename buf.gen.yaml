@@ -1,0 +1,11 @@
+# buf.gen.yaml
+version: v2
+plugins:
+  - local: protoc-gen-go
+    out: platform/go/gen
+    opt: paths=source_relative
+  - local: protoc-gen-go-grpc
+    out: platform/go/gen
+    opt: paths=source_relative
+inputs:
+  - directory: services/identity/contracts/proto

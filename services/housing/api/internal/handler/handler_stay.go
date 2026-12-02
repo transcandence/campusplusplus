@@ -1,3 +1,4 @@
+// Package handler provides functionality for handler.
 package handler
 
 import (

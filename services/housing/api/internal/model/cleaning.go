@@ -5,9 +5,6 @@ package model
 
 import "time"
 
-// CleaningSlot is the half-day booking bucket chosen by the student. It is a
-// discrete enum, not a timestamp: the actual working hours live on
-// cleaning_shifts.start_time/end_time.
 type CleaningSlot string
 
 const (
@@ -23,8 +20,6 @@ func (s CleaningSlot) Valid() bool {
 	return false
 }
 
-// CleaningRequest is a student's on-demand cleaning booking for their unit.
-// ScheduledDate is a civil date stored at UTC midnight (PostgreSQL DATE).
 type CleaningRequest struct {
 	ID            int64
 	DormUnitID    int64
@@ -39,7 +34,6 @@ type CleaningRequest struct {
 	UpdatedAt     time.Time
 }
 
-// CleaningShift is one operator's working day inside a campus.
 type CleaningShift struct {
 	ID           int64
 	OperatorID   int64
@@ -53,8 +47,6 @@ type CleaningShift struct {
 	UpdatedAt    time.Time
 }
 
-// CleaningTask is one unit to clean inside a shift. CleaningRequestID is nil
-// for common-area tasks.
 type CleaningTask struct {
 	ID                int64
 	ShiftID           int64
@@ -68,7 +60,6 @@ type CleaningTask struct {
 	UpdatedAt         time.Time
 }
 
-// HousekeeperAssignment binds an operator (Identity user id) to one residence.
 type HousekeeperAssignment struct {
 	ID          int64
 	UserID      int64
@@ -76,9 +67,6 @@ type HousekeeperAssignment struct {
 	CreatedAt   time.Time
 }
 
-// TaskFilter carries the optional listCleaningTasks query filters. Nil means
-// "no filter". The caller must never derive its authorization scope from these
-// values: scope is a separate, mandatory argument of the repository method.
 type TaskFilter struct {
 	ShiftID    *int64
 	Status     *string

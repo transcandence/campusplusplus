@@ -1,3 +1,4 @@
+// Package service provides functionality for service.
 package service
 
 import (
@@ -182,7 +183,6 @@ func (s *Stays) Cancel(ctx context.Context, acct model.Account, id int64, reason
 	}
 }
 
-// authorizeStay is the campus visibility check shared by the three transitions.
 func (s *Stays) authorizeStay(ctx context.Context, acct model.Account, id int64) error {
 	_, campusID, err := s.stays.Get(ctx, id)
 	if err != nil {
@@ -199,12 +199,25 @@ func (s *Stays) authorizeStay(ctx context.Context, acct model.Account, id int64)
 
 func (s *Stays) checkGenderPolicy(ctx context.Context, unit model.UnitWithPolicy, studentID int64) error {
 	if s.directory == nil {
-		return nil // known gap until the Identity lookup is wired
+		return nil
 	}
+
 	gender, err := s.directory.Gender(ctx, studentID)
 	if err != nil {
-		return model.Unavailable("identity_unavailable", "cannot resolve the student's gender")
+		switch {
+		case errors.Is(err, model.ErrStudentNotFound):
+			return model.Invalid("studentId", "unknown_student", "no student with this id")
+		case errors.Is(err, model.ErrDirectoryMisconfigured):
+			return err
+		default:
+			return model.Unavailable("identity_unavailable", "cannot resolve the student's gender")
+		}
 	}
+
+	if gender == "" {
+		return model.Invalid("studentId", "gender_policy_mismatch", "student gender is not on file")
+	}
+
 	ok := (unit.GenderPolicy == "male_only" && gender == "male") ||
 		(unit.GenderPolicy == "female_only" && gender == "female")
 	if !ok {

@@ -1,3 +1,4 @@
+// Package repository provides functionality for repository.
 package repository
 
 import (
@@ -16,7 +17,6 @@ func mapStayWriteError(err error) error {
 	case pgErr.Code == "23505" && pgErr.ConstraintName == "uq_student_active_stay":
 		return model.ErrDuplicateActiveStay
 	case pgErr.Code == "23514":
-		// trips ck_dorm_unit_capacity and the living-unit trigger
 		return model.ErrUnitNotLiving
 	}
 	return err
