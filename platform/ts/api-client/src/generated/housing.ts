@@ -276,6 +276,7 @@ export interface paths {
         /**
          * List residences
          * @description Lists residences, optionally filtered by campus.
+         *     Requires housing manager or housekeeper supervisor role.
          */
         get: operations["listResidences"];
         put?: never;
@@ -297,6 +298,7 @@ export interface paths {
          * List dorm units
          * @description Lists dorm units, optionally filtered by residence, floor, or type.
          *     Used to pick a unit when assigning a stay.
+         *     Requires housing manager or housekeeper supervisor role.
          */
         get: operations["listDormUnits"];
         put?: never;
@@ -1019,6 +1021,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     listDormUnits: {
@@ -1045,6 +1048,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     assignHousekeeper: {

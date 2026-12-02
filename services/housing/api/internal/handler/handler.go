@@ -37,8 +37,8 @@ type StayService interface {
 }
 
 type InventoryService interface {
-	ListResidences(ctx context.Context, campusID *int64) ([]model.Residence, error)
-	ListDormUnits(ctx context.Context, f model.DormUnitFilter) ([]model.DormUnit, error)
+	ListResidences(ctx context.Context, acct model.Account, campusID *int64) ([]model.Residence, error)
+	ListDormUnits(ctx context.Context, acct model.Account, f model.DormUnitFilter) ([]model.DormUnit, error)
 }
 
 type HousingHandler struct {

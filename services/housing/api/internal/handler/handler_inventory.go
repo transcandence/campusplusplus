@@ -9,7 +9,7 @@ import (
 )
 
 func (h *HousingHandler) ListResidences(c *gin.Context, params ListResidencesParams) {
-	residences, err := h.inventory.ListResidences(c.Request.Context(), params.CampusId)
+	residences, err := h.inventory.ListResidences(c.Request.Context(), accountFrom(c), params.CampusId)
 	if err != nil {
 		writeServiceError(c, err)
 		return
@@ -35,7 +35,7 @@ func (h *HousingHandler) ListDormUnits(c *gin.Context, params ListDormUnitsParam
 		f.UnitType = &unitType
 	}
 
-	units, err := h.inventory.ListDormUnits(c.Request.Context(), f)
+	units, err := h.inventory.ListDormUnits(c.Request.Context(), accountFrom(c), f)
 	if err != nil {
 		writeServiceError(c, err)
 		return

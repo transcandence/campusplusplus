@@ -22,4 +22,5 @@ type DormUnitFilter struct {
 	ResidenceID *int64
 	FloorID     *int64
 	UnitType    *string
+	CampusID    *int64
 }

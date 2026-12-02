@@ -45,14 +45,16 @@ func (r *InventoryRepository) ListDormUnits(ctx context.Context, f model.DormUni
 	const query = `
 		SELECT du.id, du.floor_id, du.unit_number, du.code, du.unit_type::text, du.capacity
 		FROM dorm_units du
-		JOIN floors    f ON f.id = du.floor_id
-		JOIN buildings b ON b.id = f.building_id
+		JOIN floors     fl ON fl.id = du.floor_id
+		JOIN buildings  b  ON b.id = fl.building_id
+		JOIN residences r  ON r.id = b.residence_id
 		WHERE ($1::bigint IS NULL OR b.residence_id     = $1)
 		  AND ($2::bigint IS NULL OR du.floor_id        = $2)
 		  AND ($3::text   IS NULL OR du.unit_type::text = $3)
+		  AND ($4::bigint IS NULL OR r.campus_id        = $4)
 		ORDER BY du.code`
 
-	rows, err := r.pool.Query(ctx, query, f.ResidenceID, f.FloorID, f.UnitType)
+	rows, err := r.pool.Query(ctx, query, f.ResidenceID, f.FloorID, f.UnitType, f.CampusID)
 	if err != nil {
 		return nil, fmt.Errorf("list dorm units: %w", err)
 	}

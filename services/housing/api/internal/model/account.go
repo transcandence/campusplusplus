@@ -24,4 +24,8 @@ func (a Account) CanReadStays() bool {
 	return a.IsHousingManager() || a.IsHousekeeperSupervisor()
 }
 
+func (a Account) CanReadInventory() bool {
+	return a.IsHousingManager() || a.IsHousekeeperSupervisor()
+}
+
 func (a Account) CanManageStays() bool { return a.IsHousingManager() }
