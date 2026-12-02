@@ -21,9 +21,6 @@ func NewUserRepository(pool *pgxpool.Pool) *UserRepository {
 	return &UserRepository{pool: pool}
 }
 
-// mapUserWriteError converts PostgreSQL constraint/data errors into the
-// sentinels the HTTP layer knows how to map (409 for duplicates, 422 for
-// invalid values). Everything else stays an internal error.
 func mapUserWriteError(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
@@ -138,11 +135,50 @@ func (r *UserRepository) FindByEmail(ctx context.Context, email string) (*model.
 	return &u, nil
 }
 
+func (r *UserRepository) FindByEmailForLookup(ctx context.Context, email string) (*model.User, error) {
+	email = strings.TrimSpace(strings.ToLower(email))
+	const query = `
+		SELECT id, first_name, last_name, email, phone_number, birthday,
+		       affiliation, role, worker_role, gender, password_hash, nationality, status,
+		       campus_id, created_at, updated_at, deleted_at
+		FROM users
+		WHERE lower(email) = $1
+		  AND deleted_at IS NULL;
+	`
+	var u model.User
+	err := r.pool.QueryRow(ctx, query, email).Scan(
+		&u.ID,
+		&u.FirstName,
+		&u.LastName,
+		&u.Email,
+		&u.PhoneNumber,
+		&u.Birthday,
+		&u.Affiliation,
+		&u.Role,
+		&u.WorkerRole,
+		&u.Gender,
+		&u.PasswordHash,
+		&u.Nationality,
+		&u.Status,
+		&u.CampusID,
+		&u.CreatedAt,
+		&u.UpdatedAt,
+		&u.DeletedAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, model.ErrUserNotFound
+		}
+		return nil, fmt.Errorf("user repo find by email for lookup: %w", err)
+	}
+	return &u, nil
+}
+
 func (r *UserRepository) FindByID(ctx context.Context, id int64) (*model.User, error) {
 	const query = `
 		SELECT id, first_name, last_name, email, phone_number, birthday,
 		       affiliation, role, worker_role, gender, password_hash, nationality, status,
-		       campus_id, created_at, updated_at
+		       campus_id, created_at, updated_at, deleted_at
 		FROM users
 		WHERE id = $1;
 	`
@@ -164,6 +200,7 @@ func (r *UserRepository) FindByID(ctx context.Context, id int64) (*model.User, e
 		&u.CampusID,
 		&u.CreatedAt,
 		&u.UpdatedAt,
+		&u.DeletedAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -172,6 +209,21 @@ func (r *UserRepository) FindByID(ctx context.Context, id int64) (*model.User, e
 		return nil, fmt.Errorf("user repo find by id: %w", err)
 	}
 	return &u, nil
+}
+
+func (r *UserRepository) GetAuthState(ctx context.Context, id int64) (model.Role, model.Status, bool, error) {
+	const query = `SELECT role, status, deleted_at IS NOT NULL FROM users WHERE id = $1`
+	var role model.Role
+	var status model.Status
+	var deleted bool
+	err := r.pool.QueryRow(ctx, query, id).Scan(&role, &status, &deleted)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", "", false, model.ErrUserNotFound
+		}
+		return "", "", false, fmt.Errorf("user repo get auth state: %w", err)
+	}
+	return role, status, deleted, nil
 }
 
 func (r *UserRepository) FindMeByID(ctx context.Context, userID int64) (*model.UserMe, error) {
@@ -203,7 +255,6 @@ func (r *UserRepository) FindMeByID(ctx context.Context, userID int64) (*model.U
 	return &me, nil
 }
 
-// FindCampusIDByCode returns the numeric PK for a given campus code.
 func (r *UserRepository) FindCampusIDByCode(ctx context.Context, code model.CampusCode) (int64, error) {
 	const query = `SELECT id FROM campuses WHERE code = $1;`
 	var id int64
@@ -217,9 +268,6 @@ func (r *UserRepository) FindCampusIDByCode(ctx context.Context, code model.Camp
 	return id, nil
 }
 
-// UpdateMe applies the provided (non-nil) fields only. COALESCE keeps the
-// current value when the caller omitted a field, so a partial PUT cannot
-// accidentally erase the user's gender or contact information.
 func (r *UserRepository) UpdateMe(ctx context.Context, userID int64, input model.UpdateMeInput) (*model.UserMe, error) {
 	const query = `
 		UPDATE users

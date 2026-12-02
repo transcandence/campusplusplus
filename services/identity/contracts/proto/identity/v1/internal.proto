@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package identity.v1;
+
+option go_package = "github.com/transcandence/campusplusplus/platform/go/gen/identity/v1;identityv1";
+
+service InternalIdentityService {
+  rpc GetStudent(GetStudentRequest) returns (GetStudentResponse);
+  rpc LookupUserByEmail(LookupUserByEmailRequest) returns (LookupUserByEmailResponse);
+}
+
+message GetStudentRequest {
+  int64 student_id = 1;
+}
+
+message GetStudentResponse {
+  int64  id          = 1;
+  string gender      = 2;
+  int64  campus_id   = 3;
+  string role        = 4;
+  string worker_role = 5;
+  string status      = 6;
+  bool   deleted     = 7;
+}
+
+message LookupUserByEmailRequest {
+  string email = 1;
+}
+
+message LookupUserByEmailResponse {
+  int64  id         = 1;
+  string email      = 2;
+  string first_name = 3;
+  string last_name  = 4;
+  string role       = 5;
+  int64  campus_id  = 6;
+  string status     = 7;
+  string gender     = 8;
+}

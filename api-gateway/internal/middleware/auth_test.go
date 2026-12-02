@@ -1,3 +1,4 @@
+// Package middleware_test provides functionality for middleware.
 package middleware_test
 
 import (

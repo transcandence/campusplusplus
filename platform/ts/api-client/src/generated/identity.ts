@@ -22,6 +22,13 @@ export interface paths {
          *     step in the current implementation, so the user can log in as soon as
          *     registration succeeds. The phone number is optional profile data and
          *     cannot be used as a login identifier.
+         *
+         *     **Self-service registration is limited to `student` and `guest`.**
+         *     Worker accounts — including `housekeeper_operator`, and the other
+         *     staffed roles (`worker`, `staff`, `admin`) — cannot be created here.
+         *     Cleaning-company operators are provisioned exclusively through the
+         *     partner Operators API (`contracts/openapi.public.yaml`). Any other
+         *     `userType` returns `422` with code `invalid_role`.
          */
         post: operations["register"];
         delete?: never;
@@ -206,6 +213,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/identity/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List users (admin)
+         * @description Returns a page of users, excluding soft-deleted accounts. Admin only.
+         *     Supports search, role/status/campus filters, sorting, and pagination.
+         */
+        get: operations["listUsers"];
+        put?: never;
+        /**
+         * Create a user (admin)
+         * @description Creates a user with any role. Admin only. The password is required and
+         *     is stored as a bcrypt hash. `workerRole` is required when `role` is
+         *     `worker` and must be omitted otherwise.
+         */
+        post: operations["createUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/identity/users/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a user by id (admin) */
+        get: operations["getUserById"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a user (admin)
+         * @description Soft-deletes a user: sets `deleted_at`, marks the account `suspended`,
+         *     and revokes all sessions. The row is retained for referential
+         *     integrity. Admin only; an admin cannot delete themselves, and the last
+         *     active administrator cannot be deleted.
+         */
+        delete: operations["deleteUser"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a user (admin)
+         * @description Partially updates a user's fields, role, workerRole, or status. Admin
+         *     only. An admin cannot demote, suspend, or delete themselves, and the
+         *     last active administrator cannot be removed or demoted. Setting
+         *     `status` to `suspended` revokes all of the user's sessions.
+         */
+        patch: operations["updateUser"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -232,7 +297,13 @@ export interface components {
             phone?: string;
             /** Format: password */
             password: string;
-            /** @enum {string} */
+            /**
+             * @description Self-registration roles only. Worker accounts (housekeeper
+             *     operators, supervisors, housing managers), staff and admin are
+             *     provisioned by the platform; `worker`, `staff` and `admin` are
+             *     rejected with `422 invalid_role`.
+             * @enum {string}
+             */
             userType: "student" | "guest";
             /** @description Optional attributes specific to the userType (e.g. affiliation for students). */
             subtypeAttributes?: {
@@ -327,6 +398,85 @@ export interface components {
             userAgent?: string | null;
             current: boolean;
         };
+        /** @enum {string} */
+        UserRole: "student" | "staff" | "admin" | "guest" | "worker";
+        /** @enum {string} */
+        UserStatus: "pending_verification" | "active" | "suspended";
+        /** @enum {string} */
+        WorkerRole: "housing_manager" | "housekeeper_supervisor" | "housekeeper_operator";
+        PageMeta: {
+            page: number;
+            pageSize: number;
+            total: number;
+            totalPages: number;
+        };
+        UserAdminView: {
+            /** Format: int64 */
+            id: number;
+            /** Format: email */
+            email: string;
+            firstName: string;
+            lastName: string;
+            phone?: string | null;
+            /** @enum {string|null} */
+            gender?: "male" | "female" | "other" | null;
+            /** Format: date */
+            birthday?: string | null;
+            nationality?: string | null;
+            /** @enum {string} */
+            affiliation: "1337" | "ABS" | "FGSES" | "SHBM" | "SAS" | "CC" | "AEM" | "um6p";
+            role: components["schemas"]["UserRole"];
+            workerRole?: components["schemas"]["WorkerRole"];
+            status: components["schemas"]["UserStatus"];
+            /**
+             * @description Campus code (e.g. `rabat`), not the numeric id.
+             * @example rabat
+             */
+            campus: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        UsersPage: {
+            data: components["schemas"]["UserAdminView"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        AdminCreateUserRequest: {
+            fullName: string;
+            /** Format: email */
+            email: string;
+            /** Format: password */
+            password: string;
+            phone?: string;
+            /** @enum {string} */
+            gender?: "male" | "female" | "other";
+            /** @enum {string} */
+            affiliation?: "1337" | "ABS" | "FGSES" | "SHBM" | "SAS" | "CC" | "AEM" | "um6p";
+            /** @default rabat */
+            campus: string;
+            role: components["schemas"]["UserRole"];
+            /** @description Required when role is `worker`; must be omitted otherwise. */
+            workerRole?: components["schemas"]["WorkerRole"];
+            /** @description Defaults to `active` when omitted. */
+            status?: components["schemas"]["UserStatus"];
+        };
+        AdminUpdateUserRequest: {
+            firstName?: string;
+            lastName?: string;
+            /** Format: email */
+            email?: string;
+            phone?: string | null;
+            /** @enum {string|null} */
+            gender?: "male" | "female" | "other" | null;
+            /** @enum {string} */
+            affiliation?: "1337" | "ABS" | "FGSES" | "SHBM" | "SAS" | "CC" | "AEM" | "um6p";
+            campus?: string;
+            role?: components["schemas"]["UserRole"];
+            /** @description Set to `null` to clear. Only meaningful when role is `worker`. */
+            workerRole?: components["schemas"]["WorkerRole"];
+            status?: components["schemas"]["UserStatus"];
+        };
         Problem: {
             /**
              * Format: uri
@@ -416,6 +566,19 @@ export interface components {
         };
         /** @description The requested resource does not exist or is not owned by the caller. */
         NotFound: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
+         * @description Authenticated but not authorized. Used by admin-only endpoints and by
+         *     the self-modification / last-admin protection rules.
+         */
+        Forbidden: {
             headers: {
                 "X-Request-Id": components["headers"]["RequestId"];
                 [name: string]: unknown;
@@ -698,6 +861,159 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listUsers: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive substring match on email, first name, or last name. */
+                q?: string;
+                role?: components["schemas"]["UserRole"];
+                status?: components["schemas"]["UserStatus"];
+                campus?: string;
+                page?: number;
+                pageSize?: number;
+                sort?: "created_at" | "updated_at" | "email" | "first_name" | "last_name" | "role" | "status";
+                order?: "asc" | "desc";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of users. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsersPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    createUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminCreateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description User created. */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlNoStore"];
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserAdminView"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getUserById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The user. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlNoStore"];
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserAdminView"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    deleteUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description User soft-deleted. */
+            204: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    updateUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUpdateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description User updated. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlNoStore"];
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserAdminView"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
             429: components["responses"]["TooManyRequests"];
         };
     };

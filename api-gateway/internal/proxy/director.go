@@ -1,18 +1,15 @@
+// Package proxy provides functionality for proxy.
 package proxy
 
 import (
 	"net"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/google/uuid"
 )
 
-type route struct {
-	prefix string
-	target *url.URL
-}
+
 
 var hopbyHeaders = []string{
 	"Connection",
@@ -85,10 +82,7 @@ func newDirector(routes []route) func(*http.Request) {
 			req.URL.Scheme = rt.target.Scheme
 			req.URL.Host = rt.target.Host
 			req.Host = rt.target.Host
-			trimmed := strings.TrimPrefix(req.URL.Path, "/api/v1")
-			if !strings.HasPrefix(trimmed, "/") {
-				trimmed = "/" + trimmed
-			}
+			trimmed := strings.TrimPrefix(req.URL.Path, rt.stripPrefix)
 			basePath := strings.TrimSuffix(rt.target.Path, "/")
 			req.URL.Path = basePath + trimmed
 			req.URL.RawPath = ""

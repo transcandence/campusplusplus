@@ -5,36 +5,39 @@ package service
 import (
 	"context"
 	"crypto/rsa"
+	"encoding/json"
 	"errors"
 	"fmt"
-	// "os/user"
 	"strings"
 	"time"
-
-	// ... tes imports existants ...
-	"encoding/json"
 
 	"github.com/google/uuid"
 	"github.com/transcandence/campusplusplus/platform/go/auth"
 	"golang.org/x/crypto/bcrypt"
 
-	// "github.com/transcandence/campusplusplus/services/identity/api/internal/handler"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/model"
 )
 
-// UserRepository is the subset of user persistence used by the auth service.
-// It is an interface so the service can be tested without a database.
+// dummyPasswordHash is a valid bcrypt hash used only to equalize login timing
+// when the email is unknown. The plaintext is irrelevant; the cost factor and
+// the bcrypt work are what matter.
+const dummyPasswordHash = "$2a$10$bbfaQX9WtacVTSLAMdyDdeYO9RB/tjkBmnoYd.G9fsNPUVau.P8v."
+
 type UserRepository interface {
 	CheckEmailOrPhoneExists(ctx context.Context, email, phoneNumber *string) (bool, error)
 	CreateUserWithOutbox(ctx context.Context, user model.User, eventPayload []byte) (int64, error)
 	FindByEmail(ctx context.Context, email string) (*model.User, error)
 	FindByID(ctx context.Context, id int64) (*model.User, error)
+	GetAuthState(ctx context.Context, id int64) (model.Role, model.Status, bool, error)
 	FindMeByID(ctx context.Context, userID int64) (*model.UserMe, error)
 	FindCampusIDByCode(ctx context.Context, code model.CampusCode) (int64, error)
 	UpdateMe(ctx context.Context, userID int64, input model.UpdateMeInput) (*model.UserMe, error)
+	ListUsers(ctx context.Context, f model.ListUsersFilter) ([]model.UserAdminView, int, error)
+	FindAdminByID(ctx context.Context, id int64) (*model.UserAdminView, error)
+	UpdateUserByAdmin(ctx context.Context, id int64, input model.AdminUpdateUserInput, guard model.AdminGuard) (*model.UserAdminView, error)
+	SoftDeleteUser(ctx context.Context, id int64, guard model.AdminGuard) (bool, error)
 }
 
-// SessionRepository is the subset of session persistence used by the auth service.
 type SessionRepository interface {
 	Create(ctx context.Context, s *model.Session) error
 	CreateWithLimit(ctx context.Context, s *model.Session, maxActive int) error
@@ -81,11 +84,6 @@ type TokenPair struct {
 	RefreshToken string `json:"refresh_token"`
 }
 
-// type UserRepo interface {
-// CreateUserWithOutbox(ctx context.Context, user model.User, eventPayload []byte) error
-// CheckEmailOrPhoneExists(ctx context.Context, email, phone_number *string) (bool, error)
-// }
-
 func (s *AuthService) Login(
 	ctx context.Context,
 	email string,
@@ -97,17 +95,16 @@ func (s *AuthService) Login(
 	user, err := s.userRepo.FindByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, model.ErrUserNotFound) {
+			_ = auth.CheckPassword(password, dummyPasswordHash)
 			return nil, model.ErrInvalidCredentials
 		}
 		return nil, fmt.Errorf("finding user: %w", err)
 	}
 
-	// Verify password against stored bcrypt hash.
 	if !auth.CheckPassword(password, user.PasswordHash) {
 		return nil, model.ErrInvalidCredentials
 	}
 
-	// Guard account status before issuing credentials.
 	switch user.Status {
 	case model.StatusSuspended:
 		return nil, model.ErrAccountSuspended
@@ -188,8 +185,6 @@ func (s *AuthService) Register(ctx context.Context, input model.RegisterInput) (
 			phone = &p
 		}
 	}
-	// Email is the only login identifier. Enforce it here as well as in the
-	// HTTP handler so the rule cannot be bypassed by another caller.
 	if email == nil || *email == "" {
 		return nil, model.ErrEmailRequired
 	}
@@ -222,10 +217,8 @@ func (s *AuthService) Register(ctx context.Context, input model.RegisterInput) (
 		PasswordHash: string(hash),
 		Affiliation:  affiliation,
 		Role:         role,
-		// There is no email-verification flow yet: new accounts are usable
-		// immediately so the register -> login path can be tested end to end.
-		Status:   model.StatusActive,
-		CampusID: input.CampusID,
+		Status:       model.StatusActive,
+		CampusID:     input.CampusID,
 	}
 	eventPayload, err := json.Marshal(map[string]any{
 		"fullName": input.FullName,
@@ -258,9 +251,6 @@ func (s *AuthService) Refresh(
 		return nil, fmt.Errorf("finding session by token hash: %w", err)
 	}
 	if session.RevokedAt != nil && session.RotatedAt != nil {
-		// Reuse of a rotated token means the family is compromised. If we
-		// cannot revoke it, surface a 500 instead of pretending the threat
-		// was handled.
 		if err := s.sessionRepo.RevokeFamily(ctx, session.FamilyID); err != nil {
 			return nil, fmt.Errorf("revoking reused session family: %w", err)
 		}
@@ -346,7 +336,6 @@ func (s *AuthService) LogoutAll(ctx context.Context, userID int64) error {
 	return nil
 }
 
-// ListSessions returns the safe session summaries for the authenticated user.
 func (s *AuthService) ListSessions(ctx context.Context, userID int64) ([]model.SessionSummary, error) {
 	sessions, err := s.sessionRepo.ListActiveByUserID(ctx, userID)
 	if err != nil {
@@ -355,8 +344,6 @@ func (s *AuthService) ListSessions(ctx context.Context, userID int64) ([]model.S
 	return sessions, nil
 }
 
-// RevokeSession revokes one session owned by userID. It returns false when
-// the session does not exist, is already revoked, or belongs to someone else.
 func (s *AuthService) RevokeSession(ctx context.Context, userID, sessionID int64) (bool, error) {
 	revoked, err := s.sessionRepo.RevokeByIDForUser(ctx, userID, sessionID)
 	if err != nil {
@@ -376,7 +363,6 @@ func (s *AuthService) GetMe(ctx context.Context, userID int64) (*model.UserMe, e
 	return user, nil
 }
 
-// ResolveCampusID validates a campus code and returns its database ID.
 func (s *AuthService) ResolveCampusID(ctx context.Context, code string) (int64, error) {
 	campusCode := model.CampusCode(strings.ToLower(strings.TrimSpace(code)))
 	if !campusCode.Valid() {
@@ -385,8 +371,6 @@ func (s *AuthService) ResolveCampusID(ctx context.Context, code string) (int64, 
 	return s.userRepo.FindCampusIDByCode(ctx, campusCode)
 }
 
-// UpdateMe updates the authenticated user's editable profile fields.
-// Only the fields present in input are changed.
 func (s *AuthService) UpdateMe(ctx context.Context, userID int64, input model.UpdateMeInput) (*model.UserMe, error) {
 	if input.FullName != nil {
 		firstName, lastName := splitFullName(*input.FullName)

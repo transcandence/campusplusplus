@@ -6,12 +6,15 @@ import type { HttpClient } from "../client/types";
 describe("Identity API", () => {
   const tokens = {
     accessToken: "fake-access-token",
+    refreshToken: "fake-refresh-token",
   };
 
   const request = vi.fn();
+  const getRefreshToken = vi.fn((): string | null => "fake-refresh-token");
 
   const http = {
     request,
+    getRefreshToken,
     setTokens: vi.fn(),
     clearTokens: vi.fn(),
   } as unknown as HttpClient;
@@ -20,6 +23,7 @@ describe("Identity API", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    getRefreshToken.mockReturnValue("fake-refresh-token");
   });
 
   it("should login and save tokens", async () => {
@@ -62,20 +66,30 @@ describe("Identity API", () => {
     expect(request).toHaveBeenCalledWith("/identity/me");
   });
 
-  it("should logout and clear tokens", async () => {
+  it("should logout with the refresh token in the body and clear tokens", async () => {
     request.mockResolvedValue(undefined);
 
     await identityApi.logout();
 
+    expect(getRefreshToken).toHaveBeenCalled();
     expect(request).toHaveBeenCalledWith(
       "/identity/auth/logout",
       {
         method: "POST",
-        credentials: "include",
+        body: JSON.stringify({ refreshToken: "fake-refresh-token" }),
       },
       false,
     );
 
+    expect(http.clearTokens).toHaveBeenCalled();
+  });
+
+  it("should skip the logout request when there is no refresh token", async () => {
+    getRefreshToken.mockReturnValue(null);
+
+    await identityApi.logout();
+
+    expect(request).not.toHaveBeenCalled();
     expect(http.clearTokens).toHaveBeenCalled();
   });
 

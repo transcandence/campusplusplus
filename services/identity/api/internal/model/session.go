@@ -1,3 +1,4 @@
+// Package model provides functionality for model.
 package model
 
 import (
@@ -6,8 +7,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// SessionSummary is the safe, client-facing view of a session. It never
-// contains token hashes, family ids, or rotation metadata.
 type SessionSummary struct {
 	ID         int64      `json:"id"`
 	CreatedAt  time.Time  `json:"createdAt"`

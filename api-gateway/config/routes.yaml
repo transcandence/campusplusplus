@@ -1,0 +1,15 @@
+routes:
+  - id: identity
+    prefix: /api/v1/identity
+    upstream: http://identity:8080
+    strip_prefix: /api/v1
+
+  - id: housing
+    prefix: /api/v1/housing
+    upstream: http://housing:8080
+    strip_prefix: /api/v1
+
+  - id: health
+    prefix: /healthz
+    upstream: http://identity:8080
+    strip_prefix: ""

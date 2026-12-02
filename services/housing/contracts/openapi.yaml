@@ -104,9 +104,13 @@ paths:
       summary: Assign a student to a unit
       description: |
         Creates a `planned` stay. Enforces: the target unit is a living unit
-        (room/apart), active occupants are below capacity, the student's
-        gender matches the residence's gender policy, and the student has no
-        other `active` stay.
+        (room/apart), active occupants are below capacity, the student exists
+        in Identity with `role=student` and `status=active`, the student and
+        unit belong to the same campus as the caller, the student's gender
+        matches the residence's gender policy, and the student has no other
+        `active` stay. The date range is half-open `[startDate, endDate)`: a
+        student cannot hold two `planned`/`active` stays with overlapping
+        ranges, but a same-day handover is allowed.
       security:
         - bearerAuth: []
       requestBody:
@@ -135,6 +139,47 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /housing/users/lookup:
+    get:
+      tags: [Stays]
+      operationId: lookupHousingUser
+      summary: Lookup a student or guest by email
+      description: |
+        Returns a student or guest Identity account by exact email match.
+        Used by housing managers when assigning a stay.
+        Requires housing manager role.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: email
+          in: query
+          required: true
+          schema:
+            type: string
+            format: email
+      responses:
+        '200':
+          description: Matching user.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HousingUserLookup'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 
   /housing/stays/{stayId}:
     get:
@@ -177,8 +222,9 @@ paths:
       summary: Check a student in
       description: |
         Transitions a stay `planned → active` (the student physically arrived).
-        Stamps `checkedInBy` + `checkedInAt`. Re-checks unit capacity and the
-        single-active-stay invariant. Performed by a housing manager.
+        Stamps `checkedInBy` + `checkedInAt`. Re-checks unit capacity, the
+        single-active-stay invariant, and that the student is still an active
+        Identity user on the unit's campus. Performed by a housing manager.
       security:
         - bearerAuth: []
       parameters:
@@ -206,6 +252,10 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 
   /housing/stays/{stayId}/check-out:
     post:
@@ -321,17 +371,18 @@ paths:
       summary: Book a next-day cleaning
       description: |
         Books a cleaning of the caller's assigned unit. Enforces: the caller
-        has an `active` stay, `scheduledDate` is strictly **tomorrow**, and at
-        most **one request per unit per week** (tracked via `year` + `isoWeek`).
-        `dormUnitId` is derived from the caller's active stay.
+        has an `active` stay, `scheduledDate` is strictly **tomorrow**, `slot`
+        is `morning` or `afternoon`, and at most **one request per unit per
+        week** (tracked via `year` + `isoWeek`). `dormUnitId` is derived from
+        the caller's active stay.
       security:
         - bearerAuth: []
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CreateCleaningRequestRequest'
+              $ref: '#/components/schemas/CleaningRequestInput'
       responses:
         '201':
           description: Cleaning request created (status `pending`).
@@ -525,7 +576,9 @@ paths:
       tags: [Inventory]
       operationId: listResidences
       summary: List residences
-      description: Lists residences, optionally filtered by campus.
+      description: |
+        Lists residences, optionally filtered by campus.
+        Requires housing manager or housekeeper supervisor role.
       security:
         - bearerAuth: []
       parameters:
@@ -548,6 +601,8 @@ paths:
                   $ref: '#/components/schemas/Residence'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /housing/dorm-units:
     get:
@@ -555,8 +610,9 @@ paths:
       operationId: listDormUnits
       summary: List dorm units
       description: |
-        Lists dorm units, optionally filtered by residence, floor, or type.
+        Lists dorm units, optionally filtered by residence, floor, type, or occupancy.
         Used to pick a unit when assigning a stay.
+        Requires housing manager or housekeeper supervisor role.
       security:
         - bearerAuth: []
       parameters:
@@ -574,6 +630,12 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/DormUnitType'
+        - name: occupancy
+          in: query
+          description: Filter by occupancy. `free` returns living units with no planned or active stays; `occupied` returns living units with at least one planned or active stay.
+          schema:
+            type: string
+            enum: [free, occupied]
       responses:
         '200':
           description: List of dorm units.
@@ -588,6 +650,8 @@ paths:
                   $ref: '#/components/schemas/DormUnit'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /housing/housekeeper-assignments:
     post:
@@ -597,7 +661,10 @@ paths:
       description: |
         Binds an operator (`userId` from Identity) to a residence. Enforces one
         residence per operator — the scheduling rule "an operator never leaves
-        their residence".
+        their residence". The target must exist in Identity, be an active
+        `worker` with `worker_role=housekeeper_operator`, and belong to the same
+        campus as the residence. The caller may only assign inside their own
+        campus.
       security:
         - bearerAuth: []
       requestBody:
@@ -624,6 +691,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 
   /housing/healthz:
     get:
@@ -716,6 +785,15 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    ServiceUnavailable:
+      description: A dependency required to process the request is unavailable.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
     ValidationError:
       description: Well-formed JSON that violates a business or format rule.
       headers:
@@ -776,7 +854,14 @@ components:
 
     CleaningRequestStatus:
       type: string
-      enum: [pending, scheduled, completed, cancelled]
+      enum: [pending, scheduled, completed, cancelled, rejected]
+
+    CleaningSlot:
+      type: string
+      enum: [morning, afternoon]
+      description: |
+        Half-day booking bucket chosen by the student. The concrete working
+        hours are carried by the operator's shift, not by this field.
 
     CleaningShiftStatus:
       type: string
@@ -793,6 +878,32 @@ components:
     ResidenceGenderPolicy:
       type: string
       enum: [male_only, female_only]
+
+    HousingUserLookup:
+      type: object
+      required: [id, email, firstName, lastName, role, campusId, status, gender]
+      properties:
+        id:
+          type: integer
+          format: int64
+        email:
+          type: string
+          format: email
+        firstName:
+          type: string
+        lastName:
+          type: string
+        role:
+          type: string
+          enum: [student, guest]
+        campusId:
+          type: integer
+          format: int64
+        status:
+          type: string
+        gender:
+          type: string
+          description: Empty string when not set.
 
     Residence:
       type: object
@@ -926,7 +1037,7 @@ components:
 
     CleaningRequest:
       type: object
-      required: [id, dormUnitId, studentId, stayId, scheduledDate, status, year, isoWeek, createdAt, updatedAt]
+      required: [id, dormUnitId, studentId, stayId, scheduledDate, slot, status, year, isoWeek, createdAt, updatedAt]
       properties:
         id:
           type: integer
@@ -944,6 +1055,8 @@ components:
           type: string
           format: date
           description: Execution date (tomorrow).
+        slot:
+          $ref: '#/components/schemas/CleaningSlot'
         status:
           $ref: '#/components/schemas/CleaningRequestStatus'
         year:
@@ -958,9 +1071,10 @@ components:
           type: string
           format: date-time
 
-    CreateCleaningRequestRequest:
+    CleaningRequestInput:
       type: object
       additionalProperties: false
+      required: [slot]
       properties:
         scheduledDate:
           type: string
@@ -968,6 +1082,8 @@ components:
           description: |
             Must be tomorrow. If omitted, defaults to tomorrow. `dormUnitId`
             is always derived from the caller's active stay.
+        slot:
+          $ref: '#/components/schemas/CleaningSlot'
 
     CleaningShift:
       type: object
@@ -1025,10 +1141,19 @@ components:
           type: integer
         status:
           $ref: '#/components/schemas/CleaningTaskStatus'
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the operator moved the task to `in_progress`.
         completedAt:
           type: string
           format: date-time
           nullable: true
+        actualDurationSeconds:
+          type: integer
+          nullable: true
+          description: Seconds between `startedAt` and `completedAt`; null when unknown.
         notes:
           type: string
           nullable: true

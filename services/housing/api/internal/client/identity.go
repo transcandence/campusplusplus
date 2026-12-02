@@ -1,0 +1,107 @@
+// Package client provides functionality for client.
+package client
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	identityv1 "github.com/transcandence/campusplusplus/platform/go/gen/identity/v1"
+	"github.com/transcandence/campusplusplus/platform/go/grpcx"
+	"github.com/transcandence/campusplusplus/services/housing/api/internal/model"
+)
+
+type Identity struct {
+	conn    *grpc.ClientConn
+	client  identityv1.InternalIdentityServiceClient
+	timeout time.Duration
+}
+
+func NewIdentity(addr, token string, timeout time.Duration) (*Identity, error) {
+	conn, err := grpcx.NewClient(addr, token)
+	if err != nil {
+		return nil, err
+	}
+	return &Identity{
+		conn:    conn,
+		client:  identityv1.NewInternalIdentityServiceClient(conn),
+		timeout: timeout,
+	}, nil
+}
+
+func (c *Identity) Close() error { return c.conn.Close() }
+
+func (c *Identity) Lookup(ctx context.Context, userID int64) (*model.DirectoryUser, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+
+	resp, err := c.client.GetStudent(ctx, &identityv1.GetStudentRequest{StudentId: userID})
+	if err != nil {
+		switch status.Code(err) {
+		case codes.NotFound, codes.InvalidArgument:
+			return nil, model.ErrStudentNotFound
+		case codes.Unauthenticated, codes.PermissionDenied:
+			return nil, model.ErrDirectoryMisconfigured
+		case codes.Unavailable, codes.DeadlineExceeded:
+			return nil, model.ErrDirectoryUnavailable
+		default:
+			return nil, fmt.Errorf("identity get user %d: %w", userID, err)
+		}
+	}
+	if resp.GetId() == 0 {
+		return nil, model.ErrStudentNotFound
+	}
+	return &model.DirectoryUser{
+		ID:         resp.GetId(),
+		Gender:     resp.GetGender(),
+		CampusID:   resp.GetCampusId(),
+		Role:       resp.GetRole(),
+		WorkerRole: resp.GetWorkerRole(),
+		Status:     resp.GetStatus(),
+		Deleted:    resp.GetDeleted(),
+	}, nil
+}
+
+func (c *Identity) LookupByEmail(ctx context.Context, email string) (*model.DirectoryUserProfile, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+
+	resp, err := c.client.LookupUserByEmail(ctx, &identityv1.LookupUserByEmailRequest{Email: email})
+	if err != nil {
+		switch status.Code(err) {
+		case codes.NotFound, codes.InvalidArgument:
+			return nil, model.ErrStudentNotFound
+		case codes.Unauthenticated, codes.PermissionDenied:
+			return nil, model.ErrDirectoryMisconfigured
+		case codes.Unavailable, codes.DeadlineExceeded:
+			return nil, model.ErrDirectoryUnavailable
+		default:
+			return nil, fmt.Errorf("identity lookup user by email: %w", err)
+		}
+	}
+	if resp.GetId() == 0 {
+		return nil, model.ErrStudentNotFound
+	}
+	return &model.DirectoryUserProfile{
+		ID:        resp.GetId(),
+		Email:     resp.GetEmail(),
+		FirstName: resp.GetFirstName(),
+		LastName:  resp.GetLastName(),
+		Role:      resp.GetRole(),
+		CampusID:  resp.GetCampusId(),
+		Status:    resp.GetStatus(),
+		Gender:    resp.GetGender(),
+	}, nil
+}
+
+func (c *Identity) Gender(ctx context.Context, studentID int64) (string, error) {
+	user, err := c.Lookup(ctx, studentID)
+	if err != nil {
+		return "", err
+	}
+	return user.Gender, nil
+}

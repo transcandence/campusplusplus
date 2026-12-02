@@ -1,3 +1,4 @@
+// Package main provides functionality for server.
 package main
 
 import (
@@ -10,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/config"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/middleware"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/proxy"
@@ -27,16 +29,21 @@ func main() {
 		log.Fatalf("failed to load public key: %v", err)
 	}
 
-	gatewayProxy, err := proxy.NewProxy(cfg.IdentityURL, cfg.HousingURL, cfg.TransportURL)
+	gatewayProxy, err := proxy.NewProxy(cfg.Routes)
 	if err != nil {
 		log.Fatalf("failed to create proxy: %v", err)
 	}
-
-	protectedProxy := middleware.JwtAuth(publicKey, gatewayProxy)
+	rateLimiter := middleware.NewRateLimiter(100, 10)
+	rateLimitedProxy := rateLimiter.Middleware(gatewayProxy)
+	protectedProxy := middleware.JwtAuth(publicKey, rateLimitedProxy)
+	metricsProxy := middleware.Metrics(protectedProxy)
+	mux := http.NewServeMux()
+	mux.Handle("GET /metrics", promhttp.Handler())
+	mux.Handle("/", metricsProxy)
 
 	server := &http.Server{
-		Addr:    cfg.Port,
-		Handler: protectedProxy,
+		Addr:              cfg.Port,
+		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -56,17 +63,17 @@ func main() {
 
 	<-stop
 	log.Println("Shutting down API Gateway...")
-		
+
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-		
+
 	if err := server.Shutdown(ctx); err != nil {
-	    log.Printf("failed to gracefully shutdown server: %v", err)
-	
-	    if closeErr := server.Close(); closeErr != nil {
-	        log.Printf("Force close failed: %v", closeErr)
-	    }
+		log.Printf("failed to gracefully shutdown server: %v", err)
+
+		if closeErr := server.Close(); closeErr != nil {
+			log.Printf("Force close failed: %v", closeErr)
+		}
 	}
-	
+
 	log.Println("API Gateway stopped")
 }

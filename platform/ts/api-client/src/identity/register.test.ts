@@ -20,6 +20,7 @@ describe("Identity API", () => {
   beforeEach(() => {
     http = {
       request: vi.fn(),
+      getRefreshToken: vi.fn((): string | null => "fake-refresh-token"),
       setTokens: vi.fn(),
       clearTokens: vi.fn(),
     } as unknown as HttpClient;
@@ -176,7 +177,7 @@ describe("Identity API", () => {
         "/identity/auth/logout",
         {
           method: "POST",
-          credentials: "include",
+          body: JSON.stringify({ refreshToken: "fake-refresh-token" }),
         },
         false,
       );

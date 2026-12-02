@@ -1,15 +1,20 @@
 openapi: 3.0.3
 
 info:
-  title: Campus Housing — Cleaning Partner API
-  version: 0.1.0
+  title: Campus Housing — Cleaning Partner Shifts API
+  version: 0.2.0
   description: |
-    Public, API-key-secured endpoints for the outsourced **cleaning company**.
+    Public, API-key-secured **shifts** surface for the outsourced cleaning
+    company.
 
-    Unlike the internal housing API (JWT), this surface is for an external
-    partner. It exposes only the partner's own work: their shifts and their
-    operator roster. Students, stays, and the spatial inventory are never
-    exposed here.
+    This contract is the Housing half of the partner surface. Operator
+    accounts, the company roster, and partner API keys live in the Identity
+    service (`services/identity/contracts/openapi.public.yaml`); this service
+    only exposes the shifts the partner's operators must execute.
+
+    The partner experiences **one** API: the two contracts share the same
+    host, the same `X-API-Key` header, and the same key namespace. A key
+    issued for a cleaning company is valid on both surfaces.
 
     ## Conventions
     - All bodies are JSON (`application/json`).
@@ -19,8 +24,8 @@ info:
     ## Authentication
     Every request must carry a partner API key in the `X-API-Key` header.
     The key is tenant-scoped: it resolves to exactly one cleaning company,
-    and every list is implicitly filtered to that company's own data
-    (shifts and operators). A missing or invalid key returns `401`.
+    and every list is implicitly filtered to that company's own operators and
+    their shifts. A missing or invalid key returns `401`.
 
     ## Rate limiting
     Requests are rate-limited per key (e.g. 60 req/min). Exceeding the limit
@@ -36,21 +41,20 @@ servers:
 tags:
   - name: Shifts
     description: The cleaning company's daily work plan.
-  - name: Operators
-    description: The cleaning company's own roster.
 
 security:
   - ApiKeyAuth: []
 
 paths:
-  /api/v1/shifts:
+  /api/v1/partner/shifts:
     get:
       tags: [Shifts]
-      operationId: listShifts
+      operationId: listPartnerShifts
       summary: List the company's shifts
       description: |
         Returns the partner's cleaning shifts, filtered by date and/or
-        operator. Defaults to today when no `date` is given.
+        operator, and implicitly scoped to the operators of the cleaning
+        company the key belongs to. Defaults to today when no `date` is given.
       security:
         - ApiKeyAuth: []
       parameters:
@@ -65,7 +69,7 @@ paths:
           schema:
             type: integer
             format: int64
-          description: Filter to one operator.
+          description: Filter to one operator of the calling company.
       responses:
         '200':
           description: The partner's shifts.
@@ -83,133 +87,6 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
-  /api/v1/operators:
-    get:
-      tags: [Operators]
-      operationId: listOperators
-      summary: List the company's operators
-      description: Returns the partner's own operators.
-      security:
-        - ApiKeyAuth: []
-      responses:
-        '200':
-          description: The partner's operators.
-          headers:
-            X-Request-Id:
-              $ref: '#/components/headers/RequestId'
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Operator'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-    post:
-      tags: [Operators]
-      operationId: onboardOperator
-      summary: Onboard an operator
-      description: |
-        Registers a new operator for the partner. The operator is created as
-        a `worker` with `worker_role: housekeeper_operator` in the Identity
-        service, then linked to the given residence.
-      security:
-        - ApiKeyAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/OperatorInput'
-      responses:
-        '201':
-          description: Operator onboarded.
-          headers:
-            X-Request-Id:
-              $ref: '#/components/headers/RequestId'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Operator'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationError'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-
-  /api/v1/operators/{operatorId}:
-    put:
-      tags: [Operators]
-      operationId: updateOperator
-      summary: Update operator details
-      description: |
-        Replaces the operator's details. The operator must belong to the
-        partner's own company; otherwise `404`.
-      security:
-        - ApiKeyAuth: []
-      parameters:
-        - name: operatorId
-          in: path
-          required: true
-          schema:
-            type: integer
-            format: int64
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/OperatorInput'
-      responses:
-        '200':
-          description: Operator updated.
-          headers:
-            X-Request-Id:
-              $ref: '#/components/headers/RequestId'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Operator'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '422':
-          $ref: '#/components/responses/ValidationError'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-    delete:
-      tags: [Operators]
-      operationId: offboardOperator
-      summary: Offboard an operator
-      description: |
-        Removes an operator from the partner's roster. Idempotent: deleting
-        an unknown or already-offboarded operator returns `204`.
-      security:
-        - ApiKeyAuth: []
-      parameters:
-        - name: operatorId
-          in: path
-          required: true
-          schema:
-            type: integer
-            format: int64
-      responses:
-        '204':
-          description: Operator offboarded.
-          headers:
-            X-Request-Id:
-              $ref: '#/components/headers/RequestId'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-
 components:
   securitySchemes:
     ApiKeyAuth:
@@ -219,6 +96,8 @@ components:
       description: |
         Static partner API key. Tenant-scoped: one key resolves to exactly one
         cleaning company, and all lists are filtered to that company's data.
+        The same key authenticates the Identity half of the partner surface
+        (operators).
 
   headers:
     RequestId:
@@ -247,33 +126,6 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
-    NotFound:
-      description: The resource does not exist, or is not visible to this partner.
-      headers:
-        X-Request-Id:
-          $ref: '#/components/headers/RequestId'
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/Problem'
-    Conflict:
-      description: The request violates a uniqueness invariant.
-      headers:
-        X-Request-Id:
-          $ref: '#/components/headers/RequestId'
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/Problem'
-    ValidationError:
-      description: Well-formed JSON that violates a business or format rule.
-      headers:
-        X-Request-Id:
-          $ref: '#/components/headers/RequestId'
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/ValidationProblem'
     TooManyRequests:
       description: Rate limit exceeded. Wait `Retry-After` seconds.
       headers:
@@ -306,32 +158,9 @@ components:
           type: string
           format: uuid
 
-    ValidationProblem:
-      allOf:
-        - $ref: '#/components/schemas/Problem'
-        - type: object
-          required: [errors]
-          properties:
-            errors:
-              type: array
-              items:
-                type: object
-                required: [field, code]
-                properties:
-                  field:
-                    type: string
-                  code:
-                    type: string
-                  message:
-                    type: string
-
     ShiftStatus:
       type: string
       enum: [planned, in_progress, completed]
-
-    OperatorStatus:
-      type: string
-      enum: [active, inactive]
 
     CleaningShift:
       type: object
@@ -343,6 +172,7 @@ components:
         operatorId:
           type: integer
           format: int64
+          description: Identity user id of the operator.
         shiftDate:
           type: string
           format: date
@@ -358,46 +188,5 @@ components:
           type: integer
           format: int64
         campusId:
-          type: integer
-          format: int64
-
-    Operator:
-      type: object
-      required: [id, firstName, lastName, email, residenceId, status]
-      properties:
-        id:
-          type: integer
-          format: int64
-        firstName:
-          type: string
-        lastName:
-          type: string
-        email:
-          type: string
-          format: email
-        phone:
-          type: string
-          nullable: true
-        residenceId:
-          type: integer
-          format: int64
-        status:
-          $ref: '#/components/schemas/OperatorStatus'
-
-    OperatorInput:
-      type: object
-      required: [firstName, lastName, email, residenceId]
-      additionalProperties: false
-      properties:
-        firstName:
-          type: string
-        lastName:
-          type: string
-        email:
-          type: string
-          format: email
-        phone:
-          type: string
-        residenceId:
           type: integer
           format: int64

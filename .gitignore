@@ -34,3 +34,6 @@ infra/compose/secrets/
 next-env.d.ts
 *.tsbuildinfo
 notyy.txt
+
+# Generated docs site pages (make docs-build)
+docs/*.html

@@ -1,3 +1,4 @@
+// Package model provides functionality for model.
 package model
 
 import (
@@ -19,6 +20,15 @@ const (
 	AffiliationUM6P  Affiliation = "um6p"
 )
 
+func (a Affiliation) Valid() bool {
+	switch a {
+	case Affiliation1337, AffiliationABS, AffiliationFGSES, AffiliationSHBM,
+		AffiliationSAS, AffiliationCC, AffiliationAEM, AffiliationUM6P:
+		return true
+	}
+	return false
+}
+
 type Role string
 
 const (
@@ -29,6 +39,14 @@ const (
 	RoleWorker  Role = "worker"
 )
 
+func (r Role) Valid() bool {
+	switch r {
+	case RoleStudent, RoleStaff, RoleAdmin, RoleGuest, RoleWorker:
+		return true
+	}
+	return false
+}
+
 type Status string
 
 const (
@@ -36,6 +54,14 @@ const (
 	StatusActive              Status = "active"
 	StatusSuspended           Status = "suspended"
 )
+
+func (s Status) Valid() bool {
+	switch s {
+	case StatusPendingVerification, StatusActive, StatusSuspended:
+		return true
+	}
+	return false
+}
 
 type RegisterInput struct {
 	FullName    string
@@ -48,8 +74,6 @@ type RegisterInput struct {
 	Affiliation Affiliation
 }
 
-// UpdateMeInput carries the optional fields accepted by PUT /me.
-// Nil means "leave the current value unchanged".
 type UpdateMeInput struct {
 	FullName  *string
 	FirstName *string
@@ -60,22 +84,23 @@ type UpdateMeInput struct {
 }
 
 type User struct {
-	ID           int64       `db:"id"`
-	FirstName    string      `db:"first_name"`
-	LastName     string      `db:"last_name"`
-	Email        *string     `db:"email"`
-	PhoneNumber  *string     `db:"phone_number"`
-	Birthday     *time.Time  `db:"birthday"`
-	Affiliation  Affiliation       `db:"affiliation"`
-	Role         Role              `db:"role"`
-	WorkerRole   *auth.WorkerRole  `db:"worker_role"`
-	Gender       *string           `db:"gender"`
-	PasswordHash string      `db:"password_hash"`
-	Nationality  *string     `db:"nationality"`
-	Status       Status      `db:"status"`
-	CampusID     int64       `db:"campus_id"`
-	CreatedAt    time.Time   `db:"created_at"`
-	UpdatedAt    time.Time   `db:"updated_at"`
+	ID           int64            `db:"id"`
+	FirstName    string           `db:"first_name"`
+	LastName     string           `db:"last_name"`
+	Email        *string          `db:"email"`
+	PhoneNumber  *string          `db:"phone_number"`
+	Birthday     *time.Time       `db:"birthday"`
+	Affiliation  Affiliation      `db:"affiliation"`
+	Role         Role             `db:"role"`
+	WorkerRole   *auth.WorkerRole `db:"worker_role"`
+	Gender       *string          `db:"gender"`
+	PasswordHash string           `db:"password_hash"`
+	Nationality  *string          `db:"nationality"`
+	Status       Status           `db:"status"`
+	CampusID     int64            `db:"campus_id"`
+	CreatedAt    time.Time        `db:"created_at"`
+	UpdatedAt    time.Time        `db:"updated_at"`
+	DeletedAt    *time.Time       `db:"deleted_at"`
 }
 
 type UserMe struct {
@@ -83,6 +108,8 @@ type UserMe struct {
 	Email       string           `json:"email"`
 	FirstName   string           `json:"firstName"`
 	LastName    string           `json:"lastName"`
+	Phone       *string          `json:"phone,omitempty"`
+	Gender      *string          `json:"gender,omitempty"`
 	Affiliation Affiliation      `json:"affiliation"`
 	Role        Role             `json:"role"`
 	WorkerRole  *auth.WorkerRole `json:"workerRole,omitempty"`
@@ -99,9 +126,6 @@ func IsSelfRegisterRole(r Role) bool {
 	return false
 }
 
-// WorkerRoleOrZero returns the user's worker role, or the zero value ("") for
-// non-workers. Used when issuing tokens so the worker_role claim is empty
-// (and omitted) for non-workers.
 func (u *User) WorkerRoleOrZero() auth.WorkerRole {
 	if u.WorkerRole == nil {
 		return ""
@@ -111,12 +135,13 @@ func (u *User) WorkerRoleOrZero() auth.WorkerRole {
 
 func (u *User) ToMe(campus CampusCode) UserMe {
 	email := ""
-    if u.Email != nil {
-        email = *u.Email
-    }
-    return UserMe{
-        ID: u.ID, Email: email, FirstName: u.FirstName, LastName: u.LastName,
-        Affiliation: u.Affiliation, Role: u.Role, WorkerRole: u.WorkerRole, Status: u.Status,
-        Campus: campus, CreatedAt: u.CreatedAt,
-    }
+	if u.Email != nil {
+		email = *u.Email
+	}
+	return UserMe{
+		ID: u.ID, Email: email, FirstName: u.FirstName, LastName: u.LastName,
+		Phone: u.PhoneNumber, Gender: u.Gender,
+		Affiliation: u.Affiliation, Role: u.Role, WorkerRole: u.WorkerRole, Status: u.Status,
+		Campus: campus, CreatedAt: u.CreatedAt,
+	}
 }

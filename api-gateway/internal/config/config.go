@@ -1,3 +1,4 @@
+// Package config provides functionality for config.
 package config
 
 import (
@@ -9,11 +10,9 @@ import (
 )
 
 type Config struct {
-	Port         string
-	IdentityURL  string
-	HousingURL   string
-	TransportURL string
+	Port             string
 	JWTPublicKeyPath string
+	Routes           []RouteConfig
 }
 
 func Load() (*Config, error) {
@@ -23,29 +22,22 @@ func Load() (*Config, error) {
 
 func LoadFromEnv() (*Config, error) {
 	cfg := &Config{
-		Port:         getEnv("PORT", ":8080"),
-		IdentityURL:  os.Getenv("IDENTITY_URL"),
-		HousingURL:   os.Getenv("HOUSING_URL"),
-		TransportURL: os.Getenv("TRANSPORT_URL"),
+		Port:             getEnv("PORT", ":8080"),
 		JWTPublicKeyPath: os.Getenv("JWT_PUBLIC_KEY_PATH"),
 	}
 
 	if !strings.HasPrefix(cfg.Port, ":") {
 		cfg.Port = ":" + cfg.Port
 	}
-
-	if cfg.IdentityURL == "" {
-		return nil, fmt.Errorf("missing required environment variable: IDENTITY_URL")
-	}
-	if cfg.HousingURL == "" {
-		return nil, fmt.Errorf("missing required environment variable: HOUSING_URL")
-	}
-	if cfg.TransportURL == "" {
-		return nil, fmt.Errorf("missing required environment variable: TRANSPORT_URL")
-	}
 	if cfg.JWTPublicKeyPath == "" {
-		return nil, fmt.Errorf("missing required environment variable: JWT_PUBLIC_KEY_PATH")
+		return nil, fmt.Errorf("JWT_PUBLIC_KEY_PATH is required")
 	}
+	routesFile := getEnv("ROUTES_CONFIG_PATH", "config/routes.yaml")
+	routesConfig, err := LoadRoutes(routesFile)
+	if err != nil {
+		return nil, fmt.Errorf("loading routes config: %w", err)
+	}
+	cfg.Routes = routesConfig.Routes
 	return cfg, nil
 }
 

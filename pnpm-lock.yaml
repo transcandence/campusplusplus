@@ -87,8 +87,6 @@ importers:
 
   services/identity/web: {}
 
-  services/transport/web: {}
-
 packages:
 
   '@alloc/quick-lru@5.3.0':

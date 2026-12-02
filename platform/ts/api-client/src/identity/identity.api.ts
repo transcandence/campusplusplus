@@ -70,16 +70,23 @@ export function createIdentityApi(http: HttpClient) {
 
     async logout(): Promise<void> 
     {
+      const refreshToken = http.getRefreshToken?.() ?? null;
+
       try 
       {
-        await http.request<void>(
-          "/identity/auth/logout",
-          {
-            method: "POST",
-            credentials: "include",
-          },
-          false,
-        );
+        // Logout requires the refresh token in the body so the server can
+        // revoke the session; without one there is nothing to revoke.
+        if (refreshToken)
+        {
+          await http.request<void>(
+            "/identity/auth/logout",
+            {
+              method: "POST",
+              body: JSON.stringify({ refreshToken }),
+            },
+            false,
+          );
+        }
       } 
       finally 
       {

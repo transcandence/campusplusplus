@@ -1,3 +1,4 @@
+// Package model provides functionality for model.
 package model
 
 type Residence struct {
@@ -17,8 +18,21 @@ type DormUnit struct {
 	Capacity   int
 }
 
+type DormUnitOccupancy string
+
+const (
+	DormUnitOccupancyFree     DormUnitOccupancy = "free"
+	DormUnitOccupancyOccupied DormUnitOccupancy = "occupied"
+)
+
+func IsValidDormUnitOccupancy(v DormUnitOccupancy) bool {
+	return v == DormUnitOccupancyFree || v == DormUnitOccupancyOccupied
+}
+
 type DormUnitFilter struct {
 	ResidenceID *int64
 	FloorID     *int64
 	UnitType    *string
+	CampusID    *int64
+	Occupancy   *DormUnitOccupancy
 }

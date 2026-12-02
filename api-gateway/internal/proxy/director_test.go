@@ -1,3 +1,4 @@
+// Package proxy provides functionality for proxy.
 package proxy
 
 import (
@@ -22,8 +23,9 @@ func newTestDirector(t *testing.T) func(*http.Request) {
 
 	routes := []route{
 		{
-			prefix: "/api/v1/auth",
-			target: target,
+			prefix:      "/api/v1/auth",
+			stripPrefix: "/api/v1",
+			target:      target,
 		},
 	}
 
