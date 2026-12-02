@@ -223,3 +223,50 @@ Post-response:
 pm.test("201", () => pm.response.to.have.status(201));
 pm.environment.set("STAY_ID", pm.response.json().id);
 ```
+
+### H6 — GET /housing/stays/{{STAY_ID}}
+- Auth: `{{MANAGER_TOKEN}}` or `{{SUPERVISOR_TOKEN}}`. Expect `200` stay. **Tested.**
+
+### H7 — POST /housing/stays/{{STAY_ID}}/check-in
+- Auth: `{{MANAGER_TOKEN}}`. No body. Expect `200`, `status:"active"`. **Tested.**
+
+### H8 — POST /housing/stays/{{STAY_ID}}/check-out
+- Auth: `{{MANAGER_TOKEN}}`. No body. Expect `200`, `status:"ended"`. **Tested.**
+
+### H9 — POST /housing/stays/{{STAY_ID}}/cancel
+- Auth: `{{MANAGER_TOKEN}}`. Needs planned stay. Expect `200`, `status:"cancelled"`. **Tested.**
+```json
+{ "reason": "test cancel" }
+```
+
+### H10 — GET /housing/me/stay
+- Auth: `{{SARA_TOKEN}}` → `200` active stay. `{{MANAGER_TOKEN}}` → `403 only students have a stay`. No active stay → `404`. **Tested.**
+
+## Cleaning / Assignment (NOT TESTED YET)
+
+### H11 — POST /housing/cleaning-requests
+- Auth: `{{SARA_TOKEN}}` (active stay required). Expect `201`.
+```json
+{ "slot": "morning", "scheduledDate": "{{TOMORROW}}" }
+```
+
+### H12 — GET /housing/me/cleaning-requests
+- Auth: `{{SARA_TOKEN}}`. Expect `200` array.
+
+### H13 — GET /housing/me/shifts?date=YYYY-MM-DD
+- Auth: `{{WORKER_TOKEN}}`. Expect `200` array.
+
+### H14 — GET /housing/cleaning-tasks
+- Auth: `{{WORKER_TOKEN}}` (own shifts) or `{{SUPERVISOR_TOKEN}}` (campus). Params: `status`, `shiftId`, `dormUnitId`.
+
+### H15 — POST /housing/cleaning-tasks/{{TASK_ID}}/start
+- Auth: `{{WORKER_TOKEN}}`. Expect `200`, `status:"in_progress"`.
+
+### H16 — POST /housing/cleaning-tasks/{{TASK_ID}}/complete
+- Auth: `{{WORKER_TOKEN}}`. Expect `200`, `status:"done"`.
+
+### H17 — POST /housing/housekeeper-assignments
+- Auth: `{{MANAGER_TOKEN}}`. Expect `201`.
+```json
+{ "userId": <workerId>, "residenceId": {{RESIDENCE_ID}} }
+```
