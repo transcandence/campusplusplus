@@ -2,8 +2,6 @@ import styles from "./auth-footer.module.css";
 
 const FOOTER_LINKS = [
   { href: "#", label: "Privacy Policy" },
-  { href: "#", label: "Campus Security" },
-  { href: "#", label: "Help Desk" },
 ];
 
 export default function AuthFooter() {

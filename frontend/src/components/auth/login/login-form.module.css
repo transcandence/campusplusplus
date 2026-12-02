@@ -1,15 +1,9 @@
-/* Login form styles only. Page layout (centering, card) lives in
-   src/app/(auth)/login/page.module.css; header and footer come from the
-   (auth) layout. Values come from the generated tokens; light/dark switches
-   via the .dark class. */
-
 .form {
   width: 100%;
   min-width: 0;
   font-family: var(--typography-font-family-primary);
 }
 
-/* ---------- Heading ---------- */
 
 .heading {
   margin-bottom: var(--spacing-8);
@@ -19,7 +13,7 @@
 .title {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: var(--typography-font-size-xl); /* 24px: keeps the long title on one line */
+  font-size: var(--typography-font-size-xl);
   font-weight: var(--typography-font-weight-bold);
   line-height: var(--typography-line-height-tight);
   letter-spacing: -0.01em;
@@ -32,12 +26,10 @@
   line-height: var(--typography-line-height-normal);
 }
 
-/* ---------- Field layout ---------- */
-
 .fields {
   display: flex;
   flex-direction: column;
-  gap: calc(var(--spacing-4) + var(--spacing-1)); /* 20px between groups */
+  gap: calc(var(--spacing-4) + var(--spacing-1));
   width: 100%;
   min-width: 0;
   margin: 0;
@@ -91,8 +83,6 @@
   border-radius: var(--radius-sm);
 }
 
-/* ---------- Inputs ---------- */
-
 .field {
   display: flex;
   align-items: center;
@@ -132,7 +122,7 @@
   background: transparent;
   color: var(--color-text-primary);
   font: inherit;
-  font-size: var(--component-input-font-size); /* 16px: no iOS zoom on focus */
+  font-size: var(--component-input-font-size);
   line-height: var(--typography-line-height-normal);
 }
 
@@ -171,7 +161,6 @@
   height: var(--size-icon-md);
 }
 
-/* ---------- Status messages ---------- */
 
 .errorMessage,
 .successMessage {
@@ -200,8 +189,6 @@
   width: var(--size-icon-md);
   height: var(--size-icon-md);
 }
-
-/* ---------- Submit ---------- */
 
 .submitButton {
   display: flex;
@@ -268,8 +255,6 @@
   }
 }
 
-/* ---------- Footer prompt ---------- */
-
 .signupPrompt {
   margin: var(--spacing-2) 0 0;
   color: var(--color-text-secondary);
@@ -288,7 +273,6 @@
   text-decoration: underline;
 }
 
-/* ---------- Responsive / motion ---------- */
 
 @media (max-width: 640px) {
   .heading {

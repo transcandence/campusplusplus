@@ -1,4 +1,3 @@
-
 import type { HttpClient } from "../client/types";
 
 import type {
@@ -7,6 +6,7 @@ import type {
   UserMe,
   RegisterRequest,
   RegisterResponse,
+  UpdateMeRequest
 } from "./identity.types";
 
 export function createIdentityApi(http: HttpClient) {
@@ -38,10 +38,34 @@ export function createIdentityApi(http: HttpClient) {
       http.setTokens(tokens);
       return tokens;
     },
+    
+    async refresh(): Promise<TokenResponse> {
+    const tokens = await http.request<TokenResponse>(
+    "/identity/auth/refresh",
+    {
+      method: "POST",
+      credentials: "include",
+    },
+    false,
+    );
+
+    http.setTokens(tokens);
+    return tokens;
+    },
 
     getMe(): Promise<UserMe> 
     {
       return http.request<UserMe>("/identity/me");
+    },
+
+    updateMe(data: UpdateMeRequest): Promise<UserMe> {
+        return http.request<UserMe>(
+        "/identity/me",
+        {
+          method: "PUT",
+          body: JSON.stringify(data),
+        },
+      );
     },
 
     async logout(): Promise<void> 

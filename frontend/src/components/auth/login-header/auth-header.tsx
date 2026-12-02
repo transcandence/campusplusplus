@@ -1,5 +1,5 @@
 import Link from "next/link";
-import ThemeToggle from "./theme-toggle";
+import LightDarkMode from "../light-dark-mode";
 import styles from "./auth-header.module.css";
 
 const NAV_LINKS = [
@@ -54,7 +54,7 @@ export default function AuthHeader({
         </nav>
 
         <div className={styles.actions}>
-          <ThemeToggle />
+          <LightDarkMode />
 
           <Link href="/login" className={styles.loginPill}>
             Log In

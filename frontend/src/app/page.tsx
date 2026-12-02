@@ -1,5 +1,5 @@
-import AuthHeader from "@/components/auth/auth-header";
-import AuthFooter from "@/components/auth/auth-footer";
+import AuthHeader from "@/components/auth/login-header/auth-header";
+import AuthFooter from "@/components/auth/page-footer/auth-footer";
 import HomeHero from "@/components/home/home-hero";
 import StorySlider from "@/components/home/story-slider";
 import HousingSlide from "@/components/home/housing-slide";

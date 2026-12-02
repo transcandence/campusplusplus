@@ -1,4 +1,4 @@
-import RegisterForm from "@/components/auth/register-form";
+import RegisterForm from "@/components/auth/register/register-form";
 import styles from "./page.module.css";
 
 export default function RegisterPage() {

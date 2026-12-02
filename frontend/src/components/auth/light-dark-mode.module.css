@@ -1,0 +1,32 @@
+
+.button {
+  display: grid;
+  width: var(--size-touch-target);
+  height: var(--size-touch-target);
+  cursor: pointer;
+  place-items: center;
+
+  border: px solid rgb(255 255 255 / 20%);
+  border-radius: var(--radius-pill);
+  background: rgb(255 255 255 / 10%);
+  color: var(--core-color-white);
+
+  transition:
+    transform var(--motion-duration) var(--motion-easing),
+    background-color var(--motion-duration) var(--motion-easing);
+}
+
+.button:hover {
+  transform: scale(1.05);
+  background: rgb(255 255 255 / 20%);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--core-color-orchid300);
+  outline-offset: 2px;
+}
+
+.icon {
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+}

@@ -166,6 +166,11 @@ services:
       - "3000:3000"
     environment:
       NODE_ENV: development
+    volumes:
+        - ../..:/workspace
+        - ../../frontend:/workspace/frontend
+        - /workspace/node_modules
+        - /workspace/frontend/node_modules
     networks:
       - app_net
 

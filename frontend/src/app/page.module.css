@@ -1,5 +1,7 @@
 .page {
-  position: relative; /* the header floats over the hero */
+  position: relative;
+  top: 0px;    
+  left: 0px;
   min-height: 100vh;
   background: var(--color-background-surface);
 }

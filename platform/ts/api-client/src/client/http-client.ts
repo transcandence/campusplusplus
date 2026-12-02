@@ -65,6 +65,7 @@ export function createHttpClient(
           "/identity/auth/refresh",
           {
             method: "POST",
+            credentials: "include"
           },
           null,
         );
