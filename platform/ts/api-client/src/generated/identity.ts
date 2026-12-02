@@ -22,6 +22,13 @@ export interface paths {
          *     step in the current implementation, so the user can log in as soon as
          *     registration succeeds. The phone number is optional profile data and
          *     cannot be used as a login identifier.
+         *
+         *     **Self-service registration is limited to `student` and `guest`.**
+         *     Worker accounts — including `housekeeper_operator`, and the other
+         *     staffed roles (`worker`, `staff`, `admin`) — cannot be created here.
+         *     Cleaning-company operators are provisioned exclusively through the
+         *     partner Operators API (`contracts/openapi.public.yaml`). Any other
+         *     `userType` returns `422` with code `invalid_role`.
          */
         post: operations["register"];
         delete?: never;
@@ -232,7 +239,13 @@ export interface components {
             phone?: string;
             /** Format: password */
             password: string;
-            /** @enum {string} */
+            /**
+             * @description Self-registration roles only. Worker accounts (housekeeper
+             *     operators, supervisors, housing managers), staff and admin are
+             *     provisioned by the platform; `worker`, `staff` and `admin` are
+             *     rejected with `422 invalid_role`.
+             * @enum {string}
+             */
             userType: "student" | "guest";
             /** @description Optional attributes specific to the userType (e.g. affiliation for students). */
             subtypeAttributes?: {
