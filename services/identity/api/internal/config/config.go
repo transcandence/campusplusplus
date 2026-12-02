@@ -11,9 +11,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"time"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
+
+const minInternalApiTokenBytes = 32
 
 type Config struct {
 	HTTPAddr               string
@@ -26,6 +29,8 @@ type Config struct {
 	JWTRefreshTTL          time.Duration
 	JWTIssuer              string
 	JWTAudience            string
+	InternalApiTokenAPIPath string
+	InternalApiToken        string
 	RateLimitLoginPerMin   int
 	MaxActiveSessions      int
 	SessionRetention       time.Duration
@@ -47,6 +52,7 @@ func Load() (*Config, error) {
 		JWTPublicKeyPath:  getenv("JWT_PUBLIC_KEY_PATH", "public.pem"),
 		JWTIssuer:         getenv("JWT_ISSUER", "campus-identity"),
 		JWTAudience:       getenv("JWT_AUDIENCE", "campus-api"),
+		InternalApiTokenAPIPath: getenv("INTERNAL_API_TOKEN_PATH", "internal_api_token"),
 		LogLevel:          getenv("LOG_LEVEL", "info"),
 	}
 
@@ -66,9 +72,21 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("SESSION_CLEANUP_INTERVAL: %w", err)
 	}
 
+	token, err := loadSecretValue(c.InternalApiTokenAPIPath, "INTERNAL_API_TOKEN")
+	if err != nil {
+		return nil, err
+	}
+	c.InternalApiToken = token
+
 	// Required fields.
 	if c.DatabaseURL == "" {
 		return nil, fmt.Errorf("DATABASE_URL is required")
+	}
+	if c.InternalApiToken == "" {
+		return nil, fmt.Errorf("INTERNAL_API_TOKEN_PATH (or INTERNAL_API_TOKEN) is required")
+	}
+	if len(c.InternalApiToken) < minInternalApiTokenBytes {
+		return nil, fmt.Errorf("internal API token must be at least %d bytes (got %d)", minInternalApiTokenBytes, len(c.InternalApiToken))
 	}
 	if c.MaxActiveSessions < 1 {
 		return nil, fmt.Errorf("MAX_ACTIVE_SESSIONS must be at least 1")
@@ -81,6 +99,24 @@ func Load() (*Config, error) {
 	}
 
 	return c, nil
+}
+
+func loadSecretValue(path, fallbackEnv string) (string, error) {
+	if path != "" {
+		data, err := os.ReadFile(path)
+		if err == nil {
+			return strings.TrimRight(string(data), "\r\n"), nil
+		}
+		if !os.IsNotExist(err) {
+			return "", fmt.Errorf("reading secret from %s: %w", path, err)
+		}
+	}
+	if fallbackEnv != "" {
+		if v := strings.TrimRight(os.Getenv(fallbackEnv), "\r\n"); v != "" {
+			return v, nil
+		}
+	}
+	return "", nil
 }
 
 func loadDotenv() error {

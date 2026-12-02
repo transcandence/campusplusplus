@@ -135,8 +135,9 @@ New Identity tables (migration `0007_partner_companies`):
 CREATE TABLE partner_companies (
     id         BIGSERIAL PRIMARY KEY,
     name       TEXT        NOT NULL,
-    campus_id  BIGINT      NOT NULL REFERENCES campuses(id),
-    status     TEXT        NOT NULL DEFAULT 'active',
+    campus_id  INTEGER     NOT NULL REFERENCES campuses(id) ON DELETE RESTRICT,
+    status     TEXT        NOT NULL DEFAULT 'active'
+               CHECK (status IN ('active', 'suspended')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -151,8 +152,8 @@ CREATE TABLE partner_api_keys (
 );
 
 CREATE TABLE partner_operators (
-    user_id       BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    company_id    BIGINT NOT NULL REFERENCES partner_companies(id) ON DELETE RESTRICT,
+    user_id       INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    company_id    BIGINT  NOT NULL REFERENCES partner_companies(id) ON DELETE RESTRICT,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     offboarded_at TIMESTAMPTZ
 );
@@ -271,8 +272,8 @@ Operator accounts can therefore come from exactly two places:
 2. Gateway: `ApiKeyAuth` middleware + introspection client + per-key limiter;
    partner routes bypass `JwtAuth`.
 3. Identity: `partner` repository/handler/service, introspection endpoint,
-   migration `0007`, registration regression test.
-4. Housing: partner shifts handler + `partner_company_id` migration `0005`;
+   registration regression test (`0007_partner_companies` migration exists).
+4. Housing: partner shifts handler (`0005_partner_company` migration exists);
    merge SCRUM-150's staff assignment route.
 5. Compose: create `internal_token`; stop publishing `4040`/`4041` on
    `0.0.0.0`; wire the token into gateway and Identity.

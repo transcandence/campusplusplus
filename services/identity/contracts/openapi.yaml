@@ -471,7 +471,7 @@ paths:
         and the gateway must reject external requests to
         `/api/v1/identity/internal/*`.
       security:
-        - internalToken: []
+        - internalApiToken: []
       requestBody:
         required: true
         content:
@@ -527,14 +527,14 @@ components:
         reflected at the next `/auth/refresh`, at most 10 minutes after they
         occur.
 
-    internalToken:
+    internalApiToken:
       type: apiKey
       in: header
-      name: X-Internal-Token
+      name: X-Internal-Api-Token
       description: |
-        Shared service-to-service secret (`INTERNAL_TOKEN`). Only the API
-        gateway and Identity know it; it is never issued to partners or
-        clients.
+        Shared service-to-service secret (`INTERNAL_API_TOKEN`) for the
+        Identity internal API. Only the API gateway and Identity know it; it is
+        never issued to partners or clients.
 
   headers:
     RequestId:
@@ -680,7 +680,7 @@ components:
                 requestId: 0192f5b1-2c3d-7e4f-9a0b-1c2d3e4f5a6b
 
     InternalUnauthorized:
-      description: Missing or invalid `X-Internal-Token`.
+      description: Missing or invalid `X-Internal-Api-Token`.
       headers:
         X-Request-Id:
           $ref: "#/components/headers/RequestId"
@@ -689,13 +689,13 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
           examples:
-            invalidInternalToken:
+            invalidInternalApiToken:
               value:
                 type: https://api.campus.ma/errors/unauthorized
                 title: Unauthorized
                 status: 401
-                code: invalid_internal_token
-                detail: The internal service token is missing or invalid.
+                code: invalid_internal_api_token
+                detail: The internal API token is missing or invalid.
                 requestId: 0192f5b1-2c3d-7e4f-9a0b-1c2d3e4f5a6b
 
     PartnerKeyNotFound:

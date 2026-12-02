@@ -75,6 +75,7 @@ func run() error {
 	}
 	userRepo := repository.NewUserRepository(dbPool)
 	sessionRepo := repository.NewSessionRepository(dbPool)
+	partnerKeyRepo := repository.NewPartnerKeyRepository(dbPool)
 	authService := service.NewAuthService(
 		userRepo,
 		sessionRepo,
@@ -83,7 +84,7 @@ func run() error {
 		cfg.JWTRefreshTTL,
 		cfg.MaxActiveSessions,
 	)
-	authHandler := handler.NewAuthHandler(authService, publicKey)
+	authHandler := handler.NewAuthHandler(authService, partnerKeyRepo, publicKey)
 	if cfg.Env == "prod" {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -98,10 +99,15 @@ func run() error {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
 
+	// Routes under /identity/internal/* are protected by the apiKey/internalApiToken
+	// security scheme declared in the OpenAPI spec: the generated handler wrapper
+	// sets InternalApiTokenScopes and InternalApiTokenMiddleware enforces X-Internal-Api-Token.
+	// Do not register internal routes without that middleware.
 	handler.RegisterHandlersWithOptions(router, authHandler, handler.GinServerOptions{
 		BaseURL: "",
 		Middlewares: []handler.MiddlewareFunc{
 			handler.BearerAuthMiddleware(publicKey),
+			handler.InternalApiTokenMiddleware(cfg.InternalApiToken),
 		},
 		ErrorHandler: handler.CustomErrorHandler,
 	})

@@ -9,8 +9,10 @@ services:
       - ../../api-gateway/.env.docker
     environment:
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
+      INTERNAL_TOKEN_API_PATH: /run/secrets/internal_token_api
     secrets:
       - jwt_public_key
+      - internal_api_token
     profiles: [gateway, identity, all]
     networks:
       - app_net
@@ -30,9 +32,11 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_identity?sslmode=disable
       JWT_PRIVATE_KEY_PATH: /run/secrets/jwt_private_key
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
+      INTERNAL_API_TOKEN_PATH: /run/secrets/internal_api_token
     secrets:
       - jwt_private_key
       - jwt_public_key
+      - internal_api_token
     depends_on:
       identity-migrate:
         condition: service_completed_successfully
@@ -58,6 +62,9 @@ services:
       - ../../services/identity/api/.env.docker
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_identity?sslmode=disable
+      INTERNAL_API_TOKEN_PATH: /run/secrets/internal_api_token
+    secrets:
+      - internal_api_token
     depends_on:
       postgres:
         condition: service_healthy
@@ -166,6 +173,8 @@ services:
       - "3000:3000"
     environment:
       NODE_ENV: development
+    profiles:
+      - frontend
     networks:
       - app_net
 
@@ -175,7 +184,8 @@ secrets:
     file: ./secrets/jwt_private_key.pem
   jwt_public_key:
     file: ./secrets/jwt_public_key.pem
-
+  internal_api_token:
+    file: ./secrets/internal_api_token
 volumes:
   postgres_data:
   

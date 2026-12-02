@@ -1,7 +1,10 @@
 package handler
 
 import (
+	"context"
 	"crypto/rsa"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"log"
 	"net/http"
@@ -10,18 +13,64 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/model"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/service"
+	"github.com/transcandence/campusplusplus/services/identity/api/internal/repository"
 )
+
+type PartnerKeyIntrospector interface {
+	IntrospectByHash(ctx context.Context, keyHash []byte) (repository.IntrospectedPartnerKey, error)
+}
 
 type AuthHandler struct {
 	authService *service.AuthService
 	publicKey   *rsa.PublicKey
+	partnerKeyRepo PartnerKeyIntrospector
 }
 
-func NewAuthHandler(authService *service.AuthService, publicKey *rsa.PublicKey) *AuthHandler {
+func NewAuthHandler(
+	authService *service.AuthService,
+	partnerKeyRepo PartnerKeyIntrospector,
+	publicKey *rsa.PublicKey,
+) *AuthHandler {
 	return &AuthHandler{
-		authService: authService,
-		publicKey:   publicKey,
+		authService:    authService,
+		publicKey:      publicKey,
+		partnerKeyRepo: partnerKeyRepo,
 	}
+}
+
+func (h *AuthHandler) IntrospectPartnerKey(c *gin.Context) {
+	var req IntrospectPartnerKeyJSONRequestBody
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "Invalid request body")
+		return
+	}
+
+	rawHash, err := hex.DecodeString(req.KeyHash)
+	if err != nil || len(rawHash) != sha256.Size {
+		respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "keyHash must be a 64-character hex-encoded SHA-256 digest")
+		return
+	}
+
+	if h.partnerKeyRepo == nil {
+		respondProblem(c, http.StatusInternalServerError, model.ErrCodeInternalError, model.MsgInternalError)
+		return
+	}
+
+	info, err := h.partnerKeyRepo.IntrospectByHash(c.Request.Context(), rawHash)
+	if err != nil {
+		if errors.Is(err, repository.ErrPartnerKeyNotFound) {
+			respondProblem(c, http.StatusNotFound, "partner_key_not_found", "Partner key not found or inactive")
+			return
+		}
+		respondProblem(c, http.StatusInternalServerError, model.ErrCodeInternalError, model.MsgInternalError)
+		return
+	}
+
+	c.JSON(http.StatusOK, PartnerKeyIntrospection{
+		KeyId:     info.KeyID,
+		CompanyId: info.CompanyID,
+		CampusId:  info.CampusID,
+	})
 }
 
 func (h *AuthHandler) Login(c *gin.Context) {
