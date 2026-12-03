@@ -95,6 +95,9 @@ func (s *AuthService) Login(
 	user, err := s.userRepo.FindByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, model.ErrUserNotFound) {
+			// Perform the same bcrypt work as the known-user path so an
+			// attacker cannot distinguish "unknown email" from "wrong
+			// password" by response latency.
 			_ = auth.CheckPassword(password, dummyPasswordHash)
 			return nil, model.ErrInvalidCredentials
 		}
