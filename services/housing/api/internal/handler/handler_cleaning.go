@@ -278,7 +278,7 @@ func (h *HousingHandler) AssignHousekeeper(c *gin.Context) {
 		return
 	}
 
-	assignment, err := h.cleaning.AssignHousekeeper(c.Request.Context(), req.UserId, req.ResidenceId)
+	assignment, err := h.cleaning.AssignHousekeeper(c.Request.Context(), accountFrom(c), req.UserId, req.ResidenceId)
 	if err != nil {
 		respondAssignmentError(c, err)
 		return
@@ -308,6 +308,39 @@ func respondAssignmentError(c *gin.Context, err error) {
 				Code:    "unknown_residence",
 				Message: "residence does not exist",
 			}})
+	case errors.Is(err, model.ErrAssignmentUserNotFound):
+		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
+			"Unknown user", []FieldError{{
+				Field:   "userId",
+				Code:    "unknown_user",
+				Message: "no identity user with this id",
+			}})
+	case errors.Is(err, model.ErrAssignmentUserNotOperator):
+		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
+			"Target is not a housekeeper operator", []FieldError{{
+				Field:   "userId",
+				Code:    "invalid_operator",
+				Message: "user must have role=worker and worker_role=housekeeper_operator",
+			}})
+	case errors.Is(err, model.ErrAssignmentUserInactive):
+		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
+			"Target is not active", []FieldError{{
+				Field:   "userId",
+				Code:    "inactive_user",
+				Message: "user must be active",
+			}})
+	case errors.Is(err, model.ErrAssignmentCampusMismatch):
+		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
+			"Target and residence are on different campuses", []FieldError{{
+				Field:   "userId",
+				Code:    "campus_mismatch",
+				Message: "operator and residence must belong to the same campus",
+			}})
+	case errors.Is(err, model.ErrAssignmentResidenceForbidden):
+		RespondProblem(c, http.StatusForbidden, "forbidden", "Residence belongs to another campus")
+	case errors.Is(err, model.ErrDirectoryUnavailable), errors.Is(err, model.ErrDirectoryMisconfigured):
+		RespondProblem(c, http.StatusServiceUnavailable, "identity_unavailable",
+			"Cannot validate the operator against Identity right now")
 	case errors.Is(err, model.ErrInvalidInput):
 		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
 			"Invalid input", []FieldError{{Field: "_", Code: "invalid_input"}})

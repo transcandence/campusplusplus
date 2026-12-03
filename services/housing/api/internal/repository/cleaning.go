@@ -281,10 +281,26 @@ func (r *CleaningRepository) transitionTask(
 	return updated, nil
 }
 
-// NOTE: user_id is an Identity user id. The manager's JWT cannot prove the
-// target's worker_role, so the roster is trusted input for now; a future
-// internal Identity endpoint (or a local cache) must validate it. The
-// database still enforces one residence per operator (UNIQUE(user_id)).
+// NOTE: user_id is an Identity user id. CleaningService validates the target
+// through the internal Identity directory (role, worker_role, status, campus)
+// before calling this method. The database still enforces one residence per
+// operator (UNIQUE(user_id)).
+
+// ResidenceCampus returns the campus owning a residence. It is used before
+// inserting a housekeeper assignment so a manager cannot assign an operator
+// across campus boundaries.
+func (r *CleaningRepository) ResidenceCampus(ctx context.Context, residenceID int64) (int64, error) {
+	const query = `SELECT campus_id FROM residences WHERE id = $1`
+
+	var campusID int64
+	if err := r.pool.QueryRow(ctx, query, residenceID).Scan(&campusID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, model.ErrResidenceNotFound
+		}
+		return 0, fmt.Errorf("get residence campus %d: %w", residenceID, err)
+	}
+	return campusID, nil
+}
 
 func (r *CleaningRepository) AssignHousekeeper(
 	ctx context.Context,

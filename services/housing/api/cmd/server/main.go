@@ -76,7 +76,7 @@ func run() error {
 
 	stayService := service.NewStays(stayRepo, inventoryRepo, identityClient)
 	inventoryService := service.NewInventory(inventoryRepo)
-	cleaningService := service.NewCleaningService(cleaningRepo, loc)
+	cleaningService := service.NewCleaningService(cleaningRepo, identityClient, loc)
 
 	h := handler.NewHousingHandler(cleaningService, stayService, inventoryService)
 

@@ -605,7 +605,10 @@ paths:
       description: |
         Binds an operator (`userId` from Identity) to a residence. Enforces one
         residence per operator — the scheduling rule "an operator never leaves
-        their residence".
+        their residence". The target must exist in Identity, be an active
+        `worker` with `worker_role=housekeeper_operator`, and belong to the same
+        campus as the residence. The caller may only assign inside their own
+        campus.
       security:
         - bearerAuth: []
       requestBody:
@@ -632,6 +635,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 
   /housing/healthz:
     get:
@@ -717,6 +722,15 @@ components:
             $ref: '#/components/schemas/Problem'
     BadRequest:
       description: The request could not be understood (e.g. malformed JSON).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ServiceUnavailable:
+      description: A dependency required to process the request is unavailable.
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'

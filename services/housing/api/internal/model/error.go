@@ -19,6 +19,16 @@ var (
 	ErrAssignmentExists       = errors.New("housekeeper assignment already exists")
 	ErrResidenceNotFound      = errors.New("residence not found")
 	ErrInvalidInput           = errors.New("invalid input")
+
+	// Assignment target validation. The target user lives in the Identity
+	// service, so these are deliberately distinct from ErrStudentNotFound:
+	// the handler can return a precise field error without leaking the
+	// internal directory error.
+	ErrAssignmentUserNotFound       = errors.New("housekeeper assignment target not found")
+	ErrAssignmentUserNotOperator    = errors.New("housekeeper assignment target is not a housekeeper operator")
+	ErrAssignmentUserInactive       = errors.New("housekeeper assignment target is not active")
+	ErrAssignmentCampusMismatch     = errors.New("housekeeper assignment target and residence are on different campuses")
+	ErrAssignmentResidenceForbidden = errors.New("residence is outside the manager's campus")
 )
 
 var (

@@ -4,10 +4,19 @@ package service
 
 import (
 	"context"
+	"errors"
 	"time"
 
+	"github.com/transcandence/campusplusplus/platform/go/auth"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/model"
 )
+
+// IdentityDirectory is the narrow Identity dependency needed to validate a
+// housekeeper assignment target. Defined here (consumer side) so tests can
+// provide a fake without a gRPC connection.
+type IdentityDirectory interface {
+	Lookup(ctx context.Context, userID int64) (*model.DirectoryUser, error)
+}
 
 type CleaningRepository interface {
 	CreateFromActiveStay(
@@ -24,22 +33,25 @@ type CleaningRepository interface {
 	StartTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
 	CompleteTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
 	AssignHousekeeper(ctx context.Context, userID, residenceID int64) (*model.HousekeeperAssignment, error)
+	ResidenceCampus(ctx context.Context, residenceID int64) (int64, error)
 }
 
 type CleaningService struct {
-	repo CleaningRepository
-	loc  *time.Location
-	now  func() time.Time
+	repo      CleaningRepository
+	directory IdentityDirectory
+	loc       *time.Location
+	now       func() time.Time
 }
 
-func NewCleaningService(repo CleaningRepository, loc *time.Location) *CleaningService {
+func NewCleaningService(repo CleaningRepository, directory IdentityDirectory, loc *time.Location) *CleaningService {
 	if loc == nil {
 		loc = time.UTC
 	}
 	return &CleaningService{
-		repo: repo,
-		loc:  loc,
-		now:  time.Now,
+		repo:      repo,
+		directory: directory,
+		loc:       loc,
+		now:       time.Now,
 	}
 }
 
@@ -109,7 +121,60 @@ func (s *CleaningService) CompleteTask(ctx context.Context, taskID, operatorID i
 	return s.repo.CompleteTask(ctx, taskID, operatorID)
 }
 
-func (s *CleaningService) AssignHousekeeper(ctx context.Context, userID, residenceID int64) (*model.HousekeeperAssignment, error) {
+// AssignHousekeeper validates the target against the Identity directory
+// before writing the assignment. The manager can only assign inside their own
+// campus, and the target must be an active housekeeper_operator on the same
+// campus as the residence.
+func (s *CleaningService) AssignHousekeeper(
+	ctx context.Context,
+	acct model.Account,
+	userID, residenceID int64,
+) (*model.HousekeeperAssignment, error) {
+	if !acct.IsHousingManager() {
+		return nil, model.Forbidden("housing manager only")
+	}
+	// A zero campus disables every campus filter (see the other housing
+	// services); refuse it explicitly for assignments.
+	if acct.CampusID <= 0 {
+		return nil, model.Forbidden("housing manager has no campus scope")
+	}
+	if s.directory == nil {
+		return nil, model.ErrDirectoryMisconfigured
+	}
+
+	// Resolve the residence first: it scopes the manager and avoids probing
+	// users that belong to another campus.
+	residenceCampusID, err := s.repo.ResidenceCampus(ctx, residenceID)
+	if err != nil {
+		return nil, err
+	}
+	if residenceCampusID != acct.CampusID {
+		return nil, model.ErrAssignmentResidenceForbidden
+	}
+
+	user, err := s.directory.Lookup(ctx, userID)
+	if err != nil {
+		switch {
+		case errors.Is(err, model.ErrStudentNotFound):
+			return nil, model.ErrAssignmentUserNotFound
+		case errors.Is(err, model.ErrDirectoryMisconfigured), errors.Is(err, model.ErrDirectoryUnavailable):
+			return nil, err
+		default:
+			return nil, err
+		}
+	}
+
+	switch {
+	case user.ID <= 0:
+		return nil, model.ErrAssignmentUserNotFound
+	case user.Role != "worker" || user.WorkerRole != string(auth.WorkerRoleHousekeeperOperator):
+		return nil, model.ErrAssignmentUserNotOperator
+	case user.Status != "active":
+		return nil, model.ErrAssignmentUserInactive
+	case user.CampusID != residenceCampusID:
+		return nil, model.ErrAssignmentCampusMismatch
+	}
+
 	return s.repo.AssignHousekeeper(ctx, userID, residenceID)
 }
 
