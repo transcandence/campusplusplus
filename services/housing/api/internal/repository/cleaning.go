@@ -178,7 +178,8 @@ func (r *CleaningRepository) ListTasksForOperator(
 ) ([]model.CleaningTask, error) {
 	const listTasksForOperatorQuery = `
 		SELECT t.id, t.shift_id, t.dorm_unit_id, t.cleaning_request_id,
-		       t.task_order, t.status, t.completed_at, t.notes,
+		       t.task_order, t.status, t.started_at, t.completed_at,
+		       t.actual_duration_seconds, t.notes,
 		       t.created_at, t.updated_at
 		FROM cleaning_tasks t
 		JOIN cleaning_shifts s ON s.id = t.shift_id
@@ -201,7 +202,8 @@ func (r *CleaningRepository) ListTasksForSupervisor(
 ) ([]model.CleaningTask, error) {
 	const listTasksForSupervisorQuery = `
 		SELECT t.id, t.shift_id, t.dorm_unit_id, t.cleaning_request_id,
-		       t.task_order, t.status, t.completed_at, t.notes,
+		       t.task_order, t.status, t.started_at, t.completed_at,
+		       t.actual_duration_seconds, t.notes,
 		       t.created_at, t.updated_at
 		FROM cleaning_tasks t
 		JOIN cleaning_shifts s ON s.id = t.shift_id
@@ -254,10 +256,12 @@ func (r *CleaningRepository) StartTask(
 ) (*model.CleaningTask, error) {
 	const startTaskUpdateQuery = `
 		UPDATE cleaning_tasks
-		   SET status = 'in_progress'
+		   SET status = 'in_progress',
+		       started_at = now()
 		 WHERE id = $1
 		RETURNING id, shift_id, dorm_unit_id, cleaning_request_id,
-		          task_order, status, completed_at, notes, created_at, updated_at;
+		          task_order, status, started_at, completed_at,
+		          actual_duration_seconds, notes, created_at, updated_at;
 	`
 
 	return r.transitionTask(ctx, taskID, operatorID,
@@ -272,10 +276,15 @@ func (r *CleaningRepository) CompleteTask(
 	const completeTaskUpdateQuery = `
 		UPDATE cleaning_tasks
 		   SET status = 'done',
-		       completed_at = now()
+		       completed_at = now(),
+		       actual_duration_seconds = CASE
+		           WHEN started_at IS NULL THEN NULL
+		           ELSE EXTRACT(EPOCH FROM (now() - started_at))::int
+		       END
 		 WHERE id = $1
 		RETURNING id, shift_id, dorm_unit_id, cleaning_request_id,
-		          task_order, status, completed_at, notes, created_at, updated_at;
+		          task_order, status, started_at, completed_at,
+		          actual_duration_seconds, notes, created_at, updated_at;
 	`
 	return r.transitionTask(ctx, taskID, operatorID,
 		model.CleaningTaskStatusInProgress, completeTaskUpdateQuery,
@@ -295,7 +304,8 @@ func (r *CleaningRepository) transitionTask(
 
 	const getTaskForUpdateQuery = `
 		SELECT t.id, t.shift_id, t.dorm_unit_id, t.cleaning_request_id,
-		       t.task_order, t.status, t.completed_at, t.notes,
+		       t.task_order, t.status, t.started_at, t.completed_at,
+		       t.actual_duration_seconds, t.notes,
 		       t.created_at, t.updated_at
 		FROM cleaning_tasks t
 		JOIN cleaning_shifts s ON s.id = t.shift_id
@@ -382,7 +392,8 @@ func scanTask(row pgx.Row) (*model.CleaningTask, error) {
 	var t model.CleaningTask
 	err := row.Scan(
 		&t.ID, &t.ShiftID, &t.DormUnitID, &t.CleaningRequestID,
-		&t.TaskOrder, &t.Status, &t.CompletedAt, &t.Notes,
+		&t.TaskOrder, &t.Status, &t.StartedAt, &t.CompletedAt,
+		&t.ActualDurationSeconds, &t.Notes,
 		&t.CreatedAt, &t.UpdatedAt,
 	)
 	if err != nil {

@@ -48,16 +48,18 @@ type CleaningShift struct {
 }
 
 type CleaningTask struct {
-	ID                int64
-	ShiftID           int64
-	DormUnitID        int64
-	CleaningRequestID *int64
-	TaskOrder         int
-	Status            string
-	CompletedAt       *time.Time
-	Notes             *string
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	ID                    int64
+	ShiftID               int64
+	DormUnitID            int64
+	CleaningRequestID     *int64
+	TaskOrder             int
+	Status                string
+	StartedAt             *time.Time
+	CompletedAt           *time.Time
+	ActualDurationSeconds *int
+	Notes                 *string
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
 }
 
 type HousekeeperAssignment struct {

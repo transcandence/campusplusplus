@@ -18,6 +18,11 @@ import (
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/model"
 )
 
+// dummyPasswordHash is a valid bcrypt hash used only to equalize login timing
+// when the email is unknown. The plaintext is irrelevant; the cost factor and
+// the bcrypt work are what matter.
+const dummyPasswordHash = "$2a$10$bbfaQX9WtacVTSLAMdyDdeYO9RB/tjkBmnoYd.G9fsNPUVau.P8v."
+
 type UserRepository interface {
 	CheckEmailOrPhoneExists(ctx context.Context, email, phoneNumber *string) (bool, error)
 	CreateUserWithOutbox(ctx context.Context, user model.User, eventPayload []byte) (int64, error)
@@ -85,6 +90,10 @@ func (s *AuthService) Login(
 	user, err := s.userRepo.FindByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, model.ErrUserNotFound) {
+			// Perform the same bcrypt work as the known-user path so an
+			// attacker cannot distinguish "unknown email" from "wrong
+			// password" by response latency.
+			_ = auth.CheckPassword(password, dummyPasswordHash)
 			return nil, model.ErrInvalidCredentials
 		}
 		return nil, fmt.Errorf("finding user: %w", err)

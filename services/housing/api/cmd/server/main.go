@@ -59,9 +59,12 @@ func run() error {
 		return fmt.Errorf("loading public key: %w", err)
 	}
 
+	// The cleaning "tomorrow" rule and the slot cut-off are calendar rules in
+	// Africa/Casablanca. A silent UTC fallback would shift them around
+	// midnight, so fail fast instead. time/tzdata is embedded in the binary.
 	loc, err := time.LoadLocation("Africa/Casablanca")
 	if err != nil {
-		loc = time.UTC
+		return fmt.Errorf("loading Africa/Casablanca timezone: %w", err)
 	}
 
 	stayRepo := repository.NewStayRepository(dbPool)

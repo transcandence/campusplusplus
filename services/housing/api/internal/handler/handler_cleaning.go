@@ -382,16 +382,18 @@ func toCleaningShiftResponse(s *model.CleaningShift) CleaningShift {
 
 func toCleaningTaskResponse(t *model.CleaningTask) CleaningTask {
 	return CleaningTask{
-		Id:                t.ID,
-		ShiftId:           t.ShiftID,
-		DormUnitId:        t.DormUnitID,
-		CleaningRequestId: t.CleaningRequestID,
-		TaskOrder:         t.TaskOrder,
-		Status:            CleaningTaskStatus(t.Status),
-		CompletedAt:       t.CompletedAt,
-		Notes:             t.Notes,
-		CreatedAt:         t.CreatedAt,
-		UpdatedAt:         t.UpdatedAt,
+		Id:                    t.ID,
+		ShiftId:               t.ShiftID,
+		DormUnitId:            t.DormUnitID,
+		CleaningRequestId:     t.CleaningRequestID,
+		TaskOrder:             t.TaskOrder,
+		Status:                CleaningTaskStatus(t.Status),
+		StartedAt:             t.StartedAt,
+		CompletedAt:           t.CompletedAt,
+		ActualDurationSeconds: t.ActualDurationSeconds,
+		Notes:                 t.Notes,
+		CreatedAt:             t.CreatedAt,
+		UpdatedAt:             t.UpdatedAt,
 	}
 }
 

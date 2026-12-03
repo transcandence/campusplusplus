@@ -1070,10 +1070,19 @@ components:
           type: integer
         status:
           $ref: '#/components/schemas/CleaningTaskStatus'
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the operator moved the task to `in_progress`.
         completedAt:
           type: string
           format: date-time
           nullable: true
+        actualDurationSeconds:
+          type: integer
+          nullable: true
+          description: Seconds between `startedAt` and `completedAt`; null when unknown.
         notes:
           type: string
           nullable: true
