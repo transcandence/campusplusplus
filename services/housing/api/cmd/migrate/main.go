@@ -1,3 +1,4 @@
+// Package main provides functionality for migrate.
 package main
 
 import (
@@ -5,12 +6,12 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/pgx/v5"
 	_ "github.com/golang-migrate/migrate/v4/source/file"
 
+	"github.com/transcandence/campusplusplus/platform/go/db"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/config"
 )
 
@@ -29,7 +30,7 @@ func run(args []string) error {
 	if err != nil {
 		return fmt.Errorf("loading config: %w", err)
 	}
-	dbURL := toPgx5URL(cfg.DatabaseURL)
+	dbURL := db.ToPgx5URL(cfg.DatabaseURL)
 
 	// Fail with a readable message instead of golang-migrate's opaque
 	// "no such file or directory" from the file:// source.
@@ -117,12 +118,4 @@ func cmdForce(m *migrate.Migrate, args []string) error {
 	return nil
 }
 
-func toPgx5URL(url string) string {
-	if strings.HasPrefix(url, "pgx5://") {
-		return url
-	}
-	if newURL, hasPrefix := strings.CutPrefix(url, "postgresql://"); hasPrefix {
-		return "pgx5://" + newURL
-	}
-	return "pgx5://" + strings.TrimPrefix(url, "postgres://")
-}
+

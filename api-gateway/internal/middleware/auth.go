@@ -1,3 +1,4 @@
+// Package middleware provides functionality for middleware.
 package middleware
 
 import (
@@ -35,6 +36,8 @@ func isPublicRoute(Method, Path string) bool {
 	case Method == http.MethodPost && Path == "/api/v1/identity/auth/register":
 		return true
 	case Method == http.MethodGet && Path == "/healthz":
+		return true
+	case Method == http.MethodGet && Path == "/api/v1/housing/healthz":
 		return true
 	default:
 		return false

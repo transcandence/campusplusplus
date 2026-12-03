@@ -46,10 +46,6 @@ func (r *SessionRepository) Create(ctx context.Context, s *model.Session) error 
 	return nil
 }
 
-// CreateWithLimit creates a session and revokes the oldest active sessions
-// above maxActive in the same transaction. An advisory lock serializes
-// concurrent logins for the same user so the limit cannot be exceeded by a
-// race. maxActive <= 0 disables the limit.
 func (r *SessionRepository) CreateWithLimit(ctx context.Context, s *model.Session, maxActive int) error {
 	if maxActive <= 0 {
 		return r.Create(ctx, s)
@@ -228,9 +224,6 @@ func (r *SessionRepository) RevokeFamily(ctx context.Context, familyID uuid.UUID
 	return nil
 }
 
-// RevokeByIDForUser revokes one active session only if it belongs to userID.
-// It returns false when the session does not exist, is already revoked, or
-// belongs to another user. The caller should answer 404 in that case.
 func (r *SessionRepository) RevokeByIDForUser(ctx context.Context, userID, sessionID int64) (bool, error) {
 	const query = `
 		UPDATE sessions
@@ -247,8 +240,6 @@ func (r *SessionRepository) RevokeByIDForUser(ctx context.Context, userID, sessi
 	return cmdTag.RowsAffected() > 0, nil
 }
 
-// ListActiveByUserID returns the safe, client-facing session summary for all
-// non-revoked, non-expired sessions of a user.
 func (r *SessionRepository) ListActiveByUserID(ctx context.Context, userID int64) ([]model.SessionSummary, error) {
 	const query = `
 		SELECT id, created_at, expires_at, last_used_at,
@@ -286,9 +277,6 @@ func (r *SessionRepository) ListActiveByUserID(ctx context.Context, userID int64
 	return sessions, nil
 }
 
-// DeleteStale hard-deletes sessions that expired or were revoked before the
-// cutoff. It is intended for a periodic cleanup job and processes at most
-// limit rows per call.
 func (r *SessionRepository) DeleteStale(ctx context.Context, cutoff time.Time, limit int) (int64, error) {
 	if limit <= 0 {
 		limit = 1000
