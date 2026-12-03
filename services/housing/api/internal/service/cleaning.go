@@ -33,6 +33,8 @@ type CleaningRepository interface {
 	StartTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
 	CompleteTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
 	AssignHousekeeper(ctx context.Context, userID, residenceID int64) (*model.HousekeeperAssignment, error)
+	ResidenceCampus(ctx context.Context, residenceID int64) (int64, error)
+	RejectRequest(ctx context.Context, requestID int64, reason string, rejectedBy *int64) (*model.CleaningRequest, error)
 }
 
 type CleaningService struct {
