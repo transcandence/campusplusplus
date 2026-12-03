@@ -131,7 +131,7 @@ A **Stay** records a student's legal and physical occupancy of a LivingUnit over
   - `Actors`: `AssignedBy` (Manager), `CheckedInBy` (Maître d'internat), `CheckedOutBy` (Maître d'internat).
 
 - **Invariants & Business Rules**:
-  1. **Single Active Stay**: A student can hold at most **one** `Active` Stay across all campuses at any given time.
+  1. **Single Occupancy**: A student can hold at most **one** `Active` Stay across all campuses at any given time. In addition, two stays in `planned` or `active` status must not have overlapping `[start_date, end_date)` ranges; `cancelled` and `ended` stays release their range. A same-day handover (`end_date == next start_date`) is allowed.
   2. **Capacity Limit**: At any given time, the number of `Active` Stays in a unit cannot exceed `DormUnit.Capacity`.
   3. **Living Units Only**: Stays can never be linked to common areas.
   4. **Residence Gender Enforcement**: A student's gender must match the target residence's gender policy.

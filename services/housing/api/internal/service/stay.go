@@ -127,6 +127,9 @@ func (s *Stays) Create(ctx context.Context, acct model.Account, in model.CreateS
 			return nil, model.Invalid("dormUnitId", "common_area", "stays cannot target common areas")
 		case errors.Is(err, model.ErrUnitFull):
 			return nil, model.Invalid("dormUnitId", "unit_full", "unit has no free capacity")
+		case errors.Is(err, model.ErrStudentStayOverlap):
+			return nil, model.Conflict("student_stay_overlap",
+				"student already has a stay overlapping these dates")
 		}
 		return nil, err
 	}
@@ -168,6 +171,9 @@ func (s *Stays) CheckIn(ctx context.Context, acct model.Account, id int64) (*mod
 		return nil, model.Conflict("unit_full", "capacity exceeded at check-in")
 	case errors.Is(err, model.ErrDuplicateActiveStay):
 		return nil, model.Conflict("duplicate_active_stay", "student already has an active stay")
+	case errors.Is(err, model.ErrStudentStayOverlap):
+		return nil, model.Conflict("student_stay_overlap",
+			"student already has a stay overlapping these dates")
 	default:
 		return nil, err
 	}

@@ -108,7 +108,9 @@ paths:
         in Identity with `role=student` and `status=active`, the student and
         unit belong to the same campus as the caller, the student's gender
         matches the residence's gender policy, and the student has no other
-        `active` stay.
+        `active` stay. The date range is half-open `[startDate, endDate)`: a
+        student cannot hold two `planned`/`active` stays with overlapping
+        ranges, but a same-day handover is allowed.
       security:
         - bearerAuth: []
       requestBody:

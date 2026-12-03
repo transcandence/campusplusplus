@@ -38,6 +38,7 @@ var (
 	ErrUnitFull            = errors.New("dorm unit has no free capacity")
 	ErrIllegalTransition   = errors.New("illegal stay state transition")
 	ErrDuplicateActiveStay = errors.New("student already has an active stay")
+	ErrStudentStayOverlap  = errors.New("student already has a stay overlapping these dates")
 )
 
 type AppError struct {
