@@ -249,8 +249,8 @@ func (h *HousingHandler) AssignHousekeeper(c *gin.Context) {
 		RespondProblem(c, http.StatusUnauthorized, "unauthorized", "Authentication required")
 		return
 	}
-	if !claims.IsHousingManager() {
-		RespondProblem(c, http.StatusForbidden, "forbidden", "Only housing managers can assign operators")
+	if !claims.IsSupervisor() {
+		RespondProblem(c, http.StatusForbidden, "forbidden", "Only housekeeper supervisors can assign operators")
 		return
 	}
 
