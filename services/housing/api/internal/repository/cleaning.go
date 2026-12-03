@@ -54,6 +54,50 @@ func (r *CleaningRepository) CreateFromActiveStay(
 	return req, nil
 }
 
+// RejectRequest moves a pending request to rejected and stamps the audit
+// columns. The partial unique quota index excludes rejected rows, so the unit
+// becomes bookable again for the same ISO week. It is called by the scheduler
+// (never directly by an HTTP handler).
+func (r *CleaningRepository) RejectRequest(
+	ctx context.Context,
+	requestID int64,
+	reason string,
+	rejectedBy *int64,
+) (*model.CleaningRequest, error) {
+	const rejectQuery = `
+		UPDATE cleaning_requests
+		   SET status = 'rejected',
+		       rejected_at = now(),
+		       rejected_by = $2,
+		       rejection_reason = $3
+		 WHERE id = $1
+		   AND status = 'pending'
+		RETURNING id, dorm_unit_id, student_id, stay_id, scheduled_date, slot,
+		          status, year, iso_week, created_at, updated_at;
+	`
+
+	req, err := scanCleaningRequest(r.pool.QueryRow(ctx, rejectQuery, requestID, rejectedBy, reason))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			// Distinguish "does not exist" from "exists but is no longer
+			// pending" for the scheduler's logs.
+			var status string
+			lookupErr := r.pool.QueryRow(ctx,
+				`SELECT status::text FROM cleaning_requests WHERE id = $1`, requestID,
+			).Scan(&status)
+			if errors.Is(lookupErr, pgx.ErrNoRows) {
+				return nil, model.ErrCleaningRequestNotFound
+			}
+			if lookupErr != nil {
+				return nil, fmt.Errorf("lookup cleaning request %d: %w", requestID, lookupErr)
+			}
+			return nil, model.ErrInvalidCleaningRequestTransition
+		}
+		return nil, fmt.Errorf("reject cleaning request %d: %w", requestID, err)
+	}
+	return req, nil
+}
+
 func (r *CleaningRepository) ListRequestsByStudent(
 	ctx context.Context,
 	studentID int64,

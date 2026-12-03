@@ -809,7 +809,7 @@ components:
 
     CleaningRequestStatus:
       type: string
-      enum: [pending, scheduled, completed, cancelled]
+      enum: [pending, scheduled, completed, cancelled, rejected]
 
     CleaningSlot:
       type: string

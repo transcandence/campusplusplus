@@ -22,6 +22,7 @@ const (
 	CleaningRequestStatusCancelled CleaningRequestStatus = "cancelled"
 	CleaningRequestStatusCompleted CleaningRequestStatus = "completed"
 	CleaningRequestStatusPending   CleaningRequestStatus = "pending"
+	CleaningRequestStatusRejected  CleaningRequestStatus = "rejected"
 	CleaningRequestStatusScheduled CleaningRequestStatus = "scheduled"
 )
 
@@ -290,6 +291,9 @@ type Forbidden = Problem
 
 // NotFound defines model for NotFound.
 type NotFound = Problem
+
+// ServiceUnavailable defines model for ServiceUnavailable.
+type ServiceUnavailable = Problem
 
 // Unauthorized defines model for Unauthorized.
 type Unauthorized = Problem

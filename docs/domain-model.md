@@ -150,6 +150,7 @@ Cleaning handles both routine common area sanitization and on-demand student roo
 - **Weekly Quota**: Max **1 cleaning request per unit per calendar week** (Monday–Sunday).
   - For `Room`: The occupant gets 1 cleaning per week.
   - For `Apart`: Any roommate with an active stay can request it, but it counts for the **entire apartment** (the whole unit gets max 1 request per week).
+  - A request the scheduler cannot accept is marked `rejected` (`no_capacity`, `no_shift`, `expired`, `stay_ended`) and **releases** the unit's weekly quota. The student may submit a new request on a later day.
 - **Booking Window & Daily Cut-off**:
   - Students can **only book for tomorrow (the next day)** into open operational slots.
   - Daily booking window closes strictly at **00:00 (midnight)** for next-day cleaning.

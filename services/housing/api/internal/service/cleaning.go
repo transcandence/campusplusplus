@@ -34,6 +34,7 @@ type CleaningRepository interface {
 	CompleteTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
 	AssignHousekeeper(ctx context.Context, userID, residenceID int64) (*model.HousekeeperAssignment, error)
 	ResidenceCampus(ctx context.Context, residenceID int64) (int64, error)
+	RejectRequest(ctx context.Context, requestID int64, reason string, rejectedBy *int64) (*model.CleaningRequest, error)
 }
 
 type CleaningService struct {
@@ -94,6 +95,22 @@ func (s *CleaningService) resolveScheduledDate(input *time.Time) (time.Time, err
 
 func (s *CleaningService) ListCleaningRequests(ctx context.Context, studentID int64) ([]model.CleaningRequest, error) {
 	return s.repo.ListRequestsByStudent(ctx, studentID)
+}
+
+// Reject is the internal entry point used by the cleaning scheduler when a
+// pending request cannot be accepted. It is not exposed over HTTP: rejected
+// requests release the unit's weekly quota so the student can book again on a
+// later day. Only pending requests can be rejected.
+func (s *CleaningService) Reject(
+	ctx context.Context,
+	requestID int64,
+	reason string,
+	rejectedBy *int64,
+) (*model.CleaningRequest, error) {
+	if !model.IsValidRejectionReason(reason) {
+		return nil, model.Invalid("reason", "invalid_rejection_reason", "unknown rejection reason")
+	}
+	return s.repo.RejectRequest(ctx, requestID, reason, rejectedBy)
 }
 
 func (s *CleaningService) ListShiftsForOperator(ctx context.Context, operatorID int64, date *time.Time) ([]model.CleaningShift, error) {

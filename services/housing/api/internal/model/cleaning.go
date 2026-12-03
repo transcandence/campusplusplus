@@ -78,9 +78,30 @@ const (
 	CleaningRequestStatusScheduled = "scheduled"
 	CleaningRequestStatusCompleted = "completed"
 	CleaningRequestStatusCancelled = "cancelled"
+	CleaningRequestStatusRejected  = "rejected"
 
 	CleaningTaskStatusPending    = "pending"
 	CleaningTaskStatusInProgress = "in_progress"
 	CleaningTaskStatusDone       = "done"
 	CleaningTaskStatusSkipped    = "skipped"
 )
+
+// Rejection reasons are set by the scheduler when it cannot accept a request.
+// They are stored in cleaning_requests.rejection_reason.
+const (
+	RejectionReasonNoCapacity = "no_capacity"
+	RejectionReasonNoShift    = "no_shift"
+	RejectionReasonExpired    = "expired"
+	RejectionReasonStayEnded  = "stay_ended"
+)
+
+func IsValidRejectionReason(reason string) bool {
+	switch reason {
+	case RejectionReasonNoCapacity,
+		RejectionReasonNoShift,
+		RejectionReasonExpired,
+		RejectionReasonStayEnded:
+		return true
+	}
+	return false
+}
