@@ -109,8 +109,18 @@ func (s *CleaningService) ListTasksForOperator(ctx context.Context, operatorID i
 	return s.repo.ListTasksForOperator(ctx, operatorID, filter)
 }
 
-func (s *CleaningService) ListTasksForSupervisor(ctx context.Context, campusID int64, filter model.TaskFilter) ([]model.CleaningTask, error) {
-	return s.repo.ListTasksForSupervisor(ctx, campusID, filter)
+func (s *CleaningService) ListTasksForSupervisor(
+	ctx context.Context,
+	acct model.Account,
+	filter model.TaskFilter,
+) ([]model.CleaningTask, error) {
+	if err := acct.RequireCampus(); err != nil {
+		return nil, err
+	}
+	if !acct.IsHousekeeperSupervisor() {
+		return nil, model.Forbidden("housekeeper supervisor only")
+	}
+	return s.repo.ListTasksForSupervisor(ctx, acct.CampusID, filter)
 }
 
 func (s *CleaningService) StartTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error) {
@@ -135,8 +145,8 @@ func (s *CleaningService) AssignHousekeeper(
 	}
 	// A zero campus disables every campus filter (see the other housing
 	// services); refuse it explicitly for assignments.
-	if acct.CampusID <= 0 {
-		return nil, model.Forbidden("housing manager has no campus scope")
+	if err := acct.RequireCampus(); err != nil {
+		return nil, err
 	}
 	if s.directory == nil {
 		return nil, model.ErrDirectoryMisconfigured

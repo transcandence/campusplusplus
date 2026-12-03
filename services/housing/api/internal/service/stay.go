@@ -30,14 +30,26 @@ func (s *Stays) List(ctx context.Context, acct model.Account, f model.StayFilter
 	if f.Status != nil && !model.IsValidStayStatus(*f.Status) {
 		return nil, model.Invalid("status", "unknown_status", "unknown stay status")
 	}
-	if acct.CampusID != 0 {
-		campus := acct.CampusID
-		f.CampusID = &campus
+	if err := acct.RequireCampus(); err != nil {
+		return nil, err
 	}
+	campus := acct.CampusID
+	f.CampusID = &campus
 	return s.stays.List(ctx, f)
 }
 
 func (s *Stays) Get(ctx context.Context, acct model.Account, id int64) (*model.Stay, error) {
+	if !acct.IsStudent() && !acct.CanReadStays() {
+		return nil, model.Forbidden("role not allowed")
+	}
+	if acct.CanReadStays() {
+		// Fail before the database query when the role is campus-scoped but
+		// the token carries no campus.
+		if err := acct.RequireCampus(); err != nil {
+			return nil, err
+		}
+	}
+
 	stay, campusID, err := s.stays.Get(ctx, id)
 	if err != nil {
 		if errors.Is(err, model.ErrStayNotFound) {
@@ -52,7 +64,7 @@ func (s *Stays) Get(ctx context.Context, acct model.Account, id int64) (*model.S
 			return nil, model.Forbidden("students may only read their own stay")
 		}
 	case acct.CanReadStays():
-		if acct.CampusID != 0 && campusID != acct.CampusID {
+		if campusID != acct.CampusID {
 			return nil, model.NotFound("stay_not_found", "no stay with this id")
 		}
 	default:
@@ -84,8 +96,8 @@ func (s *Stays) Create(ctx context.Context, acct model.Account, in model.CreateS
 	}
 	// A zero campus disables the campus filters used below; refuse it for
 	// mutations so a malformed token cannot cross campus boundaries.
-	if acct.CampusID <= 0 {
-		return nil, model.Forbidden("housing manager has no campus scope")
+	if err := acct.RequireCampus(); err != nil {
+		return nil, err
 	}
 
 	unit, err := s.stays.FindUnitWithPolicy(ctx, in.DormUnitID)
@@ -204,17 +216,17 @@ func (s *Stays) Cancel(ctx context.Context, acct model.Account, id int64, reason
 }
 
 func (s *Stays) authorizeStay(ctx context.Context, acct model.Account, id int64) (*model.Stay, error) {
+	// Every mutation requires a real campus; a zero campus would disable the
+	// comparison below and allow cross-campus check-in/out/cancel.
+	if err := acct.RequireCampus(); err != nil {
+		return nil, err
+	}
 	stay, campusID, err := s.stays.Get(ctx, id)
 	if err != nil {
 		if errors.Is(err, model.ErrStayNotFound) {
 			return nil, model.NotFound("stay_not_found", "no stay with this id")
 		}
 		return nil, err
-	}
-	// Every mutation requires a real campus; a zero campus would disable the
-	// comparison below and allow cross-campus check-in/out/cancel.
-	if acct.CampusID <= 0 {
-		return nil, model.Forbidden("housing manager has no campus scope")
 	}
 	if campusID != acct.CampusID {
 		return nil, model.NotFound("stay_not_found", "no stay with this id")

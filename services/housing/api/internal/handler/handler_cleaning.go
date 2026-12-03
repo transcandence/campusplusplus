@@ -186,7 +186,7 @@ func (h *HousingHandler) ListCleaningTasks(c *gin.Context, params ListCleaningTa
 	if claims.IsOperator() {
 		tasks, err = h.cleaning.ListTasksForOperator(c.Request.Context(), claims.UserID, filter)
 	} else {
-		tasks, err = h.cleaning.ListTasksForSupervisor(c.Request.Context(), claims.CampusID, filter)
+		tasks, err = h.cleaning.ListTasksForSupervisor(c.Request.Context(), accountFrom(c), filter)
 	}
 	if err != nil {
 		if errors.Is(err, model.ErrInvalidInput) {
@@ -194,7 +194,7 @@ func (h *HousingHandler) ListCleaningTasks(c *gin.Context, params ListCleaningTa
 				"Invalid task filter", []FieldError{{Field: "_", Code: "invalid_input"}})
 			return
 		}
-		RespondProblem(c, http.StatusInternalServerError, "internal_error", "An unexpected error occurred")
+		writeServiceError(c, err)
 		return
 	}
 
