@@ -9,7 +9,7 @@ services:
       - ../../api-gateway/.env.docker
     environment:
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
-      INTERNAL_TOKEN_API_PATH: /run/secrets/internal_token_api
+      INTERNAL_API_TOKEN_PATH: /run/secrets/internal_api_token
     secrets:
       - jwt_public_key
       - internal_api_token
