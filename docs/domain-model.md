@@ -137,7 +137,11 @@ A **Stay** records a student's legal and physical occupancy of a LivingUnit over
   4. **Residence Gender Enforcement**: A student's gender must match the target residence's gender policy.
   5. **Strict Physical Check-out**: A Stay does **not** automatically end when `EndDate` is reached. It remains `Active` until the **Maître d'internat** physically executes the check-out action, preventing overstaying students from disappearing from real-time occupancy counts.
   6. **Student Eligibility**: A Stay can only be created or checked in for an Identity user with `role=student`, `status=active`, and the same campus as the unit. The check is re-run at check-in so a student suspended after creation cannot become `Active`.
+<<<<<<< HEAD
   7. **Campus Scope**: A campus-scoped role (housing manager, housekeeper supervisor) may only read or mutate data in their own campus. A token with `campus_id=0` is rejected rather than treated as "all campuses". Students remain scoped by their user id, not by campus.
+=======
+  7. **Campus Scope**: A housing manager may only create or mutate stays for units in their own campus. A manager token with `campus_id=0` is rejected rather than treated as "all campuses".
+>>>>>>> 783aab3 (Stay creation && student validation : fixed (see docs/domain-model.md))
 
 ---
 

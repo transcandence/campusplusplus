@@ -225,6 +225,9 @@ paths:
         Stamps `checkedInBy` + `checkedInAt`. Re-checks unit capacity, the
         single-active-stay invariant, and that the student is still an active
         Identity user on the unit's campus. Performed by a housing manager.
+        Stamps `checkedInBy` + `checkedInAt`. Re-checks unit capacity, the
+        single-active-stay invariant, and that the student is still an active
+        Identity user on the unit's campus. Performed by a housing manager.
       security:
         - bearerAuth: []
       parameters:
@@ -252,6 +255,10 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
         '422':
           $ref: '#/components/responses/ValidationError'
         '503':
