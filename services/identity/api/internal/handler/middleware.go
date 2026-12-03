@@ -5,7 +5,6 @@ import (
 	"crypto/rsa"
 	"crypto/subtle"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/transcandence/campusplusplus/platform/go/httpmw"

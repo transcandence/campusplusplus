@@ -181,6 +181,7 @@ services:
       NODE_ENV: development
     profiles:
       - frontend
+      - all
     networks:
       - app_net
 
