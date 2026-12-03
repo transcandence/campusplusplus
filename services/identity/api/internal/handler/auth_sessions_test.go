@@ -17,7 +17,7 @@ import (
 func newSessionRouter(repo *logoutSessionRepository) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	authService := service.NewAuthService(&fakeUserRepository{}, repo, nil, time.Minute, time.Hour, 10)
-	authHandler := NewAuthHandler(authService, nil)
+	authHandler := NewAuthHandler(authService, nil, nil)
 
 	withIdentity := func(c *gin.Context) {
 		c.Set("userID", int64(42))

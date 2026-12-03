@@ -69,7 +69,7 @@ func (f *logoutSessionRepository) RevokeFamily(context.Context, uuid.UUID) error
 func newLogoutRouter(repo *logoutSessionRepository) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	authService := service.NewAuthService(nil, repo, nil, time.Minute, time.Hour, 10)
-	authHandler := NewAuthHandler(authService, nil)
+	authHandler := NewAuthHandler(authService, nil, nil)
 
 	router := gin.New()
 	router.POST("/auth/logout", authHandler.Logout)

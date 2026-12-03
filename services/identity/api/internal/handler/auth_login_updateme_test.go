@@ -70,7 +70,7 @@ func (f *fakeUserRepository) UpdateMe(_ context.Context, _ int64, input model.Up
 func newAuthRouter(userRepo *fakeUserRepository) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	authService := service.NewAuthService(userRepo, &logoutSessionRepository{}, nil, time.Minute, time.Hour, 10)
-	authHandler := NewAuthHandler(authService, nil)
+	authHandler := NewAuthHandler(authService, nil, nil)
 
 	router := gin.New()
 	router.POST("/auth/login", authHandler.Login)
