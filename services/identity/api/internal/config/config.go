@@ -87,12 +87,11 @@ func Load() (*Config, error) {
 	if c.SessionCleanupInterval, err = platformconfig.GetenvDuration("SESSION_CLEANUP_INTERVAL", time.Hour); err != nil {
 		return nil, fmt.Errorf("SESSION_CLEANUP_INTERVAL: %w", err)
 	}
-
+	// Required fields.
 	if c.InternalApiToken, err = platformconfig.GetenvSecret("INTERNAL_API_TOKEN"); err != nil {
 		return nil, err
 	}
 
-	// Required fields.
 	if c.DatabaseURL == "" {
 		return nil, fmt.Errorf("DATABASE_URL is required")
 	}
