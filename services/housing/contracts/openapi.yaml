@@ -104,9 +104,11 @@ paths:
       summary: Assign a student to a unit
       description: |
         Creates a `planned` stay. Enforces: the target unit is a living unit
-        (room/apart), active occupants are below capacity, the student's
-        gender matches the residence's gender policy, and the student has no
-        other `active` stay.
+        (room/apart), active occupants are below capacity, the student exists
+        in Identity with `role=student` and `status=active`, the student and
+        unit belong to the same campus as the caller, the student's gender
+        matches the residence's gender policy, and the student has no other
+        `active` stay.
       security:
         - bearerAuth: []
       requestBody:
@@ -135,6 +137,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 
   /housing/stays/{stayId}:
     get:
@@ -177,8 +181,9 @@ paths:
       summary: Check a student in
       description: |
         Transitions a stay `planned → active` (the student physically arrived).
-        Stamps `checkedInBy` + `checkedInAt`. Re-checks unit capacity and the
-        single-active-stay invariant. Performed by a housing manager.
+        Stamps `checkedInBy` + `checkedInAt`. Re-checks unit capacity, the
+        single-active-stay invariant, and that the student is still an active
+        Identity user on the unit's campus. Performed by a housing manager.
       security:
         - bearerAuth: []
       parameters:
@@ -206,6 +211,10 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 
   /housing/stays/{stayId}/check-out:
     post:
