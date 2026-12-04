@@ -1,0 +1,56 @@
+
+groups:
+  - name: campus-availability
+    interval: 15s
+    rules:
+      - alert: CampusServiceDown
+        expr: up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Campus monitoring target is down"
+          description: "Prometheus cannot scrape {{ $labels.job }} at {{ $labels.instance }}."
+
+      - alert: CampusPostgresDown
+        expr: pg_up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Campus PostgreSQL is unavailable"
+          description: "The PostgreSQL exporter cannot connect to the database."
+
+  - name: campus-performance
+    interval: 15s
+    rules:
+      - alert: CampusHighGateway5xxRate
+        expr: |
+          (
+            sum(rate(campus_gateway_http_requests_total{status=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(campus_gateway_http_requests_total[5m])), 0.001)
+          ) > 0.05
+          and
+          sum(rate(campus_gateway_http_requests_total[5m])) > 0.1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High API Gateway HTTP 5xx rate"
+          description: "More than 5% of gateway requests are returning HTTP 5xx responses."
+
+      - alert: CampusHighGatewayLatency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (
+              rate(campus_gateway_http_request_duration_seconds_bucket[5m])
+            )
+          ) > 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High API Gateway latency"
+          description: "Gateway p95 request latency has exceeded 1 second."
