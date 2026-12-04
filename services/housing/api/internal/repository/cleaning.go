@@ -127,6 +127,54 @@ func (r *CleaningRepository) ListShiftsByOperator(
 	return shifts, nil
 }
 
+// ListPartnerShifts returns one day of shifts for the operators assigned to a
+// partner company. Visibility comes from housekeeper_assignments, not from
+// anything the caller sends: a shift whose operator has no assignment row, or
+// is assigned to another company, is invisible. operatorID narrows the result
+// to one operator when provided.
+func (r *CleaningRepository) ListPartnerShifts(
+	ctx context.Context,
+	companyID int64,
+	shiftDate time.Time,
+	operatorID *int64,
+) ([]model.CleaningShift, error) {
+	const listPartnerShiftsQuery = `
+		SELECT cs.id, cs.operator_id, cs.supervisor_id, cs.campus_id, cs.shift_date,
+		       cs.start_time::text, cs.end_time::text, cs.status,
+		       cs.created_at, cs.updated_at
+		FROM cleaning_shifts cs
+		JOIN housekeeper_assignments ha ON ha.user_id = cs.operator_id
+		WHERE ha.partner_company_id = $1
+		  AND cs.shift_date = $2::date
+		  AND ($3::bigint IS NULL OR cs.operator_id = $3)
+		ORDER BY cs.start_time, cs.id
+	`
+
+	rows, err := r.pool.Query(ctx, listPartnerShiftsQuery,
+		companyID, shiftDate.Format("2006-01-02"), operatorID)
+	if err != nil {
+		return nil, fmt.Errorf("list partner shifts: %w", err)
+	}
+	defer rows.Close()
+
+	shifts := make([]model.CleaningShift, 0)
+	for rows.Next() {
+		var s model.CleaningShift
+		if err := rows.Scan(
+			&s.ID, &s.OperatorID, &s.SupervisorID, &s.CampusID,
+			&s.ShiftDate, &s.StartTime, &s.EndTime, &s.Status,
+			&s.CreatedAt, &s.UpdatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan partner shift: %w", err)
+		}
+		shifts = append(shifts, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate partner shifts: %w", err)
+	}
+	return shifts, nil
+}
+
 func (r *CleaningRepository) ListTasksForOperator(
 	ctx context.Context,
 	operatorID int64,
