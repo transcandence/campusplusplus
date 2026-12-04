@@ -4,7 +4,7 @@ services:
       context: ../..
       dockerfile: api-gateway/Dockerfile
     ports:
-      - ":8080"
+      - "8080:8080"
     env_file:
       - ../../api-gateway/.env.docker
     environment:
@@ -24,15 +24,18 @@ services:
       - "4040:8080"
     expose:
       - "8080"
+      - "9090"
     env_file:
       - ../../services/identity/api/.env.docker
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_identity?sslmode=disable
       JWT_PRIVATE_KEY_PATH: /run/secrets/jwt_private_key
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
+      INTERNAL_TOKEN_PATH: /run/secrets/internal_token
     secrets:
       - jwt_private_key
       - jwt_public_key
+      - internal_token
     depends_on:
       identity-migrate:
         condition: service_completed_successfully
@@ -90,8 +93,11 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_housing?sslmode=disable
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
+      IDENTITY_GRPC_ADDR: identity:9090
+      INTERNAL_TOKEN_PATH: /run/secrets/internal_token
     secrets:
       - jwt_public_key
+      - internal_token
     env_file:
       - ../../services/housing/api/.env.docker
     expose:
@@ -119,20 +125,6 @@ services:
     profiles: [housing, all]
     networks: [app_net]
 
-  housing-seed:
-    image: campus_housing:local
-    env_file:
-      - ../../services/housing/api/.env.docker
-    environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_housing?sslmode=disable
-    depends_on:
-      housing-migrate:
-        condition: service_completed_successfully
-    command: ["./seed"]
-    restart: "no"
-    profiles: [seed]
-    networks: [app_net]
-
   postgres:
     image: postgres:17
     env_file:
@@ -146,33 +138,17 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test:
-        ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d template1']
+      test: ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d template1']
       interval: 5s
       timeout: 3s
       retries: 10
       start_period: 30s
 
-  postgres-exporter:
-    image: prometheuscommunity/postgres-exporter:v0.18.1
-    environment:
-      DATA_SOURCE_URI: "postgres:5432/postgres?sslmode=disable"
-      DATA_SOURCE_USER: prometheus
-      DATA_SOURCE_PASS: "${POSTGRES_EXPORTER_PASSWORD}"
-    depends_on:
-      postgres:
-        condition: service_healthy
-    expose:
-      - "9187"
-    profiles: [monitoring, all]
-    networks:
-      - app_net
-
   nginx:
     build:
       context: ./nginx
       dockerfile: Dockerfile
-    ports: 
+    ports:
       - "80:80"
       - "443:443"
     depends_on:
@@ -186,19 +162,6 @@ services:
       - all
     networks:
       - app_net
-
-  nginx-exporter:
-    image: nginx/nginx-prometheus-exporter:1.4.2
-    command:
-      - "--nginx.scrape-uri=http://nginx:8081/stub_status"
-    depends_on:
-      - nginx
-    expose:
-      - "9113"
-    profiles: [monitoring, all]
-    networks:
-      - app_net
-
   frontend:
     build:
       context: ../..
@@ -210,7 +173,7 @@ services:
       NODE_ENV: development
     networks:
       - app_net
-      
+
   prometheus:
     image: prom/prometheus
     container_name: prometheus
@@ -227,6 +190,7 @@ services:
     profiles: [monitoring, all]
     networks:
       - app_net
+
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:v0.52.1
     container_name: cadvisor
@@ -245,6 +209,7 @@ services:
     profiles: [monitoring, all]
     networks:
       - app_net
+
   grafana:
     image: grafana/grafana:10.0.1
     container_name: grafana
@@ -262,11 +227,40 @@ services:
     networks:
       - app_net
 
+  nginx-exporter:
+    image: nginx/nginx-prometheus-exporter:1.4.2
+    command:
+      - "--nginx.scrape-uri=http://nginx:8081/stub_status"
+    depends_on:
+      - nginx
+    expose:
+      - "9113"
+    profiles: [monitoring, all]
+    networks:
+      - app_net
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.18.1
+    environment:
+      DATA_SOURCE_URI: "postgres:5432/postgres?sslmode=disable"
+      DATA_SOURCE_USER: prometheus
+      DATA_SOURCE_PASS: "${POSTGRES_EXPORTER_PASSWORD}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    expose:
+      - "9187"
+    profiles: [monitoring, all]
+    networks:
+      - app_net
+
 secrets:
   jwt_private_key:
     file: ./secrets/jwt_private_key.pem
   jwt_public_key:
     file: ./secrets/jwt_public_key.pem
+  internal_token:
+    file: ./secrets/internal_token
 
 volumes:
   postgres_data:

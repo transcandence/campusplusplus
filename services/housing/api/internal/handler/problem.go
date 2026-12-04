@@ -1,29 +1,23 @@
+// Package handler provides functionality for handler.
 package handler
 
 import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/transcandence/campusplusplus/platform/go/problem"
 )
 
-// FieldError is the internal shape used by handlers to build the RFC 9457
-// `errors[]` array required by the contract's ValidationProblem.
 type FieldError struct {
 	Field   string
 	Code    string
 	Message string
 }
 
-// RespondProblem writes an RFC 9457 Problem Details response. It delegates to
-// the middleware helper so the X-Request-Id header and WWW-Authenticate are
-// handled consistently with the auth middleware.
 func RespondProblem(c *gin.Context, status int, code, detail string) {
 	respondProblem(c, status, code, detail)
 }
 
-// RespondValidationProblem writes a ValidationProblem (422) with the required
-// `errors[]` array. Use it for every 422; a plain Problem does not satisfy the
-// housing contract for that status.
 func RespondValidationProblem(c *gin.Context, status int, code, detail string, fields []FieldError) {
 	p := ValidationProblem{
 		Type:      "about:blank",
@@ -31,7 +25,7 @@ func RespondValidationProblem(c *gin.Context, status int, code, detail string, f
 		Status:    status,
 		Code:      &code,
 		Detail:    &detail,
-		RequestId: requestID(c),
+		RequestId: problem.RequestID(c),
 		Errors: make([]struct {
 			Code    string  `json:"code"`
 			Field   string  `json:"field"`

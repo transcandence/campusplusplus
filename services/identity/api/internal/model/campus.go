@@ -1,3 +1,4 @@
+// Package model provides functionality for model.
 package model
 
 import "time"

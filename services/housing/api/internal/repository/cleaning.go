@@ -14,7 +14,6 @@ import (
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/model"
 )
 
-// CleaningRepository owns all cleaning/assignment queries.
 type CleaningRepository struct {
 	pool *pgxpool.Pool
 }
@@ -23,29 +22,6 @@ func NewCleaningRepository(pool *pgxpool.Pool) *CleaningRepository {
 	return &CleaningRepository{pool: pool}
 }
 
-// ---------------------------------------------------------------------------
-// Queries
-// ---------------------------------------------------------------------------
-
-// The scope (operator id / campus id) is a mandatory first argument, never a
-// filter. shiftId/status/dormUnitId are AND-ed with it, so passing another
-// operator's shiftId can only narrow the result to nothing.
-
-// getTaskForUpdateQuery is the ownership + state read used by start/complete.
-// OF t locks only the task row, not the shift. No rows means "not found or not
-// yours", which the handler must map to 404 without leaking which one.
-
-// ---------------------------------------------------------------------------
-// createCleaningRequest
-// ---------------------------------------------------------------------------
-
-// CreateFromActiveStay inserts the request only when the student currently has
-// an active stay. The INSERT ... SELECT makes the check and the write atomic:
-// no row is written when the SELECT yields nothing.
-//
-// scheduledDate must be a civil date (UTC midnight is fine); slot is the
-// half-day bucket (morning/afternoon); isoYear/isoWeek are computed by the
-// service from scheduledDate.
 func (r *CleaningRepository) CreateFromActiveStay(
 	ctx context.Context,
 	studentID int64,
@@ -66,8 +42,6 @@ func (r *CleaningRepository) CreateFromActiveStay(
 		          status, year, iso_week, created_at, updated_at;
 	`
 
-	// Pass the civil date as an ISO string: casting a time.Time to DATE uses
-	// the database session timezone, which could shift the day.
 	req, err := scanCleaningRequest(r.pool.QueryRow(ctx, createCleaningRequestQuery,
 		studentID, scheduledDate.Format("2006-01-02"), slot, isoYear, isoWeek,
 	))
@@ -80,15 +54,10 @@ func (r *CleaningRepository) CreateFromActiveStay(
 	return req, nil
 }
 
-// ---------------------------------------------------------------------------
-// listMyCleaningRequests
-// ---------------------------------------------------------------------------
-
 func (r *CleaningRepository) ListRequestsByStudent(
 	ctx context.Context,
 	studentID int64,
 ) ([]model.CleaningRequest, error) {
-
 	const listRequestsByStudentQuery = `
 		SELECT id, dorm_unit_id, student_id, stay_id, scheduled_date, slot,
 		       status, year, iso_week, created_at, updated_at
@@ -120,18 +89,11 @@ func (r *CleaningRepository) ListRequestsByStudent(
 	return requests, nil
 }
 
-// ---------------------------------------------------------------------------
-// listMyShifts
-// ---------------------------------------------------------------------------
-
-// ListShiftsByOperator returns the shifts of one operator for one civil date.
-// The caller resolves "today" in the service timezone; SQL never guesses it.
 func (r *CleaningRepository) ListShiftsByOperator(
 	ctx context.Context,
 	operatorID int64,
 	shiftDate time.Time,
 ) ([]model.CleaningShift, error) {
-
 	const listShiftsByOperatorQuery = `
 		SELECT id, operator_id, supervisor_id, campus_id, shift_date,
 		       start_time::text, end_time::text, status, created_at, updated_at
@@ -165,12 +127,6 @@ func (r *CleaningRepository) ListShiftsByOperator(
 	return shifts, nil
 }
 
-// ---------------------------------------------------------------------------
-// listCleaningTasks
-// ---------------------------------------------------------------------------
-
-// ListTasksForOperator is the operator-scoped list. The operator id is the
-// authorization boundary; the filter is applied on top of it.
 func (r *CleaningRepository) ListTasksForOperator(
 	ctx context.Context,
 	operatorID int64,
@@ -194,8 +150,6 @@ func (r *CleaningRepository) ListTasksForOperator(
 	)
 }
 
-// ListTasksForSupervisor is the supervisor-scoped list. The campus id is the
-// authorization boundary; the filter is applied on top of it.
 func (r *CleaningRepository) ListTasksForSupervisor(
 	ctx context.Context,
 	campusID int64,
@@ -228,8 +182,6 @@ func (r *CleaningRepository) listTasks(
 ) ([]model.CleaningTask, error) {
 	rows, err := r.pool.Query(ctx, query, scopeID, shiftID, status, dormUnitID)
 	if err != nil {
-		// An invalid status value fails the `$3::cleaning_task_status` cast
-		// with 22P02; surface it as ErrInvalidInput (422), not a 500.
 		return nil, fmt.Errorf("list cleaning tasks: %w", mapCleaningRequestError(err))
 	}
 	defer rows.Close()
@@ -252,12 +204,6 @@ func (r *CleaningRepository) listTasks(
 	return tasks, nil
 }
 
-// ---------------------------------------------------------------------------
-// startCleaningTask / completeCleaningTask
-// ---------------------------------------------------------------------------
-
-// StartTask transitions pending -> in_progress. A task owned by another
-// operator is indistinguishable from a missing task (ErrTaskNotFound).
 func (r *CleaningRepository) StartTask(
 	ctx context.Context,
 	taskID, operatorID int64,
@@ -275,7 +221,6 @@ func (r *CleaningRepository) StartTask(
 	)
 }
 
-// CompleteTask transitions in_progress -> done and stamps completed_at.
 func (r *CleaningRepository) CompleteTask(
 	ctx context.Context,
 	taskID, operatorID int64,
@@ -336,16 +281,11 @@ func (r *CleaningRepository) transitionTask(
 	return updated, nil
 }
 
-// ---------------------------------------------------------------------------
-// assignHousekeeper
-// ---------------------------------------------------------------------------
-
-// AssignHousekeeper binds an operator to a residence.
-//
 // NOTE: user_id is an Identity user id. The manager's JWT cannot prove the
 // target's worker_role, so the roster is trusted input for now; a future
 // internal Identity endpoint (or a local cache) must validate it. The
 // database still enforces one residence per operator (UNIQUE(user_id)).
+
 func (r *CleaningRepository) AssignHousekeeper(
 	ctx context.Context,
 	userID, residenceID int64,
@@ -364,10 +304,6 @@ func (r *CleaningRepository) AssignHousekeeper(
 	}
 	return &a, nil
 }
-
-// ---------------------------------------------------------------------------
-// Scanners
-// ---------------------------------------------------------------------------
 
 func scanCleaningRequest(row pgx.Row) (*model.CleaningRequest, error) {
 	var req model.CleaningRequest
@@ -394,10 +330,6 @@ func scanTask(row pgx.Row) (*model.CleaningTask, error) {
 	}
 	return &t, nil
 }
-
-// ---------------------------------------------------------------------------
-// PostgreSQL error mapping
-// ---------------------------------------------------------------------------
 
 func mapCleaningRequestError(err error) error {
 	var pgErr *pgconn.PgError

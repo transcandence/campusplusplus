@@ -1,3 +1,4 @@
+// Package service provides functionality for service.
 package service
 
 import (
@@ -15,11 +16,25 @@ func NewInventory(inventory *repository.InventoryRepository) *Inventory {
 	return &Inventory{inventory: inventory}
 }
 
-func (s *Inventory) ListResidences(ctx context.Context, campusID *int64) ([]model.Residence, error) {
+func (s *Inventory) ListResidences(ctx context.Context, acct model.Account, campusID *int64) ([]model.Residence, error) {
+	if !acct.CanReadInventory() {
+		return nil, model.Forbidden("housing manager or supervisor only")
+	}
+	if acct.CampusID != 0 {
+		campus := acct.CampusID
+		campusID = &campus
+	}
 	return s.inventory.ListResidences(ctx, campusID)
 }
 
-func (s *Inventory) ListDormUnits(ctx context.Context, f model.DormUnitFilter) ([]model.DormUnit, error) {
+func (s *Inventory) ListDormUnits(ctx context.Context, acct model.Account, f model.DormUnitFilter) ([]model.DormUnit, error) {
+	if !acct.CanReadInventory() {
+		return nil, model.Forbidden("housing manager or supervisor only")
+	}
+	if acct.CampusID != 0 {
+		campus := acct.CampusID
+		f.CampusID = &campus
+	}
 	if f.UnitType != nil && !isValidUnitType(*f.UnitType) {
 		return nil, model.Invalid("unitType", "unknown_unit_type", "unknown dorm unit type")
 	}

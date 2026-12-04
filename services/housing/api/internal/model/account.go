@@ -1,3 +1,4 @@
+// Package model provides functionality for model.
 package model
 
 import "github.com/transcandence/campusplusplus/platform/go/auth"
@@ -20,6 +21,10 @@ func (a Account) IsHousekeeperSupervisor() bool {
 }
 
 func (a Account) CanReadStays() bool {
+	return a.IsHousingManager() || a.IsHousekeeperSupervisor()
+}
+
+func (a Account) CanReadInventory() bool {
 	return a.IsHousingManager() || a.IsHousekeeperSupervisor()
 }
 

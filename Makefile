@@ -1,35 +1,47 @@
 # --- Configuration & Paths ---
 COMPOSE_FILE ?= infra/compose/docker-compose.yml
 SERVICES_DIR ?= services
-SERVICES      = identity housing transport
+SERVICES      = identity housing
 svc ?= all
 GEN_SERVICES  = identity housing
 GEN_FILES     = $(foreach s,$(GEN_SERVICES),$(SERVICES_DIR)/$(s)/api/internal/handler/generated.go)
+GEN_PROTO_DIR = platform/go/gen
 
 ##@ Secrets
 SECRETS_DIR ?= infra/compose/secrets
-JWT_PRIV    := $(SECRETS_DIR)/jwt_private_key.pem
-JWT_PUB     := $(SECRETS_DIR)/jwt_public_key.pem
-JWT_BITS    ?= 2048
+JWT_PRIV       := $(SECRETS_DIR)/jwt_private_key.pem
+JWT_PUB        := $(SECRETS_DIR)/jwt_public_key.pem
+INTERNAL_TOKEN := $(SECRETS_DIR)/internal_token
+JWT_BITS       ?= 2048
 
 # --- Tools & Binaries ---
 DOCKER_COMPOSE ?= docker compose
 PNPM           ?= pnpm
 GO             ?= go
+# `go install` writes to $(go env GOPATH)/bin, which is not always on PATH.
+# Exposing it here keeps `make proto-gen` working after the documented installs.
+export PATH := $(PATH):$(shell $(GO) env GOPATH)/bin
 GO_MIGRATE     ?= $(GO) run ./cmd/migrate
 LINTER         ?= golangci-lint run
 CODEGEN        ?= $(GO) run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.4.1
+BUF            ?= buf
 
 # NOTE: stable instead of latest
 .DEFAULT_GOAL := help
 .DELETE_ON_ERROR:
 
-.PHONY: help secrets secrets-clean build up up-identity down logs test gen gen-go check-gen lint migrate \
+.PHONY: help secrets secrets-clean \
+        build up up-identity down \
+        test test-gateway test-platform \
+        logs \
         seed-identity-docker seed-housing seed-housing-docker \
+        gen gen-go check-gen \
+        proto-gen proto-lint proto-breaking check-proto \
+        lint \
+        migrate \
         $(addprefix migrate-up-,$(SERVICES)) \
         $(addprefix migrate-down-,$(SERVICES)) \
         $(addprefix migrate-version-,$(SERVICES)) \
-        test-gateway test-platform \
         $(addprefix test-service-,$(SERVICES))
 
 ##@ Getting started
@@ -40,7 +52,7 @@ help:
 		/^[a-zA-Z_0-9-]+:.*?##/ { printf "  %-30s %s\n", $$1, $$2 } \
 		/^##@/ { printf "\n%s\n", substr($$0, 5) }' $(MAKEFILE_LIST)
 	@printf '\nCommon variables (override on the command line)\n'
-	@printf '  %-30s %s\n' 'svc=<profile>'    'compose profile: all | identity | housing | transport (default: $(svc))'
+	@printf '  %-30s %s\n' 'svc=<profile>'    'compose profile: all | identity | housing (default: $(svc))'
 	@printf '  %-30s %s\n' 'SERVICES=...'     'services for test/migrate (default: $(SERVICES))'
 	@printf '  %-30s %s\n' 'GEN_SERVICES=...' 'services with OpenAPI codegen (default: $(GEN_SERVICES))'
 	@printf '  %-30s %s\n' 'COMPOSE_FILE=...' 'compose file (default: $(COMPOSE_FILE))'
@@ -52,7 +64,7 @@ help:
 	@printf '  make test-service-identity\n'
 	@printf '  make migrate-up-housing\n\n'
 
-secrets: $(JWT_PRIV) $(JWT_PUB) ## Create dev JWT keys if missing (never overwrites)
+secrets: $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN)
 
 $(JWT_PRIV):
 	@mkdir -p $(SECRETS_DIR)
@@ -60,14 +72,19 @@ $(JWT_PRIV):
 	@openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:$(JWT_BITS) -out $@
 	@chmod 644 $@
 
-# Public key is always derived from the private one, so the pair can never mismatch.
 $(JWT_PUB): $(JWT_PRIV)
 	@echo "Deriving public key -> $@"
 	@openssl pkey -in $(JWT_PRIV) -pubout -out $@
 	@chmod 644 $@
 
-secrets-clean: ## Delete dev keys (invalidates every token issued with them)
-	rm -f $(JWT_PRIV) $(JWT_PUB)
+$(INTERNAL_TOKEN):
+	@mkdir -p $(SECRETS_DIR)
+	@echo "Generating internal service token -> $@"
+	@openssl rand -hex 32 | tr -d '\n' > $@
+	@chmod 600 $@
+
+secrets-clean: ## Delete dev keys and the internal token (invalidates issued tokens)
+	rm -f $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN)
 
 ##@ Lifecycle
 build: secrets ## Ensure secrets exist, then build images
@@ -106,7 +123,7 @@ gen: gen-go gen-ts
 
 gen-go: $(GEN_FILES)
 
-gen-ts: 	
+gen-ts:
 	npx pnpm gen
 
 $(SERVICES_DIR)/%/api/internal/handler/generated.go: $(SERVICES_DIR)/%/contracts/openapi.yaml
@@ -116,6 +133,19 @@ $(SERVICES_DIR)/%/api/internal/handler/generated.go: $(SERVICES_DIR)/%/contracts
 
 check-gen: gen
 	@git diff --exit-code -- $(GEN_FILES) || (echo "generated code is stale, run make gen"; exit 1)
+
+proto-gen: ## Generate gRPC stubs from contracts/proto into platform/go/gen
+	$(BUF) generate
+
+proto-lint: ## Lint proto style (buf STANDARD)
+	$(BUF) lint
+
+proto-breaking: ## Fail on breaking proto changes against dev
+	$(BUF) breaking --against '.git#branch=dev'
+
+check-proto: proto-gen proto-lint ## CI guard: generated gRPC code must be committed
+	@if [ -n "$$(git status --porcelain -- $(GEN_PROTO_DIR))" ]; then \
+		echo "generated gRPC code is stale, run make proto-gen and commit it"; exit 1; fi
 
 ##@ Quality
 lint:

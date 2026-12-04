@@ -1,3 +1,4 @@
+// Package handler provides functionality for handler.
 package handler
 
 import (
@@ -10,10 +11,6 @@ import (
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/model"
 )
 
-// CreateCleaningRequest implements POST /housing/cleaning-requests.
-//
-// Authorization is checked before reading the body: only an authenticated
-// student can book a cleaning for their own active stay.
 func (h *HousingHandler) CreateCleaningRequest(c *gin.Context) {
 	claims, ok := ClaimsFromContext(c)
 	if !ok {
@@ -95,7 +92,6 @@ func respondCreateCleaningError(c *gin.Context, err error) {
 	}
 }
 
-// ListMyCleaningRequests implements GET /housing/me/cleaning-requests.
 func (h *HousingHandler) ListMyCleaningRequests(c *gin.Context) {
 	claims, ok := ClaimsFromContext(c)
 	if !ok {
@@ -120,7 +116,6 @@ func (h *HousingHandler) ListMyCleaningRequests(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
-// ListMyShifts implements GET /housing/me/shifts.
 func (h *HousingHandler) ListMyShifts(c *gin.Context, params ListMyShiftsParams) {
 	claims, ok := ClaimsFromContext(c)
 	if !ok {
@@ -151,9 +146,6 @@ func (h *HousingHandler) ListMyShifts(c *gin.Context, params ListMyShiftsParams)
 	c.JSON(http.StatusOK, out)
 }
 
-// ListCleaningTasks implements GET /housing/cleaning-tasks. The scope is
-// decided by the caller's worker_role: operators see their own shifts,
-// supervisors see their campus.
 func (h *HousingHandler) ListCleaningTasks(c *gin.Context, params ListCleaningTasksParams) {
 	claims, ok := ClaimsFromContext(c)
 	if !ok {
@@ -213,7 +205,6 @@ func (h *HousingHandler) ListCleaningTasks(c *gin.Context, params ListCleaningTa
 	c.JSON(http.StatusOK, out)
 }
 
-// StartCleaningTask implements POST /housing/cleaning-tasks/{taskId}/start.
 func (h *HousingHandler) StartCleaningTask(c *gin.Context, taskId int64) {
 	claims, ok := ClaimsFromContext(c)
 	if !ok {
@@ -233,7 +224,6 @@ func (h *HousingHandler) StartCleaningTask(c *gin.Context, taskId int64) {
 	c.JSON(http.StatusOK, toCleaningTaskResponse(task))
 }
 
-// CompleteCleaningTask implements POST /housing/cleaning-tasks/{taskId}/complete.
 func (h *HousingHandler) CompleteCleaningTask(c *gin.Context, taskId int64) {
 	claims, ok := ClaimsFromContext(c)
 	if !ok {
@@ -253,7 +243,6 @@ func (h *HousingHandler) CompleteCleaningTask(c *gin.Context, taskId int64) {
 	c.JSON(http.StatusOK, toCleaningTaskResponse(task))
 }
 
-// AssignHousekeeper implements POST /housing/housekeeper-assignments.
 func (h *HousingHandler) AssignHousekeeper(c *gin.Context) {
 	claims, ok := ClaimsFromContext(c)
 	if !ok {
