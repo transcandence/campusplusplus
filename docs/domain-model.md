@@ -131,11 +131,13 @@ A **Stay** records a student's legal and physical occupancy of a LivingUnit over
   - `Actors`: `AssignedBy` (Manager), `CheckedInBy` (Maître d'internat), `CheckedOutBy` (Maître d'internat).
 
 - **Invariants & Business Rules**:
-  1. **Single Active Stay**: A student can hold at most **one** `Active` Stay across all campuses at any given time.
+  1. **Single Occupancy**: A student can hold at most **one** `Active` Stay across all campuses at any given time. In addition, two stays in `planned` or `active` status must not have overlapping `[start_date, end_date)` ranges; `cancelled` and `ended` stays release their range. A same-day handover (`end_date == next start_date`) is allowed.
   2. **Capacity Limit**: At any given time, the number of `Active` Stays in a unit cannot exceed `DormUnit.Capacity`.
   3. **Living Units Only**: Stays can never be linked to common areas.
   4. **Residence Gender Enforcement**: A student's gender must match the target residence's gender policy.
   5. **Strict Physical Check-out**: A Stay does **not** automatically end when `EndDate` is reached. It remains `Active` until the **Maître d'internat** physically executes the check-out action, preventing overstaying students from disappearing from real-time occupancy counts.
+  6. **Student Eligibility**: A Stay can only be created or checked in for an Identity user with `role=student`, `status=active`, and the same campus as the unit. The check is re-run at check-in so a student suspended after creation cannot become `Active`.
+  7. **Campus Scope**: A campus-scoped role (housing manager, housekeeper supervisor) may only read or mutate data in their own campus. A token with `campus_id=0` is rejected rather than treated as "all campuses". Students remain scoped by their user id, not by campus.
 
 ---
 
@@ -148,6 +150,7 @@ Cleaning handles both routine common area sanitization and on-demand student roo
 - **Weekly Quota**: Max **1 cleaning request per unit per calendar week** (Monday–Sunday).
   - For `Room`: The occupant gets 1 cleaning per week.
   - For `Apart`: Any roommate with an active stay can request it, but it counts for the **entire apartment** (the whole unit gets max 1 request per week).
+  - A request the scheduler cannot accept is marked `rejected` (`no_capacity`, `no_shift`, `expired`, `stay_ended`) and **releases** the unit's weekly quota. The student may submit a new request on a later day.
 - **Booking Window & Daily Cut-off**:
   - Students can **only book for tomorrow (the next day)** into open operational slots.
   - Daily booking window closes strictly at **00:00 (midnight)** for next-day cleaning.
