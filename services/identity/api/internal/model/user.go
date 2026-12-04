@@ -20,6 +20,16 @@ const (
 	AffiliationUM6P  Affiliation = "um6p"
 )
 
+// Valid reports whether a is a known affiliation.
+func (a Affiliation) Valid() bool {
+	switch a {
+	case Affiliation1337, AffiliationABS, AffiliationFGSES, AffiliationSHBM,
+		AffiliationSAS, AffiliationCC, AffiliationAEM, AffiliationUM6P:
+		return true
+	}
+	return false
+}
+
 type Role string
 
 const (
@@ -30,6 +40,15 @@ const (
 	RoleWorker  Role = "worker"
 )
 
+// Valid reports whether r is a known user role.
+func (r Role) Valid() bool {
+	switch r {
+	case RoleStudent, RoleStaff, RoleAdmin, RoleGuest, RoleWorker:
+		return true
+	}
+	return false
+}
+
 type Status string
 
 const (
@@ -37,6 +56,15 @@ const (
 	StatusActive              Status = "active"
 	StatusSuspended           Status = "suspended"
 )
+
+// Valid reports whether s is a known user status.
+func (s Status) Valid() bool {
+	switch s {
+	case StatusPendingVerification, StatusActive, StatusSuspended:
+		return true
+	}
+	return false
+}
 
 type RegisterInput struct {
 	FullName    string
