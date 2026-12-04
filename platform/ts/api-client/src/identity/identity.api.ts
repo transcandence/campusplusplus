@@ -47,7 +47,7 @@ export function createIdentityApi(http: HttpClient) {
     },
 
     updateMe(data: UpdateMeRequest): Promise<UserMe> {
-        return http.request<UserMe>(
+      return http.request<UserMe>(
         "/identity/me",
         {
           method: "PUT",
@@ -57,10 +57,10 @@ export function createIdentityApi(http: HttpClient) {
     },
 
     async logout(): Promise<void> {
-    try {
+      try {
         await http.request<void>(
           "/identity/auth/logout",
-        {
+          {
             method: "POST",
             credentials: "include",
         },
