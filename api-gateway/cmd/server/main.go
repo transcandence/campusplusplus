@@ -13,7 +13,10 @@ import (
 
 	"github.com/transcandence/campusplusplus/api-gateway/internal/config"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/middleware"
+	"github.com/transcandence/campusplusplus/api-gateway/internal/partnercache"
+	"github.com/transcandence/campusplusplus/api-gateway/internal/partnerintrospect"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/proxy"
+	"github.com/transcandence/campusplusplus/api-gateway/internal/ratelimit"
 	"github.com/transcandence/campusplusplus/platform/go/auth"
 )
 
@@ -28,16 +31,23 @@ func main() {
 		log.Fatalf("failed to load public key: %v", err)
 	}
 
-	gatewayProxy, err := proxy.NewProxy(cfg.IdentityURL, cfg.HousingURL, cfg.TransportURL)
+	gatewayProxy, err := proxy.NewProxy(cfg.IdentityURL, cfg.HousingURL)
 	if err != nil {
 		log.Fatalf("failed to create proxy: %v", err)
 	}
 
 	protectedProxy := middleware.JwtAuth(publicKey, gatewayProxy)
 
+	partnerDeps := middleware.PartnerDeps{
+		Client:  partnerintrospect.New(cfg.IdentityURL, cfg.InternalApiToken, cfg.IntrospectionTimeout),
+		Cache:   partnercache.New(cfg.PartnerCacheTTL, cfg.PartnerCacheMaxSize, nil),
+		Limiter: ratelimit.New(cfg.PartnerRateLimitPerMin, cfg.PartnerRateLimitPerMin, 0, nil),
+	}
+	partnerProxy := middleware.PartnerAuth(partnerDeps, protectedProxy)
+
 	server := &http.Server{
-		Addr:    cfg.Port,
-		Handler: protectedProxy,
+		Addr:              cfg.Port,
+		Handler:           partnerProxy,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -57,17 +67,17 @@ func main() {
 
 	<-stop
 	log.Println("Shutting down API Gateway...")
-		
+
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-		
+
 	if err := server.Shutdown(ctx); err != nil {
-	    log.Printf("failed to gracefully shutdown server: %v", err)
-	
-	    if closeErr := server.Close(); closeErr != nil {
-	        log.Printf("Force close failed: %v", closeErr)
-	    }
+		log.Printf("failed to gracefully shutdown server: %v", err)
+
+		if closeErr := server.Close(); closeErr != nil {
+			log.Printf("Force close failed: %v", closeErr)
+		}
 	}
-	
+
 	log.Println("API Gateway stopped")
 }
