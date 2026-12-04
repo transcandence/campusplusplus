@@ -152,7 +152,22 @@ services:
       timeout: 3s
       retries: 10
       start_period: 30s
-      
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.18.1
+    environment:
+      DATA_SOURCE_URI: "postgres:5432/postgres?sslmode=disable"
+      DATA_SOURCE_USER: prometheus
+      DATA_SOURCE_PASS: "${POSTGRES_EXPORTER_PASSWORD}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    expose:
+      - "9187"
+    profiles: [monitoring, all]
+    networks:
+      - app_net
+
   nginx:
     build:
       context: ./nginx
@@ -171,6 +186,19 @@ services:
       - all
     networks:
       - app_net
+
+  nginx-exporter:
+    image: nginx/nginx-prometheus-exporter:1.4.2
+    command:
+      - "--nginx.scrape-uri=http://nginx:8081/stub_status"
+    depends_on:
+      - nginx
+    expose:
+      - "9113"
+    profiles: [monitoring, all]
+    networks:
+      - app_net
+
   frontend:
     build:
       context: ../..
@@ -182,6 +210,7 @@ services:
       NODE_ENV: development
     networks:
       - app_net
+      
   prometheus:
     image: prom/prometheus
     container_name: prometheus
@@ -198,6 +227,40 @@ services:
     profiles: [monitoring, all]
     networks:
       - app_net
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    container_name: cadvisor
+    restart: unless-stopped
+    privileged: true
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    ports:
+      - "8080"
+    profiles: [monitoring, all]
+    networks:
+      - app_net
+  grafana:
+    image: grafana/grafana:10.0.1
+    container_name: grafana
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+    profiles: [monitoring, all]
+    networks:
+      - app_net
 
 secrets:
   jwt_private_key:
@@ -208,6 +271,7 @@ secrets:
 volumes:
   postgres_data:
   prometheus_data:
+  grafana_data:
 
 networks:
   app_net:
