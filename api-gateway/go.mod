@@ -6,7 +6,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/joho/godotenv v1.5.1
 	github.com/prometheus/client_golang v1.23.2
-	github.com/transcandence/campusplusplus/platform/go v0.0.0-20261111170903-95bce0a2c899
+	github.com/transcandence/campusplusplus/platform/go v0.0.0-20261202030538-07f05a617369
 	go.yaml.in/yaml/v2 v2.4.2
 )
 
