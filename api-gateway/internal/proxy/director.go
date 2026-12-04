@@ -11,8 +11,9 @@ import (
 )
 
 type route struct {
-	prefix string
-	target *url.URL
+	prefix  string
+	target  *url.URL
+	stripV1 bool
 }
 
 var hopbyHeaders = []string{
@@ -86,9 +87,12 @@ func newDirector(routes []route) func(*http.Request) {
 			req.URL.Scheme = rt.target.Scheme
 			req.URL.Host = rt.target.Host
 			req.Host = rt.target.Host
-			trimmed := strings.TrimPrefix(req.URL.Path, "/api/v1")
-			if !strings.HasPrefix(trimmed, "/") {
-				trimmed = "/" + trimmed
+			trimmed := req.URL.Path
+			if rt.stripV1 {
+				trimmed = strings.TrimPrefix(req.URL.Path, "/api/v1")
+				if !strings.HasPrefix(trimmed, "/") {
+					trimmed = "/" + trimmed
+				}
 			}
 			basePath := strings.TrimSuffix(rt.target.Path, "/")
 			req.URL.Path = basePath + trimmed
