@@ -61,14 +61,24 @@ export function createHttpClient(
     if (!refreshPromise) 
     {
       refreshPromise = (async () => {
+        const refreshToken = config.getRefreshToken?.() ?? null;
+
+        // Without a stored refresh token there is nothing to exchange.
+        if (!refreshToken)
+        {
+          throw new ApiError(401, { code: "invalid_refresh" });
+        }
+
         const tokens = await send<TokenResponse>(
           "/identity/auth/refresh",
           {
             method: "POST",
+            body: JSON.stringify({ refreshToken }),
           },
           null,
         );
 
+        // Refresh rotates the token: always persist the new pair.
         config.setTokens(tokens);
         return tokens;
       })();
@@ -156,6 +166,7 @@ export function createHttpClient(
 
   return {
     request,
+    getRefreshToken: config.getRefreshToken,
     setTokens: config.setTokens,
     clearTokens: config.clearTokens,
   };
