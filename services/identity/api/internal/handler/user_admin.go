@@ -31,20 +31,21 @@ type usersPageMeta struct {
 	TotalPages int `json:"totalPages"`
 }
 
-// requireAdmin enforces the admin role and returns the caller's user id.
-func requireAdmin(c *gin.Context) (int64, bool) {
-	roleVal, _ := c.Get("role")
-	role, _ := roleVal.(string)
-	if role != "admin" {
+func (h *AuthHandler) requireAdmin(c *gin.Context) (int64, bool) {
+	userIDVal, _ := c.Get("userID")
+	userID, _ := userIDVal.(int64)
+	if userID == 0 {
+		respondProblem(c, http.StatusUnauthorized, model.ErrCodeUnauthorized, model.MsgUnauthorized)
+		return 0, false
+	}
+	view, err := h.authService.FindAdminByID(c.Request.Context(), userID)
+	if err != nil || view.Role != model.RoleAdmin || view.Status != model.StatusActive {
 		respondProblem(c, http.StatusForbidden, model.ErrCodeForbidden, "Admin role required")
 		return 0, false
 	}
-	userIDVal, _ := c.Get("userID")
-	userID, _ := userIDVal.(int64)
 	return userID, true
 }
 
-// respondServiceError maps service errors to Problem responses.
 func respondServiceError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, model.ErrForbidden):
@@ -69,7 +70,7 @@ func respondServiceError(c *gin.Context, err error) {
 }
 
 func (h *AuthHandler) ListUsers(c *gin.Context, params ListUsersParams) {
-	if _, ok := requireAdmin(c); !ok {
+	if _, ok := h.requireAdmin(c); !ok {
 		return
 	}
 	if params.Page != nil && *params.Page < 1 {
@@ -88,6 +89,23 @@ func (h *AuthHandler) ListUsers(c *gin.Context, params ListUsersParams) {
 		respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "invalid order")
 		return
 	}
+	if params.Role != nil && !model.Role(*params.Role).Valid() {
+		respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "invalid role filter")
+		return
+	}
+	if params.Status != nil && !model.Status(*params.Status).Valid() {
+		respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "invalid status filter")
+		return
+	}
+	if params.Campus != nil && *params.Campus != "" && !model.CampusCode(strings.ToLower(strings.TrimSpace(*params.Campus))).Valid() {
+		respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "invalid campus filter")
+		return
+	}
+	var campusFilter *string
+	if params.Campus != nil && *params.Campus != "" {
+		norm := strings.ToLower(strings.TrimSpace(*params.Campus))
+		campusFilter = &norm
+	}
 
 	f := model.ListUsersFilter{}
 	if params.Q != nil {
@@ -101,8 +119,8 @@ func (h *AuthHandler) ListUsers(c *gin.Context, params ListUsersParams) {
 		s := model.Status(*params.Status)
 		f.Status = &s
 	}
-	if params.Campus != nil {
-		f.Campus = params.Campus
+	if campusFilter != nil {
+		f.Campus = campusFilter
 	}
 
 	page := 1
@@ -140,7 +158,7 @@ func (h *AuthHandler) ListUsers(c *gin.Context, params ListUsersParams) {
 }
 
 func (h *AuthHandler) CreateUser(c *gin.Context) {
-	if _, ok := requireAdmin(c); !ok {
+	if _, ok := h.requireAdmin(c); !ok {
 		return
 	}
 	var req AdminCreateUserRequest
@@ -205,14 +223,24 @@ func (h *AuthHandler) CreateUser(c *gin.Context) {
 		input.Gender = &g
 	}
 	if req.Affiliation != nil {
-		input.Affiliation = model.Affiliation(*req.Affiliation)
+		a := model.Affiliation(*req.Affiliation)
+		if !a.Valid() {
+			respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "affiliation must be one of: 1337, ABS, FGSES, SHBM, SAS, CC, AEM, um6p")
+			return
+		}
+		input.Affiliation = a
 	}
 	if req.WorkerRole != nil {
 		wr := auth.WorkerRole(*req.WorkerRole)
 		input.WorkerRole = &wr
 	}
 	if req.Status != nil {
-		input.Status = model.Status(*req.Status)
+		s := model.Status(*req.Status)
+		if !s.Valid() {
+			respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "status must be one of: pending_verification, active, suspended")
+			return
+		}
+		input.Status = s
 	}
 
 	view, err := h.authService.CreateUser(c.Request.Context(), model.RoleAdmin, input)
@@ -225,7 +253,7 @@ func (h *AuthHandler) CreateUser(c *gin.Context) {
 }
 
 func (h *AuthHandler) GetUserById(c *gin.Context, userId int64) {
-	if _, ok := requireAdmin(c); !ok {
+	if _, ok := h.requireAdmin(c); !ok {
 		return
 	}
 	view, err := h.authService.GetUser(c.Request.Context(), model.RoleAdmin, userId)
@@ -237,7 +265,7 @@ func (h *AuthHandler) GetUserById(c *gin.Context, userId int64) {
 }
 
 func (h *AuthHandler) UpdateUser(c *gin.Context, userId int64) {
-	actorID, ok := requireAdmin(c)
+	actorID, ok := h.requireAdmin(c)
 	if !ok {
 		return
 	}
@@ -270,7 +298,7 @@ func (h *AuthHandler) UpdateUser(c *gin.Context, userId int64) {
 }
 
 func (h *AuthHandler) DeleteUser(c *gin.Context, userId int64) {
-	actorID, ok := requireAdmin(c)
+	actorID, ok := h.requireAdmin(c)
 	if !ok {
 		return
 	}
@@ -281,9 +309,6 @@ func (h *AuthHandler) DeleteUser(c *gin.Context, userId int64) {
 	c.Status(http.StatusNoContent)
 }
 
-// buildUpdateInput maps the request to an AdminUpdateUserInput, resolving the
-// campus code and validating each provided field. raw is used to detect
-// explicit nulls for nullable fields (phone, gender, workerRole).
 func (h *AuthHandler) buildUpdateInput(c *gin.Context, req AdminUpdateUserRequest, raw map[string]json.RawMessage) (model.AdminUpdateUserInput, error) {
 	var input model.AdminUpdateUserInput
 	if req.FirstName != nil {
@@ -327,6 +352,9 @@ func (h *AuthHandler) buildUpdateInput(c *gin.Context, req AdminUpdateUserReques
 	}
 	if req.Affiliation != nil {
 		a := model.Affiliation(*req.Affiliation)
+		if !a.Valid() {
+			return input, errors.New("affiliation must be one of: 1337, ABS, FGSES, SHBM, SAS, CC, AEM, um6p")
+		}
 		input.Affiliation = &a
 	}
 	if req.Campus != nil {
@@ -352,6 +380,9 @@ func (h *AuthHandler) buildUpdateInput(c *gin.Context, req AdminUpdateUserReques
 	}
 	if req.Status != nil {
 		s := model.Status(*req.Status)
+		if !s.Valid() {
+			return input, errors.New("status must be one of: pending_verification, active, suspended")
+		}
 		input.Status = &s
 	}
 	return input, nil
