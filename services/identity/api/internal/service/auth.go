@@ -31,6 +31,10 @@ type UserRepository interface {
 	FindMeByID(ctx context.Context, userID int64) (*model.UserMe, error)
 	FindCampusIDByCode(ctx context.Context, code model.CampusCode) (int64, error)
 	UpdateMe(ctx context.Context, userID int64, input model.UpdateMeInput) (*model.UserMe, error)
+	ListUsers(ctx context.Context, f model.ListUsersFilter) ([]model.UserAdminView, int, error)
+	FindAdminByID(ctx context.Context, id int64) (*model.UserAdminView, error)
+	UpdateUserByAdmin(ctx context.Context, id int64, input model.AdminUpdateUserInput, guard model.AdminGuard) (*model.UserAdminView, error)
+	SoftDeleteUser(ctx context.Context, id int64, guard model.AdminGuard) (bool, error)
 }
 
 type SessionRepository interface {
