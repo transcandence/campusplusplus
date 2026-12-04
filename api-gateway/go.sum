@@ -6,5 +6,7 @@ github.com/joho/godotenv v1.5.1 h1:7eLL/+HRGLY0ldzfGMeQkb7vMd0as4CfYvUVzLqw0N0=
 github.com/joho/godotenv v1.5.1/go.mod h1:f4LDr5Voq0i2e/R5DDNOoa2zzDfwtkZa6DnEwAbqwq4=
 github.com/transcandence/campusplusplus/platform/go v0.0.0-20261111170903-95bce0a2c899 h1:zDcMT3Om7xYhl3ubhDVtfAIPeE/58kY2s+DBXFMdzTo=
 github.com/transcandence/campusplusplus/platform/go v0.0.0-20261111170903-95bce0a2c899/go.mod h1:wWiji2aSDs2fmD2jjdD+K0FtNjAoPaIpvFxBQn9ZcU0=
+github.com/transcandence/campusplusplus/platform/go v0.0.0-20261202030538-07f05a617369 h1:xWoEUCd5tpzs77NMaXmpxiIby86WhxN59qQNdSpXtu8=
+github.com/transcandence/campusplusplus/platform/go v0.0.0-20261202030538-07f05a617369/go.mod h1:1xZO5tvz5M+fQQlp59OwS0OhbvAGCA93nowfujfWYdI=
 golang.org/x/crypto v0.53.0 h1:QZ4Muo8THX6CizN2vPPd5fBGHyogrdK9fG4wLPFUsto=
 golang.org/x/crypto v0.53.0/go.mod h1:DNLU434OwVakk9PzuwV8w62mAJpRJL3vsgcfp4Qnsio=
