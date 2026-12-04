@@ -14,3 +14,12 @@ export type RegisterResponse = operations["register"]["responses"][201]["content
 export type UserMe = operations["getMe"]["responses"][200]["content"]["application/json"];
 
 export type Problem = components["schemas"]["Problem"];
+
+// Admin user management DTOs
+export type UserAdminView = components["schemas"]["UserAdminView"];
+export type UsersPage = components["schemas"]["UsersPage"];
+export type AdminCreateUserRequest = components["schemas"]["AdminCreateUserRequest"];
+export type AdminUpdateUserRequest = components["schemas"]["AdminUpdateUserRequest"];
+export type UserRole = components["schemas"]["UserRole"];
+export type UserStatus = components["schemas"]["UserStatus"];
+export type WorkerRole = components["schemas"]["WorkerRole"];
