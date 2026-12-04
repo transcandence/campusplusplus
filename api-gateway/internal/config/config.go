@@ -5,16 +5,35 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/joho/godotenv"
+	platformconfig "github.com/transcandence/campusplusplus/platform/go/config"
+)
+
+const (
+	defaultPartnerCacheTTL      = 45 * time.Second
+	defaultPartnerCacheMaxSize  = 10_000
+	defaultPartnerRatePerMin    = 60
+	defaultIntrospectionTimeout = 2 * time.Second
 )
 
 type Config struct {
-	Port         string
-	IdentityURL  string
-	HousingURL   string
-	TransportURL string
+	Port             string
+	IdentityURL      string
+	HousingURL       string
 	JWTPublicKeyPath string
+
+	// InternalApiToken authenticates the gateway to identity's internal
+	// introspection endpoint. It is the same token that guards
+	// POST /identity/internal/partner-keys/introspect.
+	InternalApiToken string
+
+	// Partner surface tuning.
+	PartnerCacheTTL        time.Duration
+	PartnerCacheMaxSize    int
+	PartnerRateLimitPerMin int
+	IntrospectionTimeout   time.Duration
 }
 
 func Load() (*Config, error) {
@@ -24,10 +43,9 @@ func Load() (*Config, error) {
 
 func LoadFromEnv() (*Config, error) {
 	cfg := &Config{
-		Port:         getEnv("PORT", ":8080"),
-		IdentityURL:  os.Getenv("IDENTITY_URL"),
-		HousingURL:   os.Getenv("HOUSING_URL"),
-		TransportURL: os.Getenv("TRANSPORT_URL"),
+		Port:             getEnv("PORT", ":8080"),
+		IdentityURL:      os.Getenv("IDENTITY_URL"),
+		HousingURL:       os.Getenv("HOUSING_URL"),
 		JWTPublicKeyPath: os.Getenv("JWT_PUBLIC_KEY_PATH"),
 	}
 
@@ -41,12 +59,33 @@ func LoadFromEnv() (*Config, error) {
 	if cfg.HousingURL == "" {
 		return nil, fmt.Errorf("missing required environment variable: HOUSING_URL")
 	}
-	if cfg.TransportURL == "" {
-		return nil, fmt.Errorf("missing required environment variable: TRANSPORT_URL")
-	}
 	if cfg.JWTPublicKeyPath == "" {
 		return nil, fmt.Errorf("missing required environment variable: JWT_PUBLIC_KEY_PATH")
 	}
+
+	token, err := platformconfig.GetenvSecret("INTERNAL_API_TOKEN")
+	if err != nil {
+		return nil, fmt.Errorf("reading internal api token: %w", err)
+	}
+	if token == "" {
+		return nil, fmt.Errorf("missing required internal api token: set INTERNAL_API_TOKEN_PATH (or INTERNAL_API_TOKEN)")
+	}
+	if len(token) < 32 {
+		return nil, fmt.Errorf("internal api token must be at least 32 bytes (got %d)", len(token))
+	}
+	cfg.InternalApiToken = token
+
+	cfg.PartnerCacheTTL, err = platformconfig.GetenvDuration("PARTNER_CACHE_TTL", defaultPartnerCacheTTL)
+	if err != nil {
+		return nil, fmt.Errorf("invalid PARTNER_CACHE_TTL: %w", err)
+	}
+	cfg.PartnerCacheMaxSize = platformconfig.GetenvInt("PARTNER_CACHE_MAX_SIZE", defaultPartnerCacheMaxSize)
+	cfg.PartnerRateLimitPerMin = platformconfig.GetenvInt("PARTNER_RATE_LIMIT_PER_MIN", defaultPartnerRatePerMin)
+	cfg.IntrospectionTimeout, err = platformconfig.GetenvDuration("PARTNER_INTROSPECTION_TIMEOUT", defaultIntrospectionTimeout)
+	if err != nil {
+		return nil, fmt.Errorf("invalid PARTNER_INTROSPECTION_TIMEOUT: %w", err)
+	}
+
 	return cfg, nil
 }
 
