@@ -19,6 +19,7 @@ type CleaningRepository interface {
 	) (*model.CleaningRequest, error)
 	ListRequestsByStudent(ctx context.Context, studentID int64) ([]model.CleaningRequest, error)
 	ListShiftsByOperator(ctx context.Context, operatorID int64, shiftDate time.Time) ([]model.CleaningShift, error)
+	ListPartnerShifts(ctx context.Context, companyID int64, shiftDate time.Time, operatorID *int64) ([]model.CleaningShift, error)
 	ListTasksForOperator(ctx context.Context, operatorID int64, filter model.TaskFilter) ([]model.CleaningTask, error)
 	ListTasksForSupervisor(ctx context.Context, campusID int64, filter model.TaskFilter) ([]model.CleaningTask, error)
 	StartTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
@@ -91,6 +92,20 @@ func (s *CleaningService) ListShiftsForOperator(ctx context.Context, operatorID 
 		shiftDate = time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 	}
 	return s.repo.ListShiftsByOperator(ctx, operatorID, shiftDate)
+}
+
+func (s *CleaningService) ListPartnerShifts(
+	ctx context.Context,
+	companyID int64,
+	date *time.Time,
+	operatorID *int64,
+) ([]model.CleaningShift, error) {
+	shiftDate := s.today()
+	if date != nil {
+		y, m, d := date.UTC().Date()
+		shiftDate = time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	}
+	return s.repo.ListPartnerShifts(ctx, companyID, shiftDate, operatorID)
 }
 
 func (s *CleaningService) ListTasksForOperator(ctx context.Context, operatorID int64, filter model.TaskFilter) ([]model.CleaningTask, error) {
