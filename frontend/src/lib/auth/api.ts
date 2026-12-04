@@ -6,21 +6,9 @@ import {
 } from "@platform/api-client";
 
 import * as tokenStorage from "./token-storage";
+import { redirectToLogin } from "./redirect";
 
-function redirectToLogin(): void
-{
-  if (typeof window === "undefined")
-  {
-    return;
-  }
-
-  if (window.location.pathname !== "/login")
-  {
-    window.location.assign("/login");
-  }
-}
-
-const http = createHttpClient({
+export const http = createHttpClient({
   baseUrl: process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080",
 
   getAccessToken: tokenStorage.getAccessToken,

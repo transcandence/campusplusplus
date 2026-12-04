@@ -3,7 +3,9 @@
 import { useState, type SubmitEvent } from "react";
 import type { SVGProps } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { identityApi } from "../../lib/auth/api";
+import { safeNextPath } from "../../lib/auth/next-path";
 import styles from "./login-form.module.css";
 
 type LoginPayload = {
@@ -89,6 +91,7 @@ function PasswordInput({
 /* Login form */
 
 export default function LoginForm() {
+  const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -128,6 +131,10 @@ export default function LoginForm() {
 
       setSuccess("You have logged in successfully!");
       form.reset();
+
+      // Return the user to the admin panel if they were sent here from
+      // there (Decision 8B); otherwise go home.
+      router.replace(safeNextPath(window.location.search));
     } catch (err) {
       console.error("Login error:", err);
 
