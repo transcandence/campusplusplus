@@ -20,6 +20,7 @@ import (
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/client"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/config"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/handler"
+	"github.com/transcandence/campusplusplus/services/housing/api/internal/partner"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/repository"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/service"
 )
@@ -88,6 +89,14 @@ func run() error {
 
 	handler.RegisterHandlersWithOptions(router, h, handler.GinServerOptions{
 		Middlewares:  []handler.MiddlewareFunc{handler.BearerAuthMiddleware(publicKey)},
+		ErrorHandler: handler.CustomErrorHandler,
+	})
+
+	// Public partner surface: the gateway authenticates the partner key and
+	// injects X-Partner-* headers, so no bearer middleware here.
+	partner.RegisterHandlersWithOptions(router, handler.NewPartnerShiftsHandler(cleaningService), partner.GinServerOptions{
+		BaseURL:      "",
+		Middlewares:  nil,
 		ErrorHandler: handler.CustomErrorHandler,
 	})
 
