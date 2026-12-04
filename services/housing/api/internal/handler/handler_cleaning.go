@@ -186,7 +186,7 @@ func (h *HousingHandler) ListCleaningTasks(c *gin.Context, params ListCleaningTa
 	if claims.IsOperator() {
 		tasks, err = h.cleaning.ListTasksForOperator(c.Request.Context(), claims.UserID, filter)
 	} else {
-		tasks, err = h.cleaning.ListTasksForSupervisor(c.Request.Context(), claims.CampusID, filter)
+		tasks, err = h.cleaning.ListTasksForSupervisor(c.Request.Context(), accountFrom(c), filter)
 	}
 	if err != nil {
 		if errors.Is(err, model.ErrInvalidInput) {
@@ -194,7 +194,7 @@ func (h *HousingHandler) ListCleaningTasks(c *gin.Context, params ListCleaningTa
 				"Invalid task filter", []FieldError{{Field: "_", Code: "invalid_input"}})
 			return
 		}
-		RespondProblem(c, http.StatusInternalServerError, "internal_error", "An unexpected error occurred")
+		writeServiceError(c, err)
 		return
 	}
 
@@ -278,7 +278,7 @@ func (h *HousingHandler) AssignHousekeeper(c *gin.Context) {
 		return
 	}
 
-	assignment, err := h.cleaning.AssignHousekeeper(c.Request.Context(), req.UserId, req.ResidenceId)
+	assignment, err := h.cleaning.AssignHousekeeper(c.Request.Context(), accountFrom(c), req.UserId, req.ResidenceId)
 	if err != nil {
 		respondAssignmentError(c, err)
 		return
@@ -308,6 +308,39 @@ func respondAssignmentError(c *gin.Context, err error) {
 				Code:    "unknown_residence",
 				Message: "residence does not exist",
 			}})
+	case errors.Is(err, model.ErrAssignmentUserNotFound):
+		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
+			"Unknown user", []FieldError{{
+				Field:   "userId",
+				Code:    "unknown_user",
+				Message: "no identity user with this id",
+			}})
+	case errors.Is(err, model.ErrAssignmentUserNotOperator):
+		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
+			"Target is not a housekeeper operator", []FieldError{{
+				Field:   "userId",
+				Code:    "invalid_operator",
+				Message: "user must have role=worker and worker_role=housekeeper_operator",
+			}})
+	case errors.Is(err, model.ErrAssignmentUserInactive):
+		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
+			"Target is not active", []FieldError{{
+				Field:   "userId",
+				Code:    "inactive_user",
+				Message: "user must be active",
+			}})
+	case errors.Is(err, model.ErrAssignmentCampusMismatch):
+		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
+			"Target and residence are on different campuses", []FieldError{{
+				Field:   "userId",
+				Code:    "campus_mismatch",
+				Message: "operator and residence must belong to the same campus",
+			}})
+	case errors.Is(err, model.ErrAssignmentResidenceForbidden):
+		RespondProblem(c, http.StatusForbidden, "forbidden", "Residence belongs to another campus")
+	case errors.Is(err, model.ErrDirectoryUnavailable), errors.Is(err, model.ErrDirectoryMisconfigured):
+		RespondProblem(c, http.StatusServiceUnavailable, "identity_unavailable",
+			"Cannot validate the operator against Identity right now")
 	case errors.Is(err, model.ErrInvalidInput):
 		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
 			"Invalid input", []FieldError{{Field: "_", Code: "invalid_input"}})
@@ -349,16 +382,18 @@ func toCleaningShiftResponse(s *model.CleaningShift) CleaningShift {
 
 func toCleaningTaskResponse(t *model.CleaningTask) CleaningTask {
 	return CleaningTask{
-		Id:                t.ID,
-		ShiftId:           t.ShiftID,
-		DormUnitId:        t.DormUnitID,
-		CleaningRequestId: t.CleaningRequestID,
-		TaskOrder:         t.TaskOrder,
-		Status:            CleaningTaskStatus(t.Status),
-		CompletedAt:       t.CompletedAt,
-		Notes:             t.Notes,
-		CreatedAt:         t.CreatedAt,
-		UpdatedAt:         t.UpdatedAt,
+		Id:                    t.ID,
+		ShiftId:               t.ShiftID,
+		DormUnitId:            t.DormUnitID,
+		CleaningRequestId:     t.CleaningRequestID,
+		TaskOrder:             t.TaskOrder,
+		Status:                CleaningTaskStatus(t.Status),
+		StartedAt:             t.StartedAt,
+		CompletedAt:           t.CompletedAt,
+		ActualDurationSeconds: t.ActualDurationSeconds,
+		Notes:                 t.Notes,
+		CreatedAt:             t.CreatedAt,
+		UpdatedAt:             t.UpdatedAt,
 	}
 }
 

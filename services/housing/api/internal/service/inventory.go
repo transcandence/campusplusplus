@@ -20,10 +20,11 @@ func (s *Inventory) ListResidences(ctx context.Context, acct model.Account, camp
 	if !acct.CanReadInventory() {
 		return nil, model.Forbidden("housing manager or supervisor only")
 	}
-	if acct.CampusID != 0 {
-		campus := acct.CampusID
-		campusID = &campus
+	if err := acct.RequireCampus(); err != nil {
+		return nil, err
 	}
+	campus := acct.CampusID
+	campusID = &campus
 	return s.inventory.ListResidences(ctx, campusID)
 }
 
@@ -31,10 +32,11 @@ func (s *Inventory) ListDormUnits(ctx context.Context, acct model.Account, f mod
 	if !acct.CanReadInventory() {
 		return nil, model.Forbidden("housing manager or supervisor only")
 	}
-	if acct.CampusID != 0 {
-		campus := acct.CampusID
-		f.CampusID = &campus
+	if err := acct.RequireCampus(); err != nil {
+		return nil, err
 	}
+	campus := acct.CampusID
+	f.CampusID = &campus
 	if f.UnitType != nil && !isValidUnitType(*f.UnitType) {
 		return nil, model.Invalid("unitType", "unknown_unit_type", "unknown dorm unit type")
 	}

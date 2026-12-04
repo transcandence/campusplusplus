@@ -35,22 +35,43 @@ func NewIdentity(addr, token string, timeout time.Duration) (*Identity, error) {
 
 func (c *Identity) Close() error { return c.conn.Close() }
 
-func (c *Identity) Gender(ctx context.Context, studentID int64) (string, error) {
+// Lookup returns the Identity user record needed by housing authorization
+// decisions. Despite its historical name, GetStudent resolves any Identity
+// user id; the response carries role, worker_role, status and campus_id.
+func (c *Identity) Lookup(ctx context.Context, userID int64) (*model.DirectoryUser, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
-	resp, err := c.client.GetStudent(ctx, &identityv1.GetStudentRequest{StudentId: studentID})
+	resp, err := c.client.GetStudent(ctx, &identityv1.GetStudentRequest{StudentId: userID})
 	if err != nil {
 		switch status.Code(err) {
 		case codes.NotFound, codes.InvalidArgument:
-			return "", model.ErrStudentNotFound
+			return nil, model.ErrStudentNotFound
 		case codes.Unauthenticated, codes.PermissionDenied:
-			return "", model.ErrDirectoryMisconfigured
+			return nil, model.ErrDirectoryMisconfigured
 		case codes.Unavailable, codes.DeadlineExceeded:
-			return "", model.ErrDirectoryUnavailable
+			return nil, model.ErrDirectoryUnavailable
 		default:
-			return "", fmt.Errorf("identity get student %d: %w", studentID, err)
+			return nil, fmt.Errorf("identity get user %d: %w", userID, err)
 		}
 	}
-	return resp.GetGender(), nil
+	if resp.GetId() == 0 {
+		return nil, model.ErrStudentNotFound
+	}
+	return &model.DirectoryUser{
+		ID:         resp.GetId(),
+		Gender:     resp.GetGender(),
+		CampusID:   resp.GetCampusId(),
+		Role:       resp.GetRole(),
+		WorkerRole: resp.GetWorkerRole(),
+		Status:     resp.GetStatus(),
+	}, nil
+}
+
+func (c *Identity) Gender(ctx context.Context, studentID int64) (string, error) {
+	user, err := c.Lookup(ctx, studentID)
+	if err != nil {
+		return "", err
+	}
+	return user.Gender, nil
 }
