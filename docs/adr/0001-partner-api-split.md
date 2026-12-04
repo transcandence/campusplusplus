@@ -102,7 +102,7 @@ place:
 Partner ──X-API-Key──▶ API gateway
                         │ hash + in-memory cache (30–60 s)
                         │ miss → POST identity /identity/internal/partner-keys/introspect
-                        │        (X-Internal-Token from infra/compose/secrets/internal_token)
+                        │        (X-Internal-Api-Token from infra/compose/secrets/internal_api_token)
                         ▼
                   X-Partner-Company-Id / X-Partner-Campus-Id / X-Partner-Key-Id
                         │
@@ -212,7 +212,7 @@ not on this branch:
 | `POST /housing/housekeeper-assignments` | bearer JWT, `housing_manager` | `{userId, residenceId}` |
 
 That branch has no `PUT`/`DELETE` assignment routes and no
-`X-Internal-Token`. Merge it (and add move/release routes there if needed)
+`X-Internal-Api-Token`. Merge it (and add move/release routes there if needed)
 rather than duplicating assignment logic in Identity.
 
 ### 6. Registration boundary
