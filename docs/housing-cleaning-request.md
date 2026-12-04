@@ -186,8 +186,9 @@ RETURNING id, dorm_unit_id, student_id, stay_id, scheduled_date, slot,
 | `23503` (FK résidence) | `ErrResidenceNotFound` |
 | `23514` / classe `22` | `ErrInvalidInput` |
 
-> `assignHousekeeper` ne peut pas vérifier le `worker_role` de la cible avec le JWT du manager.
-> Le roster est traité comme **input de confiance** ; un futur endpoint interne Identity devra le valider.
+> `assignHousekeeper` valide la cible via `InternalIdentityService/GetStudent` avant insertion :
+> existence, `role=worker`, `worker_role=housekeeper_operator`, statut `active`, et campus identique
+> à celui de la résidence. Le manager ne peut assigner que dans son propre campus.
 
 ---
 
@@ -373,5 +374,5 @@ Résultat :
 - **Semaine ISO** : calculée sur `scheduled_date`, pas sur `created_at`.
 - **Quota** : par unité et par semaine, pas par étudiant.
 - **Index manquant** : `cleaning_shifts(campus_id)` pour le scope superviseur ; à ajouter si le volume l'exige.
-- **`assignHousekeeper`** : le `worker_role` de la cible n'est pas vérifié (roster de confiance).
+- **`assignHousekeeper`** : la cible est validée via Identity (rôle, `worker_role`, statut, campus) avant insertion.
 - **Stubs 501** : les autres endpoints existent dans `ServerInterface` mais ne sont pas fonctionnels.

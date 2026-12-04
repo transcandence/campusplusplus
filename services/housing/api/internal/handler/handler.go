@@ -20,10 +20,10 @@ type CleaningService interface {
 	ListCleaningRequests(ctx context.Context, studentID int64) ([]model.CleaningRequest, error)
 	ListShiftsForOperator(ctx context.Context, operatorID int64, date *time.Time) ([]model.CleaningShift, error)
 	ListTasksForOperator(ctx context.Context, operatorID int64, filter model.TaskFilter) ([]model.CleaningTask, error)
-	ListTasksForSupervisor(ctx context.Context, campusID int64, filter model.TaskFilter) ([]model.CleaningTask, error)
+	ListTasksForSupervisor(ctx context.Context, acct model.Account, filter model.TaskFilter) ([]model.CleaningTask, error)
 	StartTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
 	CompleteTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
-	AssignHousekeeper(ctx context.Context, userID, residenceID int64) (*model.HousekeeperAssignment, error)
+	AssignHousekeeper(ctx context.Context, acct model.Account, userID, residenceID int64) (*model.HousekeeperAssignment, error)
 }
 
 type StayService interface {

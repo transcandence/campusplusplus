@@ -1,8 +1,15 @@
 // Package service provides functionality for service.
 package service
 
-import "context"
+import (
+	"context"
 
+	"github.com/transcandence/campusplusplus/services/housing/api/internal/model"
+)
+
+// StudentDirectory is the narrow Identity dependency used to validate a
+// student before a stay is created or checked in. Defined on the consumer
+// side so tests can provide a fake without a gRPC connection.
 type StudentDirectory interface {
-	Gender(ctx context.Context, studentID int64) (string, error)
+	Lookup(ctx context.Context, userID int64) (*model.DirectoryUser, error)
 }

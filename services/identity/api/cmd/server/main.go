@@ -25,6 +25,7 @@ import (
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/partner"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/repository"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/service"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
 )
@@ -105,6 +106,8 @@ func run() error {
 	router.Use(gin.Logger())
 	router.Use(handler.RequestIDMiddleware())
 	router.Use(handler.CORSMiddleware())
+	router.Use(handler.Metrics())
+
 	router.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
@@ -113,6 +116,8 @@ func run() error {
 	// security scheme declared in the OpenAPI spec: the generated handler wrapper
 	// sets InternalApiTokenScopes and InternalApiTokenMiddleware enforces X-Internal-Api-Token.
 	// Do not register internal routes without that middleware.
+	router.GET("/metrics", gin.WrapH(promhttp.Handler()))
+	
 	handler.RegisterHandlersWithOptions(router, authHandler, handler.GinServerOptions{
 		BaseURL: "",
 		Middlewares: []handler.MiddlewareFunc{

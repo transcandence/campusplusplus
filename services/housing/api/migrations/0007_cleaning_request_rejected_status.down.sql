@@ -1,0 +1,4 @@
+-- PostgreSQL cannot remove a value from an enum without recreating the type.
+-- The value is harmless if it remains; 0008's down migration converts any
+-- rejected rows back to cancelled.
+-- no-op

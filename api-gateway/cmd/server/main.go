@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/config"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/middleware"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/partnercache"
@@ -44,10 +45,14 @@ func main() {
 		Limiter: ratelimit.New(cfg.PartnerRateLimitPerMin, cfg.PartnerRateLimitPerMin, 0, nil),
 	}
 	partnerProxy := middleware.PartnerAuth(partnerDeps, protectedProxy)
+	metricsProxy := middleware.Metrics(partnerProxy)
+	mux := http.NewServeMux()
+	mux.Handle("GET /metrics", promhttp.Handler())
+	mux.Handle("/", metricsProxy)
 
 	server := &http.Server{
 		Addr:              cfg.Port,
-		Handler:           partnerProxy,
+		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,

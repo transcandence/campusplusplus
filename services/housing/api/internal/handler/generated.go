@@ -22,6 +22,7 @@ const (
 	CleaningRequestStatusCancelled CleaningRequestStatus = "cancelled"
 	CleaningRequestStatusCompleted CleaningRequestStatus = "completed"
 	CleaningRequestStatusPending   CleaningRequestStatus = "pending"
+	CleaningRequestStatusRejected  CleaningRequestStatus = "rejected"
 	CleaningRequestStatusScheduled CleaningRequestStatus = "scheduled"
 )
 
@@ -134,17 +135,23 @@ type CleaningSlot string
 
 // CleaningTask defines model for CleaningTask.
 type CleaningTask struct {
+	// ActualDurationSeconds Seconds between `startedAt` and `completedAt`; null when unknown.
+	ActualDurationSeconds *int `json:"actualDurationSeconds"`
+
 	// CleaningRequestId Null for common-area tasks.
-	CleaningRequestId *int64             `json:"cleaningRequestId"`
-	CompletedAt       *time.Time         `json:"completedAt"`
-	CreatedAt         time.Time          `json:"createdAt"`
-	DormUnitId        int64              `json:"dormUnitId"`
-	Id                int64              `json:"id"`
-	Notes             *string            `json:"notes"`
-	ShiftId           int64              `json:"shiftId"`
-	Status            CleaningTaskStatus `json:"status"`
-	TaskOrder         int                `json:"taskOrder"`
-	UpdatedAt         time.Time          `json:"updatedAt"`
+	CleaningRequestId *int64     `json:"cleaningRequestId"`
+	CompletedAt       *time.Time `json:"completedAt"`
+	CreatedAt         time.Time  `json:"createdAt"`
+	DormUnitId        int64      `json:"dormUnitId"`
+	Id                int64      `json:"id"`
+	Notes             *string    `json:"notes"`
+	ShiftId           int64      `json:"shiftId"`
+
+	// StartedAt When the operator moved the task to `in_progress`.
+	StartedAt *time.Time         `json:"startedAt"`
+	Status    CleaningTaskStatus `json:"status"`
+	TaskOrder int                `json:"taskOrder"`
+	UpdatedAt time.Time          `json:"updatedAt"`
 }
 
 // CleaningTaskStatus defines model for CleaningTaskStatus.
@@ -290,6 +297,9 @@ type Forbidden = Problem
 
 // NotFound defines model for NotFound.
 type NotFound = Problem
+
+// ServiceUnavailable defines model for ServiceUnavailable.
+type ServiceUnavailable = Problem
 
 // Unauthorized defines model for Unauthorized.
 type Unauthorized = Problem
