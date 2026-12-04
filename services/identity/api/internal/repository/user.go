@@ -171,6 +171,24 @@ func (r *UserRepository) FindByID(ctx context.Context, id int64) (*model.User, e
 	return &u, nil
 }
 
+// GetAuthState returns the user's current role, status, and whether they are
+// soft-deleted, for per-request authorization checks. It is a single indexed
+// primary-key lookup.
+func (r *UserRepository) GetAuthState(ctx context.Context, id int64) (model.Role, model.Status, bool, error) {
+	const query = `SELECT role, status, deleted_at IS NOT NULL FROM users WHERE id = $1`
+	var role model.Role
+	var status model.Status
+	var deleted bool
+	err := r.pool.QueryRow(ctx, query, id).Scan(&role, &status, &deleted)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", "", false, model.ErrUserNotFound
+		}
+		return "", "", false, fmt.Errorf("user repo get auth state: %w", err)
+	}
+	return role, status, deleted, nil
+}
+
 func (r *UserRepository) FindMeByID(ctx context.Context, userID int64) (*model.UserMe, error) {
 	const query = `
 		SELECT u.id, COALESCE(u.email::text, ''), u.first_name, u.last_name, u.affiliation, u.role, u.worker_role, u.status, c.code, u.created_at

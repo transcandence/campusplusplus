@@ -40,6 +40,18 @@ func (s *AuthService) GetUser(ctx context.Context, actorRole model.Role, id int6
 	return s.userRepo.FindAdminByID(ctx, id)
 }
 
+// FindAdminByID exposes the current DB state of a user for the admin authz
+// gate (used to reject stale JWT role claims after demotion/suspension).
+func (s *AuthService) FindAdminByID(ctx context.Context, id int64) (*model.UserAdminView, error) {
+	return s.userRepo.FindAdminByID(ctx, id)
+}
+
+// GetAuthState exposes the current role/status/deleted state of a user for
+// per-request authorization (middleware).
+func (s *AuthService) GetAuthState(ctx context.Context, id int64) (model.Role, model.Status, bool, error) {
+	return s.userRepo.GetAuthState(ctx, id)
+}
+
 // CreateUser creates a user with any role (admin only).
 func (s *AuthService) CreateUser(ctx context.Context, actorRole model.Role, input model.AdminCreateUserInput) (*model.UserAdminView, error) {
 	if !model.IsAdmin(actorRole) {
