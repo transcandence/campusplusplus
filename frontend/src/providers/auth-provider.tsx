@@ -28,6 +28,7 @@ type AuthContextType = {
   isLoading: boolean;
   login: (credentials: Credentials) => Promise<void>;
   logout: () => Promise<void>;
+  updateUser: (user: User) => void;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -53,58 +54,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    let active = true;
 
-    async function checkAuth() {
+    async function checkAuth() 
+    {
       if (!getAccessToken() && !hasSessionHint()) {
-        if (active) 
-        {
           setUser(null);
           setIsLoading(false);
-        }
-        return;
+          return;
       }
 
       try {
         if (!getAccessToken()) 
         {
-          await identityApi.refresh();
           await refreshSessionOnce();
         }
 
-        if (!active) {
-          return;
-        }
-
-        const currentUser = await identityApi.getMe();
-
-        if (active) 
-        {
-          setUser(currentUser);
-        }
+        const currentUser = await identityApi.getMe();      
+        setUser(currentUser);
       } 
-      catch 
-      {
+      catch {
         clearTokens();
-        if (active) 
-        {
-          clearTokens();
           setUser(null);
-        }
       } 
-      finally 
-      {
-        if (active) {
+      finally {
           setIsLoading(false);
-        }
       }
     }
 
     checkAuth();
-
-    return () => {
-      active = false;
-    };
   }, []);
 
   async function login(credentials: Credentials) {
@@ -113,7 +90,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const currentUser = await identityApi.getMe();
       setUser(currentUser);
-    } catch (error) 
+    } 
+    catch (error) 
     {
       setUser(null);
       throw error;
@@ -138,6 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isLoading,
         login,
         logout,
+        updateUser: setUser,
       }}
     >
       {children}
