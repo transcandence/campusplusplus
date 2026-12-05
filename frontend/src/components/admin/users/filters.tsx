@@ -28,7 +28,8 @@ function SelectFilter({
     <label className="flex flex-col gap-1 text-sm">
       <span className="text-muted-foreground">{label}</span>
       <select
-        className="h-9 rounded-md border border-border bg-background px-2 text-foreground"
+        className="h-9 rounded-md border border-border bg-background px-2 text-foreground outline-none focus:ring-1 focus:ring-ring"
+        style={{ accentColor: "var(--foreground)" }}
         value={value}
         onChange={(event) => {
           const next = { ...filterValues };
