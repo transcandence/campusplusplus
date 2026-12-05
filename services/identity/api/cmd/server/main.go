@@ -90,7 +90,7 @@ func run() error {
 		cfg.JWTRefreshTTL,
 		cfg.MaxActiveSessions,
 	)
-	authHandler := handler.NewAuthHandler(authService, publicKey)
+	authHandler := handler.NewAuthHandler(authService, publicKey, cfg.CookieSecure ,cfg.JWTRefreshTTL,)
 
 	if cfg.Env == "prod" {
 		gin.SetMode(gin.ReleaseMode)

@@ -19,10 +19,10 @@ info:
     ## Tokens
     - **Access token**: short-lived JWT (600 seconds / 10 minutes), sent as
       `Authorization: Bearer <token>` on every authenticated request.
-    - **Refresh token**: opaque, long-lived (30 days), returned by
-      `/auth/login` and `/auth/refresh` in the JSON body. It is rotated on
-      every successful refresh; the old token is invalidated immediately.
-      Store it in the most restrictive storage available. Do not log it.
+    - **Refresh token**: opaque, long-lived (30 days), stored in an HTTP-only
+      cookie. It is rotated on every successful refresh; the old token is
+      invalidated immediately. The refresh token is never returned in JSON.
+      Do not log it.
 
     ## Refresh failures
     Any failure to refresh (unknown, expired, revoked, reused, or an account
@@ -102,6 +102,7 @@ paths:
           $ref: "#/components/responses/ValidationError"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+
   /identity/auth/login:
     post:
       tags: [Auth]
@@ -109,7 +110,8 @@ paths:
       summary: Log in with email and password
       description: |
         Verifies credentials and opens a session. Returns a short-lived access
-        token and a long-lived refresh token.
+        token in the JSON response and sets a long-lived refresh token in an
+        HTTP-only cookie.
 
         Email matching is **case-insensitive** (`Sara@campus.ma` and
         `sara@campus.ma` reach the same account).
@@ -148,7 +150,6 @@ paths:
                     accessToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
                     tokenType: Bearer
                     expiresIn: 600
-                    refreshToken: 7f3c1e9a4b2d8f6e0c5a1b3d9e7f2a4c6b8d0e1f3a5c7b9d2e4f6a8c0b1d3e5f
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -188,9 +189,14 @@ paths:
       operationId: refresh
       summary: Exchange a refresh token for new tokens
       description: |
-        Rotates the refresh token and issues a new access token. The old
-        refresh token is invalidated on success; the new refresh token is
-        returned in the body and must replace the old one client-side.
+        Rotates the refresh token and issues a new access token.
+
+        The refresh token is read from an HTTP-only cookie and rotated on
+        success. The new refresh token is sent through the `Set-Cookie`
+        response header. The old refresh token is invalidated immediately.
+
+        The client must send requests with credentials enabled so the browser
+        includes the refresh cookie.
 
         Failures are intentionally generic: an unknown, expired, revoked, or
         reused refresh token, and a refresh for a `pending_verification` or
@@ -226,7 +232,6 @@ paths:
                     accessToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
                     tokenType: Bearer
                     expiresIn: 600
-                    refreshToken: 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b
         "401":
           description: |
             The refresh token is unknown, expired, revoked, reused, or belongs
@@ -664,7 +669,7 @@ components:
           maxLength: 72
         userType:
           type: string
-          enum: [student, guest]
+          enum: [student, worker]
           description: |
             Self-registration roles only. Worker accounts (housekeeper
             operators, supervisors, housing managers), staff and admin are
@@ -720,7 +725,8 @@ components:
 
     TokenResponse:
       type: object
-      required: [accessToken, tokenType, expiresIn, refreshToken]
+      required: [accessToken, tokenType, expiresIn]
+      additionalProperties: false
       properties:
         accessToken:
           type: string
@@ -735,15 +741,6 @@ components:
           type: integer
           description: Access-token lifetime in seconds.
           example: 600
-        refreshToken:
-          type: string
-          description: |
-            Long-lived opaque refresh token (30 days). Rotated on every
-            successful `/auth/refresh`; the old token is invalidated
-            immediately. The current deployment returns it in the response
-            body. Store it in the most restrictive storage available (in a
-            browser: `sessionStorage` at most, never `localStorage`; on
-            mobile: the OS keychain). Do not log it.
 
     UserMe:
       type: object
