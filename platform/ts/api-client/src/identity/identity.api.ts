@@ -39,18 +39,8 @@ export function createIdentityApi(http: HttpClient) {
       return tokens;
     },
     
-    async refresh(): Promise<TokenResponse> {
-    const tokens = await http.request<TokenResponse>(
-    "/identity/auth/refresh",
-    {
-      method: "POST",
-      credentials: "include",
-    },
-    false,
-    );
-
-    http.setTokens(tokens);
-    return tokens;
+    refresh(): Promise<TokenResponse> {
+      return http.refresh();
     },
 
     getMe(): Promise<UserMe> 
