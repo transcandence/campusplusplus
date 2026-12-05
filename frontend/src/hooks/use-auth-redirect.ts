@@ -18,11 +18,16 @@ export function useAuthRedirect({
   const { isAuthenticated, isLoading } = useAuth();
 
   useEffect(() => {
-    if (isLoading) return;
+    if (isLoading) 
+      return;
 
-    if (whenAuthenticated && isAuthenticated) {
+    if (whenAuthenticated && isAuthenticated)
+    {
       router.replace(whenAuthenticated);
-    } else if (whenUnauthenticated && !isAuthenticated) {
+    }
+    else if
+     (whenUnauthenticated && !isAuthenticated) 
+    {
       router.replace(whenUnauthenticated);
     }
   }, [
@@ -34,9 +39,7 @@ export function useAuthRedirect({
   ]);
 
   const shouldWait =
-    isLoading ||
-    (Boolean(whenAuthenticated) && isAuthenticated) ||
+    isLoading || (Boolean(whenAuthenticated) && isAuthenticated) ||
     (Boolean(whenUnauthenticated) && !isAuthenticated);
-
   return { isLoading, isAuthenticated, shouldWait };
 }

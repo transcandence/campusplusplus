@@ -1,32 +1,22 @@
 "use client";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
-
 import AuthHeader from "@/components/auth/login-header/auth-header";
 import AuthFooter from "@/components/auth/page-footer/auth-footer";
-import { useAuth } from "@/providers/auth-provider";
+import { useAuthRedirect } from "@/hooks/use-auth-redirect";
+
 
 import styles from "./page.module.css";
 
 export default function AccommodationPage() {
-  const router = useRouter();
-  const { isAuthenticated, isLoading } = useAuth();
 
-  useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
-      router.replace("/login");
+  const { shouldWait } = useAuthRedirect({
+  whenUnauthenticated: "/login",
+    });
+
+    if (shouldWait) {
+            return <p>Loading...</p>;
     }
-  }, [isLoading, isAuthenticated, router]);
-
-  if (isLoading) {
-    return <p className={styles.message}>Loading...</p>;
-  }
-
-  if (!isAuthenticated) return null;
-
-  // Temporary frontend data
-  const stay = {
+    const stay = {
     status: "Active",
     dormUnitId: "DORM-A-204",
     startDate: "2026-09-01",

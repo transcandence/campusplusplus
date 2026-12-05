@@ -1,35 +1,56 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { CheckCircle2, LoaderCircle, ArrowRight } from "lucide-react";
 
 import AuthHeader from "@/components/auth/login-header/auth-header";
 import AuthFooter from "@/components/auth/page-footer/auth-footer";
-import { useAuth } from "@/providers/auth-provider";
+import { useAuthRedirect } from "@/hooks/use-auth-redirect";
+
+import { housingApi } from "@/lib/auth/api";
 
 import styles from "./page.module.css";
 
 type CleaningSlot = "morning" | "afternoon";
 
 export default function CleaningRequestPage() {
-  const [slot, setSlot] = useState<CleaningSlot>("morning");
+
+    const [slot, setSlot] = useState<CleaningSlot>("morning");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSubmitted, setIsSubmitted] = useState(false);
+  const [error, setError] = useState("");
 
   const router = useRouter();
-  const { isAuthenticated, isLoading } = useAuth();
 
-  useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
-      router.replace("/login");
+  const { shouldWait } = useAuthRedirect({
+        whenUnauthenticated: "/login",
+    });
+
+  async function handleSubmit() {
+    setIsSubmitting(true);
+    setError("");
+
+    try {
+      await housingApi.createCleaningRequest({ slot });
+
+      setIsSubmitted(true);
+    } catch (err) 
+    {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong. Please try again.",
+      );
+    } 
+    finally {
+      setIsSubmitting(false);
     }
-  }, [isLoading, isAuthenticated, router]);
-
-  if (isLoading) {
-    return <main className={styles.container}>Loading...</main>;
   }
 
-  if (!isAuthenticated) {
-    return null;
+  if (shouldWait) {
+    return <main className={styles.container}>Loading...</main>;
   }
 
   return (
@@ -43,35 +64,79 @@ export default function CleaningRequestPage() {
         </div>
 
         <section className={styles.card}>
-          <h2>Select a cleaning slot</h2>
+          {isSubmitted ? (
+            <div className={styles.successState}>
+              <CheckCircle2 size={48} />
 
-          <div className={styles.slots}>
-            <button
-              type="button"
-              className={`${styles.slot} ${
-                slot === "morning" ? styles.selected : ""
-              }`}
-              onClick={() => setSlot("morning")}
-            >
-              <span>Morning</span>
-              <small>Morning cleaning slot</small>
-            </button>
+              <h2>Request Submitted!</h2>
 
-            <button
-              type="button"
-              className={`${styles.slot} ${
-                slot === "afternoon" ? styles.selected : ""
-              }`}
-              onClick={() => setSlot("afternoon")}
-            >
-              <span>Afternoon</span>
-              <small>Afternoon cleaning slot</small>
-            </button>
-          </div>
+              <p>
+                Your cleaning request has been successfully submitted.
+                You can now view its status in your cleaning requests.
+              </p>
 
-          <button type="button" className={styles.submitButton}>
-            Submit Request
-          </button>
+              <button
+                type="button"
+                className={styles.submitButton}
+                onClick={() => router.push("/cleaning/requests")}
+              >
+                View My Requests
+                <ArrowRight size={18} />
+              </button>
+            </div>
+          ) : (
+            <>
+              <h2>Select a cleaning slot</h2>
+
+              <div className={styles.slots}>
+                <button
+                  type="button"
+                  className={`${styles.slot} ${
+                    slot === "morning" ? styles.selected : ""
+                  }`}
+                  onClick={() => setSlot("morning")}
+                  disabled={isSubmitting}
+                >
+                  <span>Morning</span>
+                  <small>Morning cleaning slot</small>
+                </button>
+
+                <button
+                  type="button"
+                  className={`${styles.slot} ${
+                    slot === "afternoon" ? styles.selected : ""
+                  }`}
+                  onClick={() => setSlot("afternoon")}
+                  disabled={isSubmitting}
+                >
+                  <span>Afternoon</span>
+                  <small>Afternoon cleaning slot</small>
+                </button>
+              </div>
+
+              {error && (
+                <p role="alert" className={styles.error}>
+                  {error}
+                </p>
+              )}
+
+              <button
+                type="button"
+                className={styles.submitButton}
+                onClick={handleSubmit}
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? (
+                  <>
+                    <LoaderCircle size={18} className={styles.spinner} />
+                    Submitting...
+                  </>
+                ) : (
+                  "Submit Request"
+                )}
+              </button>
+            </>
+          )}
         </section>
       </main>
 

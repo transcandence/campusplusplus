@@ -2,13 +2,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 
 import AuthHeader from "@/components/auth/login-header/auth-header";
 import AuthFooter from "@/components/auth/page-footer/auth-footer";
-import { useAuth } from "@/providers/auth-provider";
+import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 
 import styles from "./page.module.css";
 
@@ -59,23 +57,18 @@ const statusLabels: Record<CleaningRequestStatus, string> = {
 };
 
 export default function CleaningRequestsPage() {
-  const router = useRouter();
-  const { isAuthenticated, isLoading } = useAuth();
+ 
+    const { shouldWait } = useAuthRedirect({
+        whenUnauthenticated: "/login",
+    });
 
-  useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
-      router.replace("/login");
+    if (shouldWait) 
+    {
+        return <p className={styles.message}>Loading...</p>;
     }
-  }, [isLoading, isAuthenticated, router]);
-
-  if (isLoading) {
-    return <p className={styles.message}>Loading...</p>;
-  }
-
-  if (!isAuthenticated) return null;
 
   return (
-    <div className={styles.page}>
+    <>
       <AuthHeader variant="solid" />
 
       <main className={styles.container}>
@@ -146,6 +139,6 @@ export default function CleaningRequestsPage() {
       </main>
 
       <AuthFooter />
-    </div>
+    </>
   );
 }
