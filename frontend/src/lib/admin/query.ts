@@ -31,8 +31,12 @@ export function buildListQuery(params: ListParams): URLSearchParams
 
   if (params.pagination)
   {
-    search.set("page", String(params.pagination.page));
-    search.set("pageSize", String(params.pagination.perPage));
+    // The backend accepts pageSize 1..100; clamp so stray large requests
+    // (e.g. an exporter asking for 1000) don't fail with a 422.
+    const page = Math.max(params.pagination.page, 1);
+    const perPage = Math.min(Math.max(params.pagination.perPage, 1), 100);
+    search.set("page", String(page));
+    search.set("pageSize", String(perPage));
   }
 
   if (params.sort)
