@@ -126,15 +126,26 @@ export default function LoginForm() {
     try {
       setLoading(true);
 
-      const loggedUser = await identityApi.login(payload);
-      console.log("Logged user:", loggedUser);
+      await identityApi.login(payload);
 
       setSuccess("You have logged in successfully!");
       form.reset();
 
-      // Return the user to the admin panel if they were sent here from
-      // there (Decision 8B); otherwise go home.
-      router.replace(safeNextPath(window.location.search));
+      // Return to an explicit safe target (e.g. /login?next=/admin) when one
+      // was provided (Decision 8B). Otherwise land admins on the admin panel
+      // and everyone else on the home page.
+      const next = new URLSearchParams(window.location.search).get("next");
+      if (next) {
+        router.replace(safeNextPath(window.location.search));
+        return;
+      }
+
+      try {
+        const me = await identityApi.getMe();
+        router.replace(me.role === "admin" ? "/admin" : "/");
+      } catch {
+        router.replace("/");
+      }
     } catch (err) {
       console.error("Login error:", err);
 
