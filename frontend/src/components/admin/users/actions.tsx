@@ -1,0 +1,156 @@
+"use client";
+
+import { useState } from "react";
+import { Trash } from "lucide-react";
+import {
+  useDelete,
+  useGetIdentity,
+  useNotify,
+  useRecordContext,
+  useRedirect,
+  useRefresh,
+  useUpdate,
+} from "ra-core";
+
+import { Confirm } from "@/components/admin/confirm";
+import { EditButton } from "@/components/admin/edit-button";
+import { Button } from "@/components/ui/button";
+import { toProblemDetails } from "@/lib/utils/problem-details";
+
+/** True when the record being acted on is the logged-in account. */
+function useIsSelf(): boolean {
+  const record = useRecordContext();
+  const { identity } = useGetIdentity();
+
+  return !!record && !!identity && record.id === identity.id;
+}
+
+export function UserDeleteButton() {
+  const record = useRecordContext();
+  const notify = useNotify();
+  const redirect = useRedirect();
+  const refresh = useRefresh();
+  const isSelf = useIsSelf();
+  const [open, setOpen] = useState(false);
+  const [deleteOne, { isPending }] = useDelete("users");
+
+  if (!record) {
+    return null;
+  }
+
+  if (isSelf) {
+    return (
+      <Button variant="outline" disabled title="You cannot delete your own account">
+        <Trash /> Delete
+      </Button>
+    );
+  }
+
+  const handleDelete = () => {
+    deleteOne(
+      "users",
+      { id: record.id, previousData: record },
+      {
+        mutationMode: "pessimistic",
+        onSuccess: () => {
+          setOpen(false);
+          notify("User deleted", { type: "success" });
+          redirect("list", "users");
+          refresh();
+        },
+        onError: (error) => {
+          setOpen(false);
+          notify(toProblemDetails(error).message, { type: "error" });
+        },
+      },
+    );
+  };
+
+  return (
+    <>
+      <Button variant="destructive" onClick={() => setOpen(true)}>
+        <Trash /> Delete
+      </Button>
+      <Confirm
+        isOpen={open}
+        title="Delete this user?"
+        content="The account will be soft-deleted and all its sessions revoked."
+        onConfirm={handleDelete}
+        onClose={() => setOpen(false)}
+        loading={isPending}
+        confirmColor="warning"
+      />
+    </>
+  );
+}
+
+export function UserSuspendButton() {
+  const record = useRecordContext();
+  const notify = useNotify();
+  const refresh = useRefresh();
+  const isSelf = useIsSelf();
+  const [update, { isPending }] = useUpdate("users");
+
+  if (!record) {
+    return null;
+  }
+
+  const suspended = record.status === "suspended";
+  const label = suspended ? "Reactivate" : "Suspend";
+
+  if (isSelf) {
+    return (
+      <Button variant="outline" disabled title="You cannot suspend your own account">
+        {label}
+      </Button>
+    );
+  }
+
+  const handleClick = () => {
+    update(
+      "users",
+      {
+        id: record.id,
+        data: { status: suspended ? "active" : "suspended" },
+        previousData: record,
+      },
+      {
+        mutationMode: "pessimistic",
+        onSuccess: () => {
+          notify(suspended ? "User reactivated" : "User suspended", {
+            type: "success",
+          });
+          refresh();
+        },
+        onError: (error) => {
+          notify(toProblemDetails(error).message, { type: "error" });
+        },
+      },
+    );
+  };
+
+  return (
+    <Button variant="outline" onClick={handleClick} disabled={isPending}>
+      {label}
+    </Button>
+  );
+}
+
+export function UserShowActions() {
+  return (
+    <div className="flex gap-2">
+      <EditButton />
+      <UserSuspendButton />
+      <UserDeleteButton />
+    </div>
+  );
+}
+
+export function UserEditActions() {
+  return (
+    <div className="flex gap-2">
+      <UserSuspendButton />
+      <UserDeleteButton />
+    </div>
+  );
+}
