@@ -1,7 +1,9 @@
 /* Admin-only theme. Imported exclusively by app/admin/layout.tsx so the
    kit's colors and base rules never leak into the marketing/auth pages. */
 
-.admin-root {
+/* Defined globally (not on .admin-root) because dialogs/selects/popovers
+   render in a portal under <body>, outside the .admin-root wrapper. */
+:root {
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -36,8 +38,8 @@
   --sidebar-ring: oklch(0.708 0 0);
 }
 
-/* The kit toggles .dark on <html>, so match it as an ancestor. */
-.dark .admin-root {
+/* The kit toggles .dark on <html>, so this covers portals too. */
+.dark {
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
