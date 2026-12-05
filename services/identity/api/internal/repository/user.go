@@ -171,9 +171,6 @@ func (r *UserRepository) FindByID(ctx context.Context, id int64) (*model.User, e
 	return &u, nil
 }
 
-// GetAuthState returns the user's current role, status, and whether they are
-// soft-deleted, for per-request authorization checks. It is a single indexed
-// primary-key lookup.
 func (r *UserRepository) GetAuthState(ctx context.Context, id int64) (model.Role, model.Status, bool, error) {
 	const query = `SELECT role, status, deleted_at IS NOT NULL FROM users WHERE id = $1`
 	var role model.Role

@@ -12,7 +12,6 @@ import (
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/model"
 )
 
-// ListUsers returns a page of users for an admin.
 func (s *AuthService) ListUsers(ctx context.Context, actorRole model.Role, f model.ListUsersFilter) ([]model.UserAdminView, int, error) {
 	if !model.IsAdmin(actorRole) {
 		return nil, 0, model.ErrForbidden
@@ -32,7 +31,6 @@ func (s *AuthService) ListUsers(ctx context.Context, actorRole model.Role, f mod
 	return s.userRepo.ListUsers(ctx, f)
 }
 
-// GetUser returns one user for an admin.
 func (s *AuthService) GetUser(ctx context.Context, actorRole model.Role, id int64) (*model.UserAdminView, error) {
 	if !model.IsAdmin(actorRole) {
 		return nil, model.ErrForbidden
@@ -40,19 +38,14 @@ func (s *AuthService) GetUser(ctx context.Context, actorRole model.Role, id int6
 	return s.userRepo.FindAdminByID(ctx, id)
 }
 
-// FindAdminByID exposes the current DB state of a user for the admin authz
-// gate (used to reject stale JWT role claims after demotion/suspension).
 func (s *AuthService) FindAdminByID(ctx context.Context, id int64) (*model.UserAdminView, error) {
 	return s.userRepo.FindAdminByID(ctx, id)
 }
 
-// GetAuthState exposes the current role/status/deleted state of a user for
-// per-request authorization (middleware).
 func (s *AuthService) GetAuthState(ctx context.Context, id int64) (model.Role, model.Status, bool, error) {
 	return s.userRepo.GetAuthState(ctx, id)
 }
 
-// CreateUser creates a user with any role (admin only).
 func (s *AuthService) CreateUser(ctx context.Context, actorRole model.Role, input model.AdminCreateUserInput) (*model.UserAdminView, error) {
 	if !model.IsAdmin(actorRole) {
 		return nil, model.ErrForbidden
@@ -121,8 +114,6 @@ func (s *AuthService) CreateUser(ctx context.Context, actorRole model.Role, inpu
 	return s.userRepo.FindAdminByID(ctx, userID)
 }
 
-// UpdateUser applies a partial admin update, enforcing self-protection and the
-// last-admin invariant, and normalizing the role↔workerRole invariant.
 func (s *AuthService) UpdateUser(ctx context.Context, actorID int64, actorRole model.Role, targetID int64, input model.AdminUpdateUserInput) (*model.UserAdminView, error) {
 	if !model.IsAdmin(actorRole) {
 		return nil, model.ErrForbidden
@@ -167,12 +158,11 @@ func (s *AuthService) UpdateUser(ctx context.Context, actorID int64, actorRole m
 	}
 
 	if input.Status != nil && *input.Status == model.StatusSuspended {
-		_ = s.sessionRepo.RevokeAllByUserID(ctx, targetID) // best-effort
+		_ = s.sessionRepo.RevokeAllByUserID(ctx, targetID)
 	}
 	return view, nil
 }
 
-// DeleteUser soft-deletes a user and revokes their sessions.
 func (s *AuthService) DeleteUser(ctx context.Context, actorID int64, actorRole model.Role, targetID int64) error {
 	if !model.IsAdmin(actorRole) {
 		return model.ErrForbidden
@@ -193,11 +183,10 @@ func (s *AuthService) DeleteUser(ctx context.Context, actorID int64, actorRole m
 	if !deleted {
 		return model.ErrUserNotFound
 	}
-	_ = s.sessionRepo.RevokeAllByUserID(ctx, targetID) // best-effort
+	_ = s.sessionRepo.RevokeAllByUserID(ctx, targetID)
 	return nil
 }
 
-// normalizeWorkerRole enforces the role↔workerRole invariant for an update.
 func normalizeWorkerRole(current *model.UserAdminView, input model.AdminUpdateUserInput) (model.AdminUpdateUserInput, error) {
 	newRole := current.Role
 	if input.Role != nil {
@@ -213,7 +202,6 @@ func normalizeWorkerRole(current *model.UserAdminView, input model.AdminUpdateUs
 		}
 		return input, nil
 	}
-	// non-worker: workerRole must end up nil
 	if input.WorkerRoleSet && input.WorkerRole != nil {
 		return input, model.ErrInvalidRole
 	}
@@ -224,7 +212,6 @@ func normalizeWorkerRole(current *model.UserAdminView, input model.AdminUpdateUs
 	return input, nil
 }
 
-// validRoleWorkerCombo reports whether role and workerRole are consistent.
 func validRoleWorkerCombo(role model.Role, wr *auth.WorkerRole) bool {
 	if role == model.RoleWorker {
 		return wr != nil && wr.Valid()

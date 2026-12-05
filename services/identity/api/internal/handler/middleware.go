@@ -26,21 +26,16 @@ func BearerAuthMiddleware(publicKey *rsa.PublicKey) MiddlewareFunc {
 	}
 }
 
-// UserStatusMiddleware rejects requests whose access token belongs to a user
-// that is no longer active: soft-deleted, suspended, or no longer present.
-// It runs after BearerAuthMiddleware, so it only sees authenticated routes.
 func UserStatusMiddleware(authService *service.AuthService) MiddlewareFunc {
 	return func(c *gin.Context) {
 		userIDVal, ok := c.Get(httpmw.ContextUserID)
 		if !ok {
-			// Public route (no auth scope) — nothing to check.
 			return
 		}
 		userID, _ := userIDVal.(int64)
 
 		_, status, deleted, err := authService.GetAuthState(c.Request.Context(), userID)
 		if err != nil {
-			// User no longer exists — the token references a gone account.
 			respondProblem(c, http.StatusUnauthorized, model.ErrCodeUnauthorized, model.MsgUnauthorized)
 			c.Abort()
 			return

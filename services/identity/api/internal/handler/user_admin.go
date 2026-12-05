@@ -31,9 +31,6 @@ type usersPageMeta struct {
 	TotalPages int `json:"totalPages"`
 }
 
-// requireAdmin enforces the admin role against the current DB state (not the
-// JWT role claim, which can be stale after a demotion/suspension) and returns
-// the caller's user id.
 func (h *AuthHandler) requireAdmin(c *gin.Context) (int64, bool) {
 	userIDVal, _ := c.Get("userID")
 	userID, _ := userIDVal.(int64)
@@ -49,7 +46,6 @@ func (h *AuthHandler) requireAdmin(c *gin.Context) (int64, bool) {
 	return userID, true
 }
 
-// respondServiceError maps service errors to Problem responses.
 func respondServiceError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, model.ErrForbidden):
@@ -105,9 +101,7 @@ func (h *AuthHandler) ListUsers(c *gin.Context, params ListUsersParams) {
 		respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "invalid campus filter")
 		return
 	}
-	// Normalize the campus code to lowercase so the filter matches stored codes
-	// (campuses are stored lowercase; a case-variant input would otherwise
-	// silently return an empty page).
+
 	var campusFilter *string
 	if params.Campus != nil && *params.Campus != "" {
 		norm := strings.ToLower(strings.TrimSpace(*params.Campus))

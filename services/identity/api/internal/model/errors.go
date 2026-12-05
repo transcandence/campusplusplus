@@ -37,6 +37,24 @@ const (
 	MsgInternalError      = "An unexpected error occurred"
 )
 
+const (
+	ErrCodeUserAlreadyExists  = "user_already_exists"
+	ErrCodeInvalidCredentials = "invalid_credentials"
+	ErrCodeInvalidRole        = "invalid_role"
+	ErrCodeInvalidRefresh     = "invalid_refresh"
+	ErrCodeAccountSuspended   = "account_suspended"
+	ErrCodeAccountPending     = "account_pending_verification"
+	ErrCodeValidationFailed   = "validation_failed"
+	ErrCodeRateLimited        = "rate_limited"
+	ErrCodeUnauthorized       = "unauthorized"
+	ErrCodeUserNotFound       = "user_not_found"
+	ErrCodeSessionNotFound    = "session_not_found"
+	ErrCodeInternalError      = "internal_error"
+	ErrCodeForbidden          = "forbidden"
+	ErrCodeCannotModifySelf   = "cannot_modify_self"
+	ErrCodeLastAdmin          = "last_admin"
+)
+
 type Problem struct {
 	Type      string `json:"type"`
 	Title     string `json:"title"`
@@ -57,24 +75,6 @@ type FieldError struct {
 	Code    string `json:"code"`
 	Message string `json:"message,omitempty"`
 }
-
-const (
-	ErrCodeUserAlreadyExists  = "user_already_exists"
-	ErrCodeInvalidCredentials = "invalid_credentials"
-	ErrCodeInvalidRole        = "invalid_role"
-	ErrCodeInvalidRefresh     = "invalid_refresh"
-	ErrCodeAccountSuspended   = "account_suspended"
-	ErrCodeAccountPending     = "account_pending_verification"
-	ErrCodeValidationFailed   = "validation_failed"
-	ErrCodeRateLimited        = "rate_limited"
-	ErrCodeUnauthorized       = "unauthorized"
-	ErrCodeUserNotFound       = "user_not_found"
-	ErrCodeSessionNotFound    = "session_not_found"
-	ErrCodeInternalError      = "internal_error"
-	ErrCodeForbidden          = "forbidden"
-	ErrCodeCannotModifySelf   = "cannot_modify_self"
-	ErrCodeLastAdmin          = "last_admin"
-)
 
 func NewProblem(status int, code string) Problem {
 	return Problem{

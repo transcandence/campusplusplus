@@ -11,9 +11,6 @@ import (
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/model"
 )
 
-// adminUserSortColumns is the whitelist of sortable columns for the admin user
-// list. The column name is the only dynamic SQL fragment in ListUsers, and it
-// is looked up here — never taken from user input.
 var adminUserSortColumns = map[string]string{
 	"created_at": "u.created_at",
 	"updated_at": "u.updated_at",
@@ -24,14 +21,11 @@ var adminUserSortColumns = map[string]string{
 	"status":     "u.status",
 }
 
-// adminUserSelect is the shared SELECT column list for UserAdminView, joined
-// against campuses so the view carries the campus code (not the numeric id).
 const adminUserSelect = `
 	u.id, u.email::text, u.first_name, u.last_name, u.phone_number,
 	u.gender, u.birthday::text, u.nationality, u.affiliation, u.role,
 	u.worker_role, u.status, c.code, u.created_at, u.updated_at`
 
-// scanAdminView scans a row of adminUserSelect into a UserAdminView.
 func scanAdminView(row pgx.Row) (model.UserAdminView, error) {
 	var v model.UserAdminView
 	err := row.Scan(
@@ -54,9 +48,6 @@ func scanAdminView(row pgx.Row) (model.UserAdminView, error) {
 	return v, err
 }
 
-// ListUsers returns a page of non-deleted users matching the filter, plus the
-// total count (for pagination). Filters and limits are parameterized; only the
-// sort column/order are interpolated from the whitelist.
 func (r *UserRepository) ListUsers(ctx context.Context, f model.ListUsersFilter) ([]model.UserAdminView, int, error) {
 	var conds []string
 	var args []any
@@ -128,7 +119,6 @@ func (r *UserRepository) ListUsers(ctx context.Context, f model.ListUsersFilter)
 	return users, total, nil
 }
 
-// FindAdminByID returns a non-deleted user by id, or ErrUserNotFound.
 func (r *UserRepository) FindAdminByID(ctx context.Context, id int64) (*model.UserAdminView, error) {
 	query := fmt.Sprintf(
 		"SELECT %s FROM users u JOIN campuses c ON c.id = u.campus_id WHERE u.id = $1 AND u.deleted_at IS NULL",
@@ -144,8 +134,6 @@ func (r *UserRepository) FindAdminByID(ctx context.Context, id int64) (*model.Us
 	return &v, nil
 }
 
-// findUserByIDTx loads a non-deleted user within a transaction, for the
-// update/delete guards.
 func findUserByIDTx(ctx context.Context, tx pgx.Tx, id int64) (*model.User, error) {
 	const query = `
 		SELECT id, first_name, last_name, email, phone_number, birthday,
@@ -181,8 +169,6 @@ func findUserByIDTx(ctx context.Context, tx pgx.Tx, id int64) (*model.User, erro
 	return &u, nil
 }
 
-// lockActiveAdmins locks every active admin row FOR UPDATE so concurrent admin
-// removal operations serialize against each other.
 func lockActiveAdmins(ctx context.Context, tx pgx.Tx) error {
 	rows, err := tx.Query(ctx, `
 		SELECT id FROM users
@@ -201,7 +187,6 @@ func lockActiveAdmins(ctx context.Context, tx pgx.Tx) error {
 	return rows.Err()
 }
 
-// countActiveAdminsExcludingTx counts active admins other than excludeID.
 func countActiveAdminsExcludingTx(ctx context.Context, tx pgx.Tx, excludeID int64) (int, error) {
 	const query = `
 		SELECT count(*) FROM users
@@ -214,9 +199,6 @@ func countActiveAdminsExcludingTx(ctx context.Context, tx pgx.Tx, excludeID int6
 	return n, nil
 }
 
-// UpdateUserByAdmin applies a partial update within a transaction that locks
-// the active-admin rows and runs the guard before writing, so self-modification
-// and last-admin rules are race-safe.
 func (r *UserRepository) UpdateUserByAdmin(ctx context.Context, id int64, input model.AdminUpdateUserInput, guard model.AdminGuard) (*model.UserAdminView, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -268,9 +250,6 @@ func (r *UserRepository) UpdateUserByAdmin(ctx context.Context, id int64, input 
 	return view, nil
 }
 
-// SoftDeleteUser marks a user deleted and suspended within a transaction that
-// locks the active-admin rows and runs the guard first. Returns false when the
-// user does not exist or is already deleted.
 func (r *UserRepository) SoftDeleteUser(ctx context.Context, id int64, guard model.AdminGuard) (bool, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -313,7 +292,6 @@ func (r *UserRepository) SoftDeleteUser(ctx context.Context, id int64, guard mod
 	return true, nil
 }
 
-// findAdminViewTx loads a UserAdminView within a transaction.
 func (r *UserRepository) findAdminViewTx(ctx context.Context, tx pgx.Tx, id int64) (*model.UserAdminView, error) {
 	query := fmt.Sprintf(
 		"SELECT %s FROM users u JOIN campuses c ON c.id = u.campus_id WHERE u.id = $1 AND u.deleted_at IS NULL",
@@ -329,9 +307,6 @@ func (r *UserRepository) findAdminViewTx(ctx context.Context, tx pgx.Tx, id int6
 	return &v, nil
 }
 
-// buildAdminUpdateSet constructs the SET clause and the field arguments for a
-// partial admin update. The user id is always $1 and is prepended by the
-// caller. Returns ok=false when no field is set (a no-op).
 func buildAdminUpdateSet(in model.AdminUpdateUserInput) (sets string, args []any, ok bool) {
 	var clauses []string
 	add := func(col string, v any) {
