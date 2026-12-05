@@ -83,14 +83,15 @@
     color: var(--foreground);
     font-family: var(--typography-font-family-primary);
   }
+}
 
-  /* Override the global turquoise focus outline inside admin only. */
-  .admin-root :focus-visible {
-    outline-color: var(--ring);
-  }
+/* Override the global turquoise focus outline inside admin only.
+   Unlayered so it wins over the unlayered base.css :focus-visible rule. */
+.admin-root :focus-visible {
+  outline-color: var(--ring);
+}
 
-  .admin-root ::selection {
-    background: var(--muted);
-    color: var(--foreground);
-  }
+.admin-root ::selection {
+  background: var(--muted);
+  color: var(--foreground);
 }
