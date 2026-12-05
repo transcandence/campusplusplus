@@ -178,6 +178,19 @@ services:
       - /workspace/frontend/node_modules
     networks:
       - app_net
+  housing-seed:
+    image: campus_housing:local
+    env_file:
+      - ../../services/housing/api/.env.docker
+    environment:
+        DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_housing?sslmode=disable
+    depends_on:
+        housing-migrate:
+          condition: service_completed_successfully
+    command: ["./seed"]
+    restart: "no"
+    profiles: [housing, seed]
+    networks: [app_net]
 
 secrets:
   jwt_private_key:
