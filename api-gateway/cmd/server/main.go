@@ -29,7 +29,7 @@ func main() {
 		log.Fatalf("failed to load public key: %v", err)
 	}
 
-	gatewayProxy, err := proxy.NewProxy(cfg.IdentityURL, cfg.HousingURL, cfg.TransportURL)
+	gatewayProxy, err := proxy.NewProxy(cfg.Routes)
 	if err != nil {
 		log.Fatalf("failed to create proxy: %v", err)
 	}

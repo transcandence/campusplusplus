@@ -171,6 +171,9 @@ services:
       - "3000:3000"
     environment:
       NODE_ENV: development
+    profiles:
+      - frontend
+      - all
     networks:
       - app_net
 
