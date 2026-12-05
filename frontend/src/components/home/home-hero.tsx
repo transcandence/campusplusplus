@@ -1,36 +1,23 @@
 import Link from "next/link";
-import TypedText from "./typed-text";
+import { ArrowRight } from "lucide-react";
+
 import styles from "./home-hero.module.css";
 
 export default function HomeHero() {
   return (
-    <section className={styles.hero} aria-labelledby="hero-title">
+    <section className={styles.hero}>
       <div className={styles.content}>
         <h1 id="hero-title" className={styles.title}>
-          <TypedText text="Campus Life, Elevated" />
+                  Campus Life, Elevated
         </h1>
 
         <p className={styles.subtitle}>
-          An ode to the everyday explorer. Unified living, smart mobility, and
-          operations across university grounds.
+          Your space, your time, your comfort. A better campus life starts with the little things
         </p>
 
         <Link href="/register" className={styles.cta}>
           <span>Register Now</span>
-          <svg
-            className={styles.ctaIcon}
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M14 5l7 7m0 0l-7 7m7-7H3"
-            />
-          </svg>
+          <ArrowRight className={styles.ctaIcon}/>
         </Link>
       </div>
     </section>
