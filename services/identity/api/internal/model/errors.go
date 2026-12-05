@@ -17,6 +17,9 @@ var (
 	ErrInvalidRole        = errors.New("invalid role")
 	ErrEmailRequired      = errors.New("email is required")
 	ErrInvalidInput       = errors.New("invalid input")
+	ErrForbidden          = errors.New("forbidden")
+	ErrCannotModifySelf   = errors.New("cannot modify self")
+	ErrLastAdmin          = errors.New("last active admin")
 )
 
 const (
@@ -68,6 +71,9 @@ const (
 	ErrCodeUserNotFound       = "user_not_found"
 	ErrCodeSessionNotFound    = "session_not_found"
 	ErrCodeInternalError      = "internal_error"
+	ErrCodeForbidden          = "forbidden"
+	ErrCodeCannotModifySelf   = "cannot_modify_self"
+	ErrCodeLastAdmin          = "last_admin"
 )
 
 func NewProblem(status int, code string) Problem {
