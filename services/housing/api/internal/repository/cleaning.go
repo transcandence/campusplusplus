@@ -237,7 +237,8 @@ func (r *CleaningRepository) listTasks(
 		var t model.CleaningTask
 		if err := rows.Scan(
 			&t.ID, &t.ShiftID, &t.DormUnitID, &t.CleaningRequestID,
-			&t.TaskOrder, &t.Status, &t.CompletedAt, &t.Notes,
+			&t.TaskOrder, &t.Status, &t.StartedAt, &t.CompletedAt,
+			&t.ActualDurationSeconds, &t.Notes,
 			&t.CreatedAt, &t.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan cleaning task: %w", err)
