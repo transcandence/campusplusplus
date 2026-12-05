@@ -144,7 +144,7 @@ export function createHttpClient(
 
   return {
     request,
-    getRefreshToken: config.getRefreshToken,
+    refresh: refreshTokens,
     setTokens: config.setTokens,
     clearTokens: config.clearTokens,
   };
