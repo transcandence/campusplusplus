@@ -9,6 +9,7 @@ import {
   SearchInput,
 } from "@/components/admin";
 
+import { UserDeleteButton } from "./actions";
 import { UserFilterBar } from "./filters";
 
 const userFilters = [<SearchInput key="q" source="q" alwaysOn />];
@@ -36,7 +37,10 @@ export const UserList = () => (
         <DateField source="createdAt" />
       </DataTable.Col>
       <DataTable.Col label="Actions" disableSort>
-        <EditButton />
+        <div className="flex items-center gap-2">
+          <EditButton />
+          <UserDeleteButton />
+        </div>
       </DataTable.Col>
     </DataTable>
   </List>
