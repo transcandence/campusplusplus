@@ -10,7 +10,7 @@ bin/
 go.work.sum
 platform/go/tests/
 infra/compose/secrets/
-
+__pycache__
 secrets/*
 infra/compose/secrets/
 *.pem
