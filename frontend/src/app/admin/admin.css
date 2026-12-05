@@ -1,9 +1,10 @@
 /* Admin-only theme. Imported exclusively by app/admin/layout.tsx so the
-   kit's colors and base rules never leak into the marketing/auth pages. */
+   kit's styles never leak into the marketing/auth pages. */
 
-/* Defined globally (not on .admin-root) because dialogs/selects/popovers
-   render in a portal under <body>, outside the .admin-root wrapper. */
-:root {
+/* Scoped to pages where the admin root is mounted (including portals under
+   <body>). This avoids leaking global :root overrides to /, /login, /register
+   after client-side navigation away from /admin. */
+body:has(.admin-root) {
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -36,10 +37,32 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+
+  /* Disconnect Tailwind bg/text/border utilities from brand tokens on admin. */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  /* Also override the brand source tokens globals.css maps from. */
+  --color-background-page: var(--background);
+  --color-background-surface: var(--card);
+  --color-background-elevated: var(--card);
+  --color-text-primary: var(--foreground);
+  --color-text-secondary: var(--muted-foreground);
+  --color-border-default: var(--border);
+
+  /* Override base.css body leak (background/color/font/size/line-height). */
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--typography-font-family-primary);
+  font-size: var(--typography-font-size-md);
+  line-height: var(--typography-line-height-normal);
 }
 
-/* The kit toggles .dark on <html>, so this covers portals too. */
-.dark {
+.dark body:has(.admin-root) {
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
@@ -71,6 +94,24 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  /* Also override the brand source tokens globals.css maps from. */
+  --color-background-page: var(--background);
+  --color-background-surface: var(--card);
+  --color-background-elevated: var(--card);
+  --color-text-primary: var(--foreground);
+  --color-text-secondary: var(--muted-foreground);
+  --color-border-default: var(--border);
+
+  background: var(--background);
+  color: var(--foreground);
 }
 
 @layer base {
@@ -79,6 +120,7 @@
   }
 
   .admin-root {
+    min-height: 100vh;
     background-color: var(--background);
     color: var(--foreground);
     font-family: var(--typography-font-family-primary);
