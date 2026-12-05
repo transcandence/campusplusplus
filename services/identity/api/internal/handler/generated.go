@@ -321,16 +321,8 @@ type TokenResponse struct {
 	AccessToken string `json:"accessToken"`
 
 	// ExpiresIn Access-token lifetime in seconds.
-	ExpiresIn int `json:"expiresIn"`
-
-	// RefreshToken Long-lived opaque refresh token (30 days). Rotated on every
-	// successful `/auth/refresh`; the old token is invalidated
-	// immediately. The current deployment returns it in the response
-	// body. Store it in the most restrictive storage available (in a
-	// browser: `sessionStorage` at most, never `localStorage`; on
-	// mobile: the OS keychain). Do not log it.
-	RefreshToken string                 `json:"refreshToken"`
-	TokenType    TokenResponseTokenType `json:"tokenType"`
+	ExpiresIn int                    `json:"expiresIn"`
+	TokenType TokenResponseTokenType `json:"tokenType"`
 }
 
 // TokenResponseTokenType defines model for TokenResponse.TokenType.
