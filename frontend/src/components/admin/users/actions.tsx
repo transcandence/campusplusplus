@@ -68,7 +68,13 @@ export function UserDeleteButton() {
 
   return (
     <>
-      <Button variant="destructive" onClick={() => setOpen(true)}>
+      <Button
+        variant="destructive"
+        onClick={(event) => {
+          event.stopPropagation();
+          setOpen(true);
+        }}
+      >
         <Trash /> Delete
       </Button>
       <Confirm
@@ -130,7 +136,14 @@ export function UserSuspendButton() {
   };
 
   return (
-    <Button variant="outline" onClick={handleClick} disabled={isPending}>
+    <Button
+      variant="outline"
+      onClick={(event) => {
+        event.stopPropagation();
+        handleClick();
+      }}
+      disabled={isPending}
+    >
       {label}
     </Button>
   );

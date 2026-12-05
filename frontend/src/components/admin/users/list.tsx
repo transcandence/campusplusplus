@@ -37,7 +37,10 @@ export const UserList = () => (
         <DateField source="createdAt" />
       </DataTable.Col>
       <DataTable.Col label="Actions" disableSort>
-        <div className="flex items-center gap-2">
+        <div
+          className="flex items-center gap-2"
+          onClick={(event) => event.stopPropagation()}
+        >
           <EditButton />
           <UserDeleteButton />
         </div>
