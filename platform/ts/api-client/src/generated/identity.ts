@@ -49,7 +49,8 @@ export interface paths {
         /**
          * Log in with email and password
          * @description Verifies credentials and opens a session. Returns a short-lived access
-         *     token and a long-lived refresh token.
+         *     token in the JSON response and sets a long-lived refresh token in an
+         *     HTTP-only cookie.
          *
          *     Email matching is **case-insensitive** (`Sara@campus.ma` and
          *     `sara@campus.ma` reach the same account).
@@ -75,9 +76,14 @@ export interface paths {
         put?: never;
         /**
          * Exchange a refresh token for new tokens
-         * @description Rotates the refresh token and issues a new access token. The old
-         *     refresh token is invalidated on success; the new refresh token is
-         *     returned in the body and must replace the old one client-side.
+         * @description Rotates the refresh token and issues a new access token.
+         *
+         *     The refresh token is read from an HTTP-only cookie and rotated on
+         *     success. The new refresh token is sent through the `Set-Cookie`
+         *     response header. The old refresh token is invalidated immediately.
+         *
+         *     The client must send requests with credentials enabled so the browser
+         *     includes the refresh cookie.
          *
          *     Failures are intentionally generic: an unknown, expired, revoked, or
          *     reused refresh token, and a refresh for a `pending_verification` or
@@ -304,7 +310,7 @@ export interface components {
              *     rejected with `422 invalid_role`.
              * @enum {string}
              */
-            userType: "student" | "guest";
+            userType: "student" | "worker";
             /** @description Optional attributes specific to the userType (e.g. affiliation for students). */
             subtypeAttributes?: {
                 [key: string]: unknown;
@@ -346,15 +352,6 @@ export interface components {
              * @example 600
              */
             expiresIn: number;
-            /**
-             * @description Long-lived opaque refresh token (30 days). Rotated on every
-             *     successful `/auth/refresh`; the old token is invalidated
-             *     immediately. The current deployment returns it in the response
-             *     body. Store it in the most restrictive storage available (in a
-             *     browser: `sessionStorage` at most, never `localStorage`; on
-             *     mobile: the OS keychain). Do not log it.
-             */
-            refreshToken: string;
         };
         UserMe: {
             /**
