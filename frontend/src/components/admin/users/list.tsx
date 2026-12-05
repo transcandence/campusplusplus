@@ -1,13 +1,13 @@
 "use client";
 
 import {
+  CreateButton,
   DataTable,
   DateField,
   EditButton,
   List,
   SearchInput,
   SelectInput,
-  TextField,
 } from "@/components/admin";
 import { CAMPUSES, USER_ROLES, USER_STATUSES } from "@/lib/admin/users";
 
@@ -19,7 +19,11 @@ const userFilters = [
 ];
 
 export const UserList = () => (
-  <List filters={userFilters} sort={{ field: "createdAt", order: "DESC" }}>
+  <List
+    actions={<CreateButton />}
+    filters={userFilters}
+    sort={{ field: "createdAt", order: "DESC" }}
+  >
     {/* Bulk actions disabled: the API has no bulk endpoints. */}
     <DataTable bulkActionButtons={false}>
       <DataTable.Col

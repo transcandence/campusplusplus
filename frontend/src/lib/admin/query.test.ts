@@ -13,6 +13,12 @@ describe("buildListQuery", () => {
     expect(q.get("order")).toBe("asc");
   });
 
+  it("clamps page and pageSize to the backend range", () => {
+    const q = buildListQuery({ pagination: { page: 0, perPage: 1000 } });
+    expect(q.get("page")).toBe("1");
+    expect(q.get("pageSize")).toBe("100");
+  });
+
   it("omits sort for unsortable fields but keeps order", () => {
     const q = buildListQuery({ sort: { field: "phone", order: "DESC" } });
     expect(q.get("sort")).toBeNull();
