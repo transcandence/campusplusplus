@@ -54,6 +54,50 @@ func (r *CleaningRepository) CreateFromActiveStay(
 	return req, nil
 }
 
+// RejectRequest moves a pending request to rejected and stamps the audit
+// columns. The partial unique quota index excludes rejected rows, so the unit
+// becomes bookable again for the same ISO week. It is called by the scheduler
+// (never directly by an HTTP handler).
+func (r *CleaningRepository) RejectRequest(
+	ctx context.Context,
+	requestID int64,
+	reason string,
+	rejectedBy *int64,
+) (*model.CleaningRequest, error) {
+	const rejectQuery = `
+		UPDATE cleaning_requests
+		   SET status = 'rejected',
+		       rejected_at = now(),
+		       rejected_by = $2,
+		       rejection_reason = $3
+		 WHERE id = $1
+		   AND status = 'pending'
+		RETURNING id, dorm_unit_id, student_id, stay_id, scheduled_date, slot,
+		          status, year, iso_week, created_at, updated_at;
+	`
+
+	req, err := scanCleaningRequest(r.pool.QueryRow(ctx, rejectQuery, requestID, rejectedBy, reason))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			// Distinguish "does not exist" from "exists but is no longer
+			// pending" for the scheduler's logs.
+			var status string
+			lookupErr := r.pool.QueryRow(ctx,
+				`SELECT status::text FROM cleaning_requests WHERE id = $1`, requestID,
+			).Scan(&status)
+			if errors.Is(lookupErr, pgx.ErrNoRows) {
+				return nil, model.ErrCleaningRequestNotFound
+			}
+			if lookupErr != nil {
+				return nil, fmt.Errorf("lookup cleaning request %d: %w", requestID, lookupErr)
+			}
+			return nil, model.ErrInvalidCleaningRequestTransition
+		}
+		return nil, fmt.Errorf("reject cleaning request %d: %w", requestID, err)
+	}
+	return req, nil
+}
+
 func (r *CleaningRepository) ListRequestsByStudent(
 	ctx context.Context,
 	studentID int64,
@@ -134,7 +178,8 @@ func (r *CleaningRepository) ListTasksForOperator(
 ) ([]model.CleaningTask, error) {
 	const listTasksForOperatorQuery = `
 		SELECT t.id, t.shift_id, t.dorm_unit_id, t.cleaning_request_id,
-		       t.task_order, t.status, t.completed_at, t.notes,
+		       t.task_order, t.status, t.started_at, t.completed_at,
+		       t.actual_duration_seconds, t.notes,
 		       t.created_at, t.updated_at
 		FROM cleaning_tasks t
 		JOIN cleaning_shifts s ON s.id = t.shift_id
@@ -157,7 +202,8 @@ func (r *CleaningRepository) ListTasksForSupervisor(
 ) ([]model.CleaningTask, error) {
 	const listTasksForSupervisorQuery = `
 		SELECT t.id, t.shift_id, t.dorm_unit_id, t.cleaning_request_id,
-		       t.task_order, t.status, t.completed_at, t.notes,
+		       t.task_order, t.status, t.started_at, t.completed_at,
+		       t.actual_duration_seconds, t.notes,
 		       t.created_at, t.updated_at
 		FROM cleaning_tasks t
 		JOIN cleaning_shifts s ON s.id = t.shift_id
@@ -210,10 +256,12 @@ func (r *CleaningRepository) StartTask(
 ) (*model.CleaningTask, error) {
 	const startTaskUpdateQuery = `
 		UPDATE cleaning_tasks
-		   SET status = 'in_progress'
+		   SET status = 'in_progress',
+		       started_at = now()
 		 WHERE id = $1
 		RETURNING id, shift_id, dorm_unit_id, cleaning_request_id,
-		          task_order, status, completed_at, notes, created_at, updated_at;
+		          task_order, status, started_at, completed_at,
+		          actual_duration_seconds, notes, created_at, updated_at;
 	`
 
 	return r.transitionTask(ctx, taskID, operatorID,
@@ -228,10 +276,15 @@ func (r *CleaningRepository) CompleteTask(
 	const completeTaskUpdateQuery = `
 		UPDATE cleaning_tasks
 		   SET status = 'done',
-		       completed_at = now()
+		       completed_at = now(),
+		       actual_duration_seconds = CASE
+		           WHEN started_at IS NULL THEN NULL
+		           ELSE EXTRACT(EPOCH FROM (now() - started_at))::int
+		       END
 		 WHERE id = $1
 		RETURNING id, shift_id, dorm_unit_id, cleaning_request_id,
-		          task_order, status, completed_at, notes, created_at, updated_at;
+		          task_order, status, started_at, completed_at,
+		          actual_duration_seconds, notes, created_at, updated_at;
 	`
 	return r.transitionTask(ctx, taskID, operatorID,
 		model.CleaningTaskStatusInProgress, completeTaskUpdateQuery,
@@ -251,7 +304,8 @@ func (r *CleaningRepository) transitionTask(
 
 	const getTaskForUpdateQuery = `
 		SELECT t.id, t.shift_id, t.dorm_unit_id, t.cleaning_request_id,
-		       t.task_order, t.status, t.completed_at, t.notes,
+		       t.task_order, t.status, t.started_at, t.completed_at,
+		       t.actual_duration_seconds, t.notes,
 		       t.created_at, t.updated_at
 		FROM cleaning_tasks t
 		JOIN cleaning_shifts s ON s.id = t.shift_id
@@ -281,10 +335,26 @@ func (r *CleaningRepository) transitionTask(
 	return updated, nil
 }
 
-// NOTE: user_id is an Identity user id. The manager's JWT cannot prove the
-// target's worker_role, so the roster is trusted input for now; a future
-// internal Identity endpoint (or a local cache) must validate it. The
-// database still enforces one residence per operator (UNIQUE(user_id)).
+// NOTE: user_id is an Identity user id. CleaningService validates the target
+// through the internal Identity directory (role, worker_role, status, campus)
+// before calling this method. The database still enforces one residence per
+// operator (UNIQUE(user_id)).
+
+// ResidenceCampus returns the campus owning a residence. It is used before
+// inserting a housekeeper assignment so a manager cannot assign an operator
+// across campus boundaries.
+func (r *CleaningRepository) ResidenceCampus(ctx context.Context, residenceID int64) (int64, error) {
+	const query = `SELECT campus_id FROM residences WHERE id = $1`
+
+	var campusID int64
+	if err := r.pool.QueryRow(ctx, query, residenceID).Scan(&campusID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, model.ErrResidenceNotFound
+		}
+		return 0, fmt.Errorf("get residence campus %d: %w", residenceID, err)
+	}
+	return campusID, nil
+}
 
 func (r *CleaningRepository) AssignHousekeeper(
 	ctx context.Context,
@@ -322,7 +392,8 @@ func scanTask(row pgx.Row) (*model.CleaningTask, error) {
 	var t model.CleaningTask
 	err := row.Scan(
 		&t.ID, &t.ShiftID, &t.DormUnitID, &t.CleaningRequestID,
-		&t.TaskOrder, &t.Status, &t.CompletedAt, &t.Notes,
+		&t.TaskOrder, &t.Status, &t.StartedAt, &t.CompletedAt,
+		&t.ActualDurationSeconds, &t.Notes,
 		&t.CreatedAt, &t.UpdatedAt,
 	)
 	if err != nil {

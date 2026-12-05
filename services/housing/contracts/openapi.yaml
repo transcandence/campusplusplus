@@ -104,9 +104,13 @@ paths:
       summary: Assign a student to a unit
       description: |
         Creates a `planned` stay. Enforces: the target unit is a living unit
-        (room/apart), active occupants are below capacity, the student's
-        gender matches the residence's gender policy, and the student has no
-        other `active` stay.
+        (room/apart), active occupants are below capacity, the student exists
+        in Identity with `role=student` and `status=active`, the student and
+        unit belong to the same campus as the caller, the student's gender
+        matches the residence's gender policy, and the student has no other
+        `active` stay. The date range is half-open `[startDate, endDate)`: a
+        student cannot hold two `planned`/`active` stays with overlapping
+        ranges, but a same-day handover is allowed.
       security:
         - bearerAuth: []
       requestBody:
@@ -135,6 +139,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 
   /housing/stays/{stayId}:
     get:
@@ -177,8 +183,9 @@ paths:
       summary: Check a student in
       description: |
         Transitions a stay `planned → active` (the student physically arrived).
-        Stamps `checkedInBy` + `checkedInAt`. Re-checks unit capacity and the
-        single-active-stay invariant. Performed by a housing manager.
+        Stamps `checkedInBy` + `checkedInAt`. Re-checks unit capacity, the
+        single-active-stay invariant, and that the student is still an active
+        Identity user on the unit's campus. Performed by a housing manager.
       security:
         - bearerAuth: []
       parameters:
@@ -206,6 +213,10 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 
   /housing/stays/{stayId}/check-out:
     post:
@@ -605,7 +616,10 @@ paths:
       description: |
         Binds an operator (`userId` from Identity) to a residence. Enforces one
         residence per operator — the scheduling rule "an operator never leaves
-        their residence".
+        their residence". The target must exist in Identity, be an active
+        `worker` with `worker_role=housekeeper_operator`, and belong to the same
+        campus as the residence. The caller may only assign inside their own
+        campus.
       security:
         - bearerAuth: []
       requestBody:
@@ -632,6 +646,8 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 
   /housing/healthz:
     get:
@@ -724,6 +740,15 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    ServiceUnavailable:
+      description: A dependency required to process the request is unavailable.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
     ValidationError:
       description: Well-formed JSON that violates a business or format rule.
       headers:
@@ -784,7 +809,7 @@ components:
 
     CleaningRequestStatus:
       type: string
-      enum: [pending, scheduled, completed, cancelled]
+      enum: [pending, scheduled, completed, cancelled, rejected]
 
     CleaningSlot:
       type: string
@@ -1045,10 +1070,19 @@ components:
           type: integer
         status:
           $ref: '#/components/schemas/CleaningTaskStatus'
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the operator moved the task to `in_progress`.
         completedAt:
           type: string
           format: date-time
           nullable: true
+        actualDurationSeconds:
+          type: integer
+          nullable: true
+          description: Seconds between `startedAt` and `completedAt`; null when unknown.
         notes:
           type: string
           nullable: true

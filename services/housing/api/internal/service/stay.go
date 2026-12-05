@@ -30,14 +30,26 @@ func (s *Stays) List(ctx context.Context, acct model.Account, f model.StayFilter
 	if f.Status != nil && !model.IsValidStayStatus(*f.Status) {
 		return nil, model.Invalid("status", "unknown_status", "unknown stay status")
 	}
-	if acct.CampusID != 0 {
-		campus := acct.CampusID
-		f.CampusID = &campus
+	if err := acct.RequireCampus(); err != nil {
+		return nil, err
 	}
+	campus := acct.CampusID
+	f.CampusID = &campus
 	return s.stays.List(ctx, f)
 }
 
 func (s *Stays) Get(ctx context.Context, acct model.Account, id int64) (*model.Stay, error) {
+	if !acct.IsStudent() && !acct.CanReadStays() {
+		return nil, model.Forbidden("role not allowed")
+	}
+	if acct.CanReadStays() {
+		// Fail before the database query when the role is campus-scoped but
+		// the token carries no campus.
+		if err := acct.RequireCampus(); err != nil {
+			return nil, err
+		}
+	}
+
 	stay, campusID, err := s.stays.Get(ctx, id)
 	if err != nil {
 		if errors.Is(err, model.ErrStayNotFound) {
@@ -52,7 +64,7 @@ func (s *Stays) Get(ctx context.Context, acct model.Account, id int64) (*model.S
 			return nil, model.Forbidden("students may only read their own stay")
 		}
 	case acct.CanReadStays():
-		if acct.CampusID != 0 && campusID != acct.CampusID {
+		if campusID != acct.CampusID {
 			return nil, model.NotFound("stay_not_found", "no stay with this id")
 		}
 	default:
@@ -82,6 +94,11 @@ func (s *Stays) Create(ctx context.Context, acct model.Account, in model.CreateS
 	if err := validateCreate(in); err != nil {
 		return nil, err
 	}
+	// A zero campus disables the campus filters used below; refuse it for
+	// mutations so a malformed token cannot cross campus boundaries.
+	if err := acct.RequireCampus(); err != nil {
+		return nil, err
+	}
 
 	unit, err := s.stays.FindUnitWithPolicy(ctx, in.DormUnitID)
 	if err != nil {
@@ -93,10 +110,10 @@ func (s *Stays) Create(ctx context.Context, acct model.Account, in model.CreateS
 	if !unit.IsLivingUnit() {
 		return nil, model.Invalid("dormUnitId", "common_area", "stays cannot target common areas")
 	}
-	if acct.CampusID != 0 && unit.CampusID != acct.CampusID {
+	if unit.CampusID != acct.CampusID {
 		return nil, model.Forbidden("unit belongs to another campus")
 	}
-	if err := s.checkGenderPolicy(ctx, unit, in.StudentID); err != nil {
+	if err := s.validateStudent(ctx, unit, in.StudentID); err != nil {
 		return nil, err
 	}
 
@@ -110,6 +127,9 @@ func (s *Stays) Create(ctx context.Context, acct model.Account, in model.CreateS
 			return nil, model.Invalid("dormUnitId", "common_area", "stays cannot target common areas")
 		case errors.Is(err, model.ErrUnitFull):
 			return nil, model.Invalid("dormUnitId", "unit_full", "unit has no free capacity")
+		case errors.Is(err, model.ErrStudentStayOverlap):
+			return nil, model.Conflict("student_stay_overlap",
+				"student already has a stay overlapping these dates")
 		}
 		return nil, err
 	}
@@ -120,7 +140,22 @@ func (s *Stays) CheckIn(ctx context.Context, acct model.Account, id int64) (*mod
 	if !acct.CanManageStays() {
 		return nil, model.Forbidden("housing manager only")
 	}
-	if err := s.authorizeStay(ctx, acct, id); err != nil {
+	planned, err := s.authorizeStay(ctx, acct, id)
+	if err != nil {
+		return nil, err
+	}
+
+	// Re-validate at the planned -> active boundary: the student may have
+	// been suspended, moved campus, or the unit policy may have changed
+	// since the stay was created.
+	unit, err := s.stays.FindUnitWithPolicy(ctx, planned.DormUnitID)
+	if err != nil {
+		if errors.Is(err, model.ErrUnitNotFound) {
+			return nil, model.NotFound("unit_not_found", "the stay's unit no longer exists")
+		}
+		return nil, err
+	}
+	if err := s.validateStudent(ctx, unit, planned.StudentID); err != nil {
 		return nil, err
 	}
 
@@ -136,6 +171,9 @@ func (s *Stays) CheckIn(ctx context.Context, acct model.Account, id int64) (*mod
 		return nil, model.Conflict("unit_full", "capacity exceeded at check-in")
 	case errors.Is(err, model.ErrDuplicateActiveStay):
 		return nil, model.Conflict("duplicate_active_stay", "student already has an active stay")
+	case errors.Is(err, model.ErrStudentStayOverlap):
+		return nil, model.Conflict("student_stay_overlap",
+			"student already has a stay overlapping these dates")
 	default:
 		return nil, err
 	}
@@ -145,7 +183,7 @@ func (s *Stays) CheckOut(ctx context.Context, acct model.Account, id int64) (*mo
 	if !acct.CanManageStays() {
 		return nil, model.Forbidden("housing manager only")
 	}
-	if err := s.authorizeStay(ctx, acct, id); err != nil {
+	if _, err := s.authorizeStay(ctx, acct, id); err != nil {
 		return nil, err
 	}
 
@@ -166,7 +204,7 @@ func (s *Stays) Cancel(ctx context.Context, acct model.Account, id int64, reason
 	if !acct.CanManageStays() {
 		return nil, model.Forbidden("housing manager only")
 	}
-	if err := s.authorizeStay(ctx, acct, id); err != nil {
+	if _, err := s.authorizeStay(ctx, acct, id); err != nil {
 		return nil, err
 	}
 
@@ -183,45 +221,65 @@ func (s *Stays) Cancel(ctx context.Context, acct model.Account, id int64, reason
 	}
 }
 
-func (s *Stays) authorizeStay(ctx context.Context, acct model.Account, id int64) error {
-	_, campusID, err := s.stays.Get(ctx, id)
+func (s *Stays) authorizeStay(ctx context.Context, acct model.Account, id int64) (*model.Stay, error) {
+	// Every mutation requires a real campus; a zero campus would disable the
+	// comparison below and allow cross-campus check-in/out/cancel.
+	if err := acct.RequireCampus(); err != nil {
+		return nil, err
+	}
+	stay, campusID, err := s.stays.Get(ctx, id)
 	if err != nil {
 		if errors.Is(err, model.ErrStayNotFound) {
-			return model.NotFound("stay_not_found", "no stay with this id")
+			return nil, model.NotFound("stay_not_found", "no stay with this id")
 		}
-		return err
+		return nil, err
 	}
-	if acct.CampusID != 0 && campusID != acct.CampusID {
-		return model.NotFound("stay_not_found", "no stay with this id")
+	if campusID != acct.CampusID {
+		return nil, model.NotFound("stay_not_found", "no stay with this id")
 	}
-	return nil
+	return stay, nil
 }
 
-func (s *Stays) checkGenderPolicy(ctx context.Context, unit model.UnitWithPolicy, studentID int64) error {
+// validateStudent checks the target against Identity before a stay is
+// created or checked in. It uses a single Lookup call and fails closed when
+// the directory is not configured or unavailable.
+func (s *Stays) validateStudent(ctx context.Context, unit model.UnitWithPolicy, studentID int64) error {
 	if s.directory == nil {
-		return nil
+		return model.Unavailable("identity_unavailable", "identity directory is not configured")
 	}
 
-	gender, err := s.directory.Gender(ctx, studentID)
+	user, err := s.directory.Lookup(ctx, studentID)
 	if err != nil {
 		switch {
 		case errors.Is(err, model.ErrStudentNotFound):
 			return model.Invalid("studentId", "unknown_student", "no student with this id")
-		case errors.Is(err, model.ErrDirectoryMisconfigured):
-			return err
+		case errors.Is(err, model.ErrDirectoryUnavailable),
+			errors.Is(err, model.ErrDirectoryMisconfigured):
+			return model.Unavailable("identity_unavailable", "cannot validate the student right now")
 		default:
-			return model.Unavailable("identity_unavailable", "cannot resolve the student's gender")
+			return model.Unavailable("identity_unavailable", "cannot validate the student right now")
 		}
 	}
 
-	if gender == "" {
-		return model.Invalid("studentId", "gender_policy_mismatch", "student gender is not on file")
+	if user.ID <= 0 || user.Role != "student" {
+		return model.Invalid("studentId", "invalid_student_role", "user must have role=student")
+	}
+	if user.Status != "active" {
+		return model.Invalid("studentId", "inactive_student", "student account must be active")
+	}
+	if user.CampusID <= 0 || user.CampusID != unit.CampusID {
+		return model.Invalid("studentId", "student_campus_mismatch",
+			"student and unit must belong to the same campus")
+	}
+	if user.Gender == "" {
+		return model.Invalid("studentId", "student_gender_missing", "student gender is not on file")
 	}
 
-	ok := (unit.GenderPolicy == "male_only" && gender == "male") ||
-		(unit.GenderPolicy == "female_only" && gender == "female")
+	ok := (unit.GenderPolicy == "male_only" && user.Gender == "male") ||
+		(unit.GenderPolicy == "female_only" && user.Gender == "female")
 	if !ok {
-		return model.Invalid("studentId", "gender_policy_mismatch", "student does not match the residence gender policy")
+		return model.Invalid("studentId", "gender_policy_mismatch",
+			"student does not match the residence gender policy")
 	}
 	return nil
 }
