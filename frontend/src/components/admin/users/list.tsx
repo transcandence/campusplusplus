@@ -5,31 +5,21 @@ import {
   DataTable,
   DateField,
   EditButton,
-  FilterButton,
   List,
   SearchInput,
-  SelectInput,
 } from "@/components/admin";
-import { CAMPUSES, USER_ROLES, USER_STATUSES } from "@/lib/admin/users";
 
-const userFilters = [
-  <SearchInput key="q" source="q" alwaysOn />,
-  <SelectInput key="role" source="role" choices={USER_ROLES} alwaysOn />,
-  <SelectInput key="status" source="status" choices={USER_STATUSES} />,
-  <SelectInput key="campus" source="campus" choices={CAMPUSES} />,
-];
+import { UserFilterBar } from "./filters";
+
+const userFilters = [<SearchInput key="q" source="q" alwaysOn />];
 
 export const UserList = () => (
   <List
-    actions={
-      <div className="flex items-center gap-2">
-        <FilterButton />
-        <CreateButton />
-      </div>
-    }
+    actions={<CreateButton />}
     filters={userFilters}
     sort={{ field: "createdAt", order: "DESC" }}
   >
+    <UserFilterBar />
     {/* Bulk actions disabled: the API has no bulk endpoints. */}
     <DataTable bulkActionButtons={false}>
       <DataTable.Col
