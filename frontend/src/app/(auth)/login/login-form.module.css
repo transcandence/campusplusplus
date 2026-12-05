@@ -1,14 +1,9 @@
-/* Form-level styles only. Page layout (centering, card) lives in
-   src/app/(auth)/register/page.module.css. Values come from the generated
-   tokens (src/styles/generated/tokens.css); light/dark switches via .dark. */
-
 .form {
   width: 100%;
   min-width: 0;
   font-family: var(--typography-font-family-primary);
 }
 
-/* ---------- Heading ---------- */
 
 .heading {
   margin-bottom: var(--spacing-8);
@@ -18,7 +13,7 @@
 .title {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: var(--typography-font-size-2xl);
+  font-size: var(--typography-font-size-xl);
   font-weight: var(--typography-font-weight-bold);
   line-height: var(--typography-line-height-tight);
   letter-spacing: -0.01em;
@@ -31,12 +26,10 @@
   line-height: var(--typography-line-height-normal);
 }
 
-/* ---------- Layout of fields ---------- */
-
 .fields {
   display: flex;
   flex-direction: column;
-  gap: calc(var(--spacing-4) + var(--spacing-1)); /* 20px between groups */
+  gap: calc(var(--spacing-4) + var(--spacing-1));
   width: 100%;
   min-width: 0;
   margin: 0;
@@ -51,6 +44,13 @@
   min-width: 0;
 }
 
+.labelRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+}
+
 .label {
   color: var(--color-text-primary);
   font-size: var(--typography-font-size-sm);
@@ -59,16 +59,31 @@
 }
 
 .helper {
-  margin: 0;
+  margin: calc(var(--spacing-1) * -1) 0 0;
   color: var(--color-text-secondary);
   font-size: var(--typography-font-size-xs);
   line-height: var(--typography-line-height-normal);
 }
 
-/* ---------- Text / password fields ---------- */
+.forgotLink {
+  color: var(--color-text-link);
+  font-size: var(--typography-font-size-xs);
+  font-weight: var(--typography-font-weight-semibold);
+  text-decoration: none;
+}
 
-.field,
-.selectButton {
+.forgotLink:hover {
+  text-decoration: underline;
+}
+
+.forgotLink:focus-visible,
+.signupLink:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.field {
   display: flex;
   align-items: center;
   gap: var(--spacing-3);
@@ -80,18 +95,14 @@
   border-radius: var(--radius-lg);
   background: var(--color-background-page);
   color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--component-input-font-size);
   transition:
     border-color var(--motion-duration) var(--motion-easing),
     box-shadow var(--motion-duration) var(--motion-easing);
 }
 
-.field:focus-within,
-.selectButton:focus-visible {
+.field:focus-within {
   border-color: var(--color-focus-ring);
   box-shadow: 0 0 0 3px var(--color-focus-glow);
-  outline: none;
 }
 
 .fieldIcon {
@@ -111,7 +122,7 @@
   background: transparent;
   color: var(--color-text-primary);
   font: inherit;
-  font-size: var(--component-input-font-size); /* 16px: no iOS zoom on focus */
+  font-size: var(--component-input-font-size);
   line-height: var(--typography-line-height-normal);
 }
 
@@ -150,137 +161,6 @@
   height: var(--size-icon-md);
 }
 
-/* ---------- Password rules and match feedback ---------- */
-
-.passwordRules {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-1);
-}
-
-.passwordRule {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-2);
-  font-size: var(--typography-font-size-xs);
-  line-height: var(--typography-line-height-normal);
-}
-
-.ruleIcon {
-  flex-shrink: 0;
-  width: var(--size-icon-sm);
-  height: var(--size-icon-sm);
-}
-
-.ruleValid {
-  color: var(--color-status-success-text);
-}
-
-.ruleInvalid {
-  color: var(--color-text-secondary);
-}
-
-.passwordFeedback {
-  margin: 0;
-  font-size: var(--typography-font-size-xs);
-  font-weight: var(--typography-font-weight-medium);
-  line-height: var(--typography-line-height-normal);
-}
-
-.feedbackValid {
-  color: var(--color-status-success-text);
-}
-
-.feedbackInvalid {
-  color: var(--color-status-error-text);
-}
-
-/* ---------- Custom dropdown ---------- */
-
-.selectWrapper {
-  position: relative;
-  width: 100%;
-}
-
-.selectButton {
-  cursor: pointer;
-  text-align: left;
-}
-
-.selectText {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.selectTextPlaceholder {
-  color: var(--color-text-secondary);
-}
-
-.selectTextSelected {
-  color: var(--color-text-primary);
-}
-
-.chevron {
-  flex-shrink: 0;
-  width: var(--size-icon-sm);
-  height: var(--size-icon-sm);
-  color: var(--color-text-secondary);
-  transition: transform var(--motion-duration) var(--motion-easing);
-}
-
-.chevronOpen {
-  transform: rotate(180deg);
-}
-
-.optionsList {
-  position: absolute;
-  top: calc(100% + var(--spacing-1));
-  right: 0;
-  left: 0;
-  z-index: 20;
-  max-height: 14rem;
-  margin: 0;
-  padding: var(--spacing-1);
-  overflow-y: auto;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-lg);
-  background: var(--color-background-elevated);
-  box-shadow: var(--shadow-card-hover);
-  list-style: none;
-}
-
-.option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-2);
-  padding: var(--spacing-2) var(--spacing-3);
-  border-radius: var(--radius-md);
-  color: var(--color-text-primary);
-  font-size: var(--typography-font-size-sm);
-  cursor: pointer;
-}
-
-.optionActive {
-  background: var(--color-background-surface);
-}
-
-.optionSelected {
-  background: var(--color-background-surface);
-  color: var(--color-text-link);
-  font-weight: var(--typography-font-weight-semibold);
-}
-
-.optionCheck {
-  flex-shrink: 0;
-  width: var(--size-icon-sm);
-  height: var(--size-icon-sm);
-}
-
-/* ---------- Status messages ---------- */
 
 .errorMessage,
 .successMessage {
@@ -309,8 +189,6 @@
   width: var(--size-icon-md);
   height: var(--size-icon-md);
 }
-
-/* ---------- Submit ---------- */
 
 .submitButton {
   display: flex;
@@ -345,14 +223,12 @@
   outline-offset: 2px;
 }
 
-/* Stay clearly visible while disabled (the disabled background token equals
-   the card color in dark mode); just dim it like the original design. */
 .submitButton:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.submitButton[aria-busy="true"] {
+.submitButtonLoading {
   cursor: progress;
   opacity: 0.8;
 }
@@ -379,9 +255,7 @@
   }
 }
 
-/* ---------- Footer prompt ---------- */
-
-.loginPrompt {
+.signupPrompt {
   margin: var(--spacing-2) 0 0;
   color: var(--color-text-secondary);
   font-size: var(--typography-font-size-sm);
@@ -389,28 +263,18 @@
   text-align: center;
 }
 
-.loginLink {
+.signupLink {
   color: var(--color-text-link);
+  font-weight: var(--typography-font-weight-semibold);
   text-decoration: none;
 }
 
-.loginLink:hover {
+.signupLink:hover {
   text-decoration: underline;
 }
 
-.loginLink:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
-}
-
-/* ---------- Responsive / motion ---------- */
 
 @media (max-width: 640px) {
-  .title {
-    font-size: var(--typography-font-size-xl);
-  }
-
   .heading {
     margin-bottom: var(--spacing-6);
   }

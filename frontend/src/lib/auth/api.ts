@@ -4,8 +4,8 @@
 import {
   createHttpClient,
   createIdentityApi,
+  createHousingApi
 } from "@platform/api-client";
-
 import * as tokenStorage from "./token-storage";
 
 const http = createHttpClient({
@@ -17,3 +17,4 @@ const http = createHttpClient({
 });
 
 export const identityApi = createIdentityApi(http);
+export const housingApi = createHousingApi(http);

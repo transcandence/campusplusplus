@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect, useRef, type SubmitEvent } from "react";
@@ -24,6 +23,8 @@ import {
 import { identityApi } from "../../../lib/auth/api";
 import styles from "./register-form.module.css";
 import { registerSchema } from "../../../lib/validation/register-schema";
+import { ApiError } from "@platform/api-client";
+
 
 type Affiliation =
   | "1337"
@@ -38,7 +39,7 @@ type Affiliation =
 type RegisterPayload = {
   fullName: string;
   password: string;
-  userType: "student" | "guest";
+  userType: "student" | "worker";
   email: string;
   phone?: string;
   gender?: "male" | "female" | "other";
@@ -81,8 +82,6 @@ function PasswordInput({
         type="button"
         className={styles.passwordToggle}
         onClick={() => setShow((current) => !current)}
-        aria-label={show ? "Hide password" : "Show password"}
-        aria-pressed={show}
       >
         {show ? (
           <EyeOff className={styles.passwordToggleIcon} />
@@ -144,24 +143,21 @@ function Select({
         type="button"
         className={styles.selectButton}
         onClick={() => setOpen((current) => !current)}
-        aria-expanded={open}
       >
         <Icon className={styles.fieldIcon} />
 
         <span
-          className={`${styles.selectText} ${
-            selected
+          className={`${styles.selectText} ${selected
               ? styles.selectTextSelected
               : styles.selectTextPlaceholder
-          }`}
+            }`}
         >
           {selectedOption?.label ?? placeholder}
         </span>
 
         <ChevronDown
-          className={`${styles.chevron} ${
-            open ? styles.chevronOpen : ""
-          }`}
+          className={`${styles.chevron} ${open ? styles.chevronOpen : ""
+            }`}
         />
       </button>
 
@@ -170,9 +166,8 @@ function Select({
           {options.map((option) => (
             <li
               key={option.value}
-              className={`${styles.option} ${
-                selected === option.value ? styles.optionSelected : ""
-              }`}
+              className={`${styles.option} ${selected === option.value ? styles.optionSelected : ""
+                }`}
               onClick={() => handleSelect(option.value)}
             >
               {option.label}
@@ -244,15 +239,51 @@ export default function RegisterForm() {
       setSuccess("Account created successfully.");
       form.reset();
       setUserType("");
-    } catch (err) {
-      console.error("Registration error:", err);
+    }
+    catch (err) {
+  if (err instanceof ApiError) {
+    const problem = err.data as {
+      code?: string;
+      detail?: string;
+      errors?: {
+        field: string;
+        code: string;
+        message?: string;
+      }[];
+    };
 
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Registration failed. Please try again.",
-      );
-    } finally {
+    switch (err.status) {
+      case 409:
+        setError("An account with this email or phone already exists.");
+        break;
+
+      case 422:
+        if (problem.code === "invalid_role") {
+          setError("This account type cannot be registered here.");
+        } else {
+          setError(
+            problem.errors?.[0]?.message ??
+            problem.detail ??
+            "Please check your registration information."
+          );
+        }
+        break;
+
+      case 429:
+        setError("Too many attempts. Please try again later.");
+        break;
+
+      case 400:
+        setError("The registration request could not be processed.");
+        break;
+
+      default:
+        setError("Something went wrong. Please try again.");
+    }
+  } else {
+    setError("Unable to connect. Please try again.");
+  }
+  } finally {
       setLoading(false);
     }
   }
@@ -268,14 +299,14 @@ export default function RegisterForm() {
 
       <fieldset disabled={loading} className={styles.fields}>
         {error && (
-          <div className={styles.errorMessage} role="alert">
+          <div className={styles.errorMessage}>
             <CircleAlert className={styles.messageIcon} />
             <span>{error}</span>
           </div>
         )}
 
         {success && (
-          <div className={styles.successMessage} role="status">
+          <div className={styles.successMessage}>
             <CheckCircle2 className={styles.messageIcon} />
             <span>{success}</span>
           </div>
@@ -425,8 +456,7 @@ export default function RegisterForm() {
         <button
           type="submit"
           disabled={loading}
-          aria-busy={loading}
-          className={styles.submitButton}
+          className={`${styles.submitButton} ${loading ? styles.submitButtonLoading : ""}`}
         >
           {loading ? (
             <>
