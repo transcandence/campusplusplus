@@ -5,6 +5,7 @@ import {
   DataTable,
   DateField,
   EditButton,
+  FilterButton,
   List,
   SearchInput,
   SelectInput,
@@ -20,7 +21,12 @@ const userFilters = [
 
 export const UserList = () => (
   <List
-    actions={<CreateButton />}
+    actions={
+      <div className="flex items-center gap-2">
+        <FilterButton />
+        <CreateButton />
+      </div>
+    }
     filters={userFilters}
     sort={{ field: "createdAt", order: "DESC" }}
   >
