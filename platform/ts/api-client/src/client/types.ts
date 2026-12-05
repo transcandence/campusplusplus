@@ -15,6 +15,7 @@ export interface HttpClient {
     requiresAuth?: boolean,
   ): Promise<T>;
 
+  refresh(): Promise<TokenResponse>;
   setTokens(tokens: TokenResponse): void;
   clearTokens(): void;
 }

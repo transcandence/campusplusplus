@@ -157,6 +157,7 @@ export function createHttpClient(
 
   return {
     request,
+    refresh: refreshTokens,
     setTokens: config.setTokens,
     clearTokens: config.clearTokens,
   };
