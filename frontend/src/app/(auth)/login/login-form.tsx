@@ -10,13 +10,14 @@ import {
   CircleAlert,
   Check,
   ArrowRight,
+  LoaderCircle,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 
-import { identityApi } from "../../../lib/auth/api";
 import styles from "./login-form.module.css";
 import { loginSchema } from "../../../lib/validation/login-schema";
-import { z } from "zod";
-
+import { useAuth } from "../../../providers/auth-provider";
+import { ApiError } from "@platform/api-client";
 
 type LoginPayload = {
   email: string;
@@ -54,7 +55,6 @@ function PasswordInput({
         type="button"
         className={styles.passwordToggle}
         onClick={() => setShow((current) => !current)}
-        aria-label={show ? "Hide password" : "Show password"}
       >
         {show ? (
           <EyeOff className={styles.passwordToggleIcon} />
@@ -71,6 +71,10 @@ export default function LoginForm() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  const router = useRouter();
+  const { login } = useAuth();
+
+
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -79,15 +83,12 @@ export default function LoginForm() {
 
     const form = event.currentTarget;
     const formData = new FormData(form);
-
     const values = Object.fromEntries(formData.entries());
 
     const result = loginSchema.safeParse(values);
 
     if (!result.success) {
-      setError(
-        result.error.issues[0]?.message ?? "Invalid form data",
-      );
+      setError(result.error.issues[0]?.message ?? "Invalid form data");
       return;
     }
 
@@ -101,20 +102,38 @@ export default function LoginForm() {
     try {
       setLoading(true);
 
-      const loggedUser = await identityApi.login(payload);
-      console.log("Logged user:", loggedUser);
-
+      await login(payload);
       setSuccess("You have logged in successfully!");
       form.reset();
-    } catch (err) {
-      console.error("Login error:", err);
+      router.replace("/profile");
 
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Login failed, please try again.",
-      );
-    } finally {
+    } 
+    catch (err) {
+    if (err instanceof ApiError) {
+    switch (err.status) {
+      case 401:
+        setError("Invalid email or password.");
+        break;
+
+      case 403:
+        setError("Your account is currently unavailable.");
+        break;
+
+      case 422:
+        setError("Please check your information.");
+        break;
+
+      case 429:
+        setError("Too many attempts. Please try again later.");
+        break;
+
+      default:
+        setError("Something went wrong. Please try again.");
+    }
+  } else {
+    setError("Unable to connect. Please try again.");
+  }
+  } finally {
       setLoading(false);
     }
   }
@@ -130,14 +149,14 @@ export default function LoginForm() {
 
       <fieldset disabled={loading} className={styles.fields}>
         {error && (
-          <div className={styles.errorMessage} role="alert">
+          <div className={styles.errorMessage}>
             <CircleAlert className={styles.messageIcon} />
             <span>{error}</span>
           </div>
         )}
 
         {success && (
-          <div className={styles.successMessage} role="status">
+          <div className={styles.successMessage}>
             <Check className={styles.messageIcon} />
             <span>{success}</span>
           </div>
@@ -181,31 +200,10 @@ export default function LoginForm() {
         <button
           type="submit"
           disabled={loading}
-          aria-busy={loading}
-          className={styles.submitButton}
+          className={`${styles.submitButton} ${loading ? styles.submitButtonLoading : ""}`}
         >
           {loading && (
-            <svg
-              className={styles.spinner}
-              viewBox="0 0 24 24"
-              fill="none"
-              aria-hidden="true"
-            >
-              <circle
-                cx="12"
-                cy="12"
-                r="9"
-                stroke="currentColor"
-                strokeWidth="3"
-                opacity="0.25"
-              />
-              <path
-                d="M21 12a9 9 0 00-9-9"
-                stroke="currentColor"
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
-            </svg>
+            <LoaderCircle className={styles.spinner} />
           )}
 
           <span>{loading ? "Logging in..." : "Log In"}</span>

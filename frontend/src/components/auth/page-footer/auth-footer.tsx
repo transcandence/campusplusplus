@@ -1,7 +1,9 @@
+import Link from "next/link";
 import styles from "./auth-footer.module.css";
 
 const FOOTER_LINKS = [
-  { href: "#", label: "Privacy Policy" },
+  { href: "/privacy", label: "Privacy Policy" },
+  { href: "/terms", label: "Terms of Service" },
 ];
 
 export default function AuthFooter() {
@@ -12,17 +14,17 @@ export default function AuthFooter() {
           <span className={styles.brand}>
             Campus<span className={styles.brandAccent}>++</span>
           </span>
-          <span aria-hidden="true">|</span>
-          <span>Collegiate Living &amp; Smart Operations Portal</span>
+          <span>|</span>
+          <span>Collegiate Living & Smart Operations Portal</span>
         </div>
 
         <div className={styles.links}>
-          {FOOTER_LINKS.map((link) => (
-            <a key={link.label} href={link.href} className={styles.link}>
+          {FOOTER_LINKS.map((link) => 
+            <Link key={link.href} href={link.href} className={styles.link}>
               {link.label}
-            </a>
-          ))}
-          <span>&copy; 2026 Campus++ Portal</span>
+            </Link>
+          )}
+          <span>© 2026 Campus++ Portal</span>
         </div>
       </div>
     </footer>

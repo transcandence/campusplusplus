@@ -3,8 +3,8 @@
 import {
   createHttpClient,
   createIdentityApi,
+  createHousingApi
 } from "@platform/api-client";
-
 import * as tokenStorage from "./token-storage";
 
 function redirectToLogin(): void
@@ -37,3 +37,4 @@ const http = createHttpClient({
 });
 
 export const identityApi = createIdentityApi(http);
+export const housingApi = createHousingApi(http);
