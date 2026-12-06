@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "tokens:generate": "node scripts/generate-tokens.mjs"
+    "tokens:build": "style-dictionary build --config ./style-dictionary.config.mjs"
   },
   "dependencies": {
     "@platform/api-client": "workspace:*",
@@ -25,6 +25,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.3",
+    "style-dictionary": "^5.8.0",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

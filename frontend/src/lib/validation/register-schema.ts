@@ -21,7 +21,7 @@ export const registerSchema = z
         typeof value === "string" && value.trim() === ""
           ? undefined
           : value,
-      z.string().trim().max(30, "Phone number must be at most 30 characters").optional(),
+      z.string().trim().max(20, "Phone number must be at most 20 characters").optional(),
     ),
 
     password: z

@@ -9,7 +9,7 @@ export const loginSchema = z.object({
 
   password: z
     .string()
-    .min(1, "Please enter your password"),
+    .min(8, "Please enter your password"),
 });
 
 export type LoginFormValues = z.infer<typeof loginSchema>;

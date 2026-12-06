@@ -184,6 +184,7 @@ function Select({
 }
 
 export default function RegisterForm() {
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -235,13 +236,12 @@ export default function RegisterForm() {
       setLoading(true);
 
       await identityApi.register(payload);
-
       setSuccess("Account created successfully.");
       form.reset();
       setUserType("");
     }
     catch (err) {
-  if (err instanceof ApiError) {
+    if (err instanceof ApiError) {
     const problem = err.data as {
       code?: string;
       detail?: string;

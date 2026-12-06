@@ -3,7 +3,7 @@
   flex: 1;
   align-items: center;
   justify-content: center;
-  padding: 3rem 1rem;
+  padding: var(--spacing-12) var(--spacing-4);
   background: var(--color-background-surface);
 }
 
@@ -11,7 +11,7 @@
   width: 100%;
   max-width: 32rem;
   min-width: 0;
-  padding: 2.5rem;
+  padding: var(--spacing-8);
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-2xl);
   background: var(--color-background-elevated);
@@ -20,6 +20,6 @@
 
 @media (max-width: 640px) {
   .card {
-    padding: 1.5rem;
+    padding: var(--spacing-6);
   }
 }

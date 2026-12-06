@@ -5,6 +5,7 @@ import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 import styles from "./page.module.css";
 
 export default function LoginPage() {
+  
   const { shouldWait } = useAuthRedirect({ whenAuthenticated: "/profile" });
 
   if (shouldWait) {
