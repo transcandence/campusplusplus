@@ -20,6 +20,15 @@ const (
 	AffiliationUM6P  Affiliation = "um6p"
 )
 
+func (a Affiliation) Valid() bool {
+	switch a {
+	case Affiliation1337, AffiliationABS, AffiliationFGSES, AffiliationSHBM,
+		AffiliationSAS, AffiliationCC, AffiliationAEM, AffiliationUM6P:
+		return true
+	}
+	return false
+}
+
 type Role string
 
 const (
@@ -30,6 +39,14 @@ const (
 	RoleWorker  Role = "worker"
 )
 
+func (r Role) Valid() bool {
+	switch r {
+	case RoleStudent, RoleStaff, RoleAdmin, RoleGuest, RoleWorker:
+		return true
+	}
+	return false
+}
+
 type Status string
 
 const (
@@ -37,6 +54,14 @@ const (
 	StatusActive              Status = "active"
 	StatusSuspended           Status = "suspended"
 )
+
+func (s Status) Valid() bool {
+	switch s {
+	case StatusPendingVerification, StatusActive, StatusSuspended:
+		return true
+	}
+	return false
+}
 
 type RegisterInput struct {
 	FullName    string
@@ -49,8 +74,6 @@ type RegisterInput struct {
 	Affiliation Affiliation
 }
 
-// UpdateMeInput carries the optional fields accepted by PUT /me.
-// Nil means "leave the current value unchanged".
 type UpdateMeInput struct {
 	FullName  *string
 	FirstName *string
@@ -77,6 +100,7 @@ type User struct {
 	CampusID     int64            `db:"campus_id"`
 	CreatedAt    time.Time        `db:"created_at"`
 	UpdatedAt    time.Time        `db:"updated_at"`
+	DeletedAt    *time.Time       `db:"deleted_at"`
 }
 
 type UserMe struct {
@@ -100,9 +124,6 @@ func IsSelfRegisterRole(r Role) bool {
 	return false
 }
 
-// WorkerRoleOrZero returns the user's worker role, or the zero value ("") for
-// non-workers. Used when issuing tokens so the worker_role claim is empty
-// (and omitted) for non-workers.
 func (u *User) WorkerRoleOrZero() auth.WorkerRole {
 	if u.WorkerRole == nil {
 		return ""
