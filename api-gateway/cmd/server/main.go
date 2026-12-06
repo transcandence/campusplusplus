@@ -33,8 +33,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to create proxy: %v", err)
 	}
-
-	protectedProxy := middleware.JwtAuth(publicKey, gatewayProxy)
+	rateLimiter := middleware.NewRateLimiter(100, 10)
+	rateLimitedProxy := rateLimiter.Middleware(gatewayProxy)
+	protectedProxy := middleware.JwtAuth(publicKey, rateLimitedProxy)
 	metricsProxy := middleware.Metrics(protectedProxy)
 	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", promhttp.Handler())
