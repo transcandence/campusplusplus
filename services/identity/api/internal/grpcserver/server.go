@@ -49,6 +49,7 @@ func (s *Server) GetStudent(ctx context.Context, req *identityv1.GetStudentReque
 		Role:       string(u.Role),
 		WorkerRole: workerRole(u),
 		Status:     string(u.Status),
+		Deleted:    u.DeletedAt != nil,
 	}, nil
 }
 

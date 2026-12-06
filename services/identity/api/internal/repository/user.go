@@ -139,7 +139,7 @@ func (r *UserRepository) FindByID(ctx context.Context, id int64) (*model.User, e
 	const query = `
 		SELECT id, first_name, last_name, email, phone_number, birthday,
 		       affiliation, role, worker_role, gender, password_hash, nationality, status,
-		       campus_id, created_at, updated_at
+		       campus_id, created_at, updated_at, deleted_at
 		FROM users
 		WHERE id = $1;
 	`
@@ -161,6 +161,7 @@ func (r *UserRepository) FindByID(ctx context.Context, id int64) (*model.User, e
 		&u.CampusID,
 		&u.CreatedAt,
 		&u.UpdatedAt,
+		&u.DeletedAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -169,6 +170,21 @@ func (r *UserRepository) FindByID(ctx context.Context, id int64) (*model.User, e
 		return nil, fmt.Errorf("user repo find by id: %w", err)
 	}
 	return &u, nil
+}
+
+func (r *UserRepository) GetAuthState(ctx context.Context, id int64) (model.Role, model.Status, bool, error) {
+	const query = `SELECT role, status, deleted_at IS NOT NULL FROM users WHERE id = $1`
+	var role model.Role
+	var status model.Status
+	var deleted bool
+	err := r.pool.QueryRow(ctx, query, id).Scan(&role, &status, &deleted)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", "", false, model.ErrUserNotFound
+		}
+		return "", "", false, fmt.Errorf("user repo get auth state: %w", err)
+	}
+	return role, status, deleted, nil
 }
 
 func (r *UserRepository) FindMeByID(ctx context.Context, userID int64) (*model.UserMe, error) {

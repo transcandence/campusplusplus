@@ -17,6 +17,9 @@ var (
 	ErrInvalidRole        = errors.New("invalid role")
 	ErrEmailRequired      = errors.New("email is required")
 	ErrInvalidInput       = errors.New("invalid input")
+	ErrForbidden          = errors.New("forbidden")
+	ErrCannotModifySelf   = errors.New("cannot modify self")
+	ErrLastAdmin          = errors.New("last active admin")
 )
 
 const (
@@ -32,6 +35,24 @@ const (
 	MsgInvalidAuthCtx     = "Invalid authentication context"
 	MsgUserNotFound       = "User not found"
 	MsgInternalError      = "An unexpected error occurred"
+)
+
+const (
+	ErrCodeUserAlreadyExists  = "user_already_exists"
+	ErrCodeInvalidCredentials = "invalid_credentials"
+	ErrCodeInvalidRole        = "invalid_role"
+	ErrCodeInvalidRefresh     = "invalid_refresh"
+	ErrCodeAccountSuspended   = "account_suspended"
+	ErrCodeAccountPending     = "account_pending_verification"
+	ErrCodeValidationFailed   = "validation_failed"
+	ErrCodeRateLimited        = "rate_limited"
+	ErrCodeUnauthorized       = "unauthorized"
+	ErrCodeUserNotFound       = "user_not_found"
+	ErrCodeSessionNotFound    = "session_not_found"
+	ErrCodeInternalError      = "internal_error"
+	ErrCodeForbidden          = "forbidden"
+	ErrCodeCannotModifySelf   = "cannot_modify_self"
+	ErrCodeLastAdmin          = "last_admin"
 )
 
 type Problem struct {
@@ -54,21 +75,6 @@ type FieldError struct {
 	Code    string `json:"code"`
 	Message string `json:"message,omitempty"`
 }
-
-const (
-	ErrCodeUserAlreadyExists  = "user_already_exists"
-	ErrCodeInvalidCredentials = "invalid_credentials"
-	ErrCodeInvalidRole        = "invalid_role"
-	ErrCodeInvalidRefresh     = "invalid_refresh"
-	ErrCodeAccountSuspended   = "account_suspended"
-	ErrCodeAccountPending     = "account_pending_verification"
-	ErrCodeValidationFailed   = "validation_failed"
-	ErrCodeRateLimited        = "rate_limited"
-	ErrCodeUnauthorized       = "unauthorized"
-	ErrCodeUserNotFound       = "user_not_found"
-	ErrCodeSessionNotFound    = "session_not_found"
-	ErrCodeInternalError      = "internal_error"
-)
 
 func NewProblem(status int, code string) Problem {
 	return Problem{

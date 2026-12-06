@@ -112,6 +112,7 @@ func run() error {
 		BaseURL: "",
 		Middlewares: []handler.MiddlewareFunc{
 			handler.BearerAuthMiddleware(publicKey),
+			handler.UserStatusMiddleware(authService),
 		},
 		ErrorHandler: handler.CustomErrorHandler,
 	})

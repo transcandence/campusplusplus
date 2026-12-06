@@ -2,7 +2,7 @@ openapi: 3.0.3
 
 info:
   title: Campus Identity API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     Authentication and current-user endpoints for the campus platform
     (housing, transportation, restaurant, gate, events, reports).
@@ -50,6 +50,8 @@ tags:
     description: Login, refresh, and logout.
   - name: Me
     description: Current user.
+  - name: Users
+    description: Admin user management (list, create, read, update, delete).
 
 security:
   - bearerAuth: []
@@ -448,6 +450,240 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /identity/users:
+    get:
+      tags: [Users]
+      operationId: listUsers
+      summary: List users (admin)
+      description: |
+        Returns a page of users, excluding soft-deleted accounts. Admin only.
+        Supports search, role/status/campus filters, sorting, and pagination.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+          description: Case-insensitive substring match on email, first name, or last name.
+        - name: role
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/UserRole"
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/UserStatus"
+        - name: campus
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [created_at, updated_at, email, first_name, last_name, role, status]
+            default: created_at
+        - name: order
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        "200":
+          description: A page of users.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsersPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      tags: [Users]
+      operationId: createUser
+      summary: Create a user (admin)
+      description: |
+        Creates a user with any role. Admin only. The password is required and
+        is stored as a bcrypt hash. `workerRole` is required when `role` is
+        `worker` and must be omitted otherwise.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminCreateUserRequest"
+      responses:
+        "201":
+          description: User created.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControlNoStore"
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserAdminView"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /identity/users/{userId}:
+    get:
+      tags: [Users]
+      operationId: getUserById
+      summary: Get a user by id (admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: The user.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControlNoStore"
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserAdminView"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    patch:
+      tags: [Users]
+      operationId: updateUser
+      summary: Update a user (admin)
+      description: |
+        Partially updates a user's fields, role, workerRole, or status. Admin
+        only. An admin cannot demote, suspend, or delete themselves, and the
+        last active administrator cannot be removed or demoted. Setting
+        `status` to `suspended` revokes all of the user's sessions.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUpdateUserRequest"
+      responses:
+        "200":
+          description: User updated.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/CacheControlNoStore"
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserAdminView"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      tags: [Users]
+      operationId: deleteUser
+      summary: Delete a user (admin)
+      description: |
+        Soft-deletes a user: sets `deleted_at`, marks the account `suspended`,
+        and revokes all sessions. The row is retained for referential
+        integrity. Admin only; an admin cannot delete themselves, and the last
+        active administrator cannot be deleted.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "204":
+          description: User soft-deleted.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -617,6 +853,43 @@ components:
                 status: 404
                 code: session_not_found
                 detail: Session not found.
+                requestId: 0192f5b1-2c3d-7e4f-9a0b-1c2d3e4f5a6b
+
+    Forbidden:
+      description: |
+        Authenticated but not authorized. Used by admin-only endpoints and by
+        the self-modification / last-admin protection rules.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            adminOnly:
+              value:
+                type: https://api.campus.ma/errors/forbidden
+                title: Forbidden
+                status: 403
+                code: forbidden
+                detail: Admin role required.
+                requestId: 0192f5b1-2c3d-7e4f-9a0b-1c2d3e4f5a6b
+            cannotModifySelf:
+              value:
+                type: https://api.campus.ma/errors/forbidden
+                title: Forbidden
+                status: 403
+                code: cannot_modify_self
+                detail: You cannot delete, suspend, or demote your own account.
+                requestId: 0192f5b1-2c3d-7e4f-9a0b-1c2d3e4f5a6b
+            lastAdmin:
+              value:
+                type: https://api.campus.ma/errors/forbidden
+                title: Forbidden
+                status: 403
+                code: last_admin
+                detail: The last active administrator cannot be removed or demoted.
                 requestId: 0192f5b1-2c3d-7e4f-9a0b-1c2d3e4f5a6b
 
   schemas:
@@ -816,6 +1089,176 @@ components:
           nullable: true
         current:
           type: boolean
+
+    UserRole:
+      type: string
+      enum: [student, staff, admin, guest, worker]
+
+    UserStatus:
+      type: string
+      enum: [pending_verification, active, suspended]
+
+    WorkerRole:
+      type: string
+      enum: [housing_manager, housekeeper_supervisor, housekeeper_operator]
+
+    PageMeta:
+      type: object
+      required: [page, pageSize, total, totalPages]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+
+    UserAdminView:
+      type: object
+      additionalProperties: false
+      required:
+        [id, email, firstName, lastName, affiliation, role, status, campus, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        email:
+          type: string
+          format: email
+        firstName:
+          type: string
+        lastName:
+          type: string
+        phone:
+          type: string
+          nullable: true
+        gender:
+          type: string
+          enum: [male, female, other]
+          nullable: true
+        birthday:
+          type: string
+          format: date
+          nullable: true
+        nationality:
+          type: string
+          nullable: true
+        affiliation:
+          type: string
+          enum: ["1337", "ABS", "FGSES", "SHBM", "SAS", "CC", "AEM", "um6p"]
+        role:
+          $ref: "#/components/schemas/UserRole"
+        workerRole:
+          $ref: "#/components/schemas/WorkerRole"
+          nullable: true
+        status:
+          $ref: "#/components/schemas/UserStatus"
+        campus:
+          type: string
+          description: Campus code (e.g. `rabat`), not the numeric id.
+          example: rabat
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    UsersPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserAdminView"
+        meta:
+          $ref: "#/components/schemas/PageMeta"
+
+    AdminCreateUserRequest:
+      type: object
+      additionalProperties: false
+      required: [fullName, email, password, role]
+      properties:
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 8
+          maxLength: 72
+        phone:
+          type: string
+          maxLength: 20
+        gender:
+          type: string
+          enum: [male, female, other]
+        affiliation:
+          type: string
+          enum: ["1337", "ABS", "FGSES", "SHBM", "SAS", "CC", "AEM", "um6p"]
+        campus:
+          type: string
+          default: rabat
+        role:
+          $ref: "#/components/schemas/UserRole"
+        workerRole:
+          $ref: "#/components/schemas/WorkerRole"
+          description: Required when role is `worker`; must be omitted otherwise.
+        status:
+          $ref: "#/components/schemas/UserStatus"
+          description: Defaults to `active` when omitted.
+
+    AdminUpdateUserRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 30
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 30
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        phone:
+          type: string
+          maxLength: 20
+          nullable: true
+        gender:
+          type: string
+          enum: [male, female, other]
+          nullable: true
+        affiliation:
+          type: string
+          enum: ["1337", "ABS", "FGSES", "SHBM", "SAS", "CC", "AEM", "um6p"]
+        campus:
+          type: string
+        role:
+          $ref: "#/components/schemas/UserRole"
+        workerRole:
+          $ref: "#/components/schemas/WorkerRole"
+          nullable: true
+          description: Set to `null` to clear. Only meaningful when role is `worker`.
+        status:
+          $ref: "#/components/schemas/UserStatus"
 
     Problem:
       type: object

@@ -17,6 +17,44 @@ const (
 	BearerAuthScopes = "bearerAuth.Scopes"
 )
 
+// Defines values for AdminCreateUserRequestAffiliation.
+const (
+	AdminCreateUserRequestAffiliationABS   AdminCreateUserRequestAffiliation = "ABS"
+	AdminCreateUserRequestAffiliationAEM   AdminCreateUserRequestAffiliation = "AEM"
+	AdminCreateUserRequestAffiliationCC    AdminCreateUserRequestAffiliation = "CC"
+	AdminCreateUserRequestAffiliationFGSES AdminCreateUserRequestAffiliation = "FGSES"
+	AdminCreateUserRequestAffiliationN1337 AdminCreateUserRequestAffiliation = "1337"
+	AdminCreateUserRequestAffiliationSAS   AdminCreateUserRequestAffiliation = "SAS"
+	AdminCreateUserRequestAffiliationSHBM  AdminCreateUserRequestAffiliation = "SHBM"
+	AdminCreateUserRequestAffiliationUm6p  AdminCreateUserRequestAffiliation = "um6p"
+)
+
+// Defines values for AdminCreateUserRequestGender.
+const (
+	AdminCreateUserRequestGenderFemale AdminCreateUserRequestGender = "female"
+	AdminCreateUserRequestGenderMale   AdminCreateUserRequestGender = "male"
+	AdminCreateUserRequestGenderOther  AdminCreateUserRequestGender = "other"
+)
+
+// Defines values for AdminUpdateUserRequestAffiliation.
+const (
+	AdminUpdateUserRequestAffiliationABS   AdminUpdateUserRequestAffiliation = "ABS"
+	AdminUpdateUserRequestAffiliationAEM   AdminUpdateUserRequestAffiliation = "AEM"
+	AdminUpdateUserRequestAffiliationCC    AdminUpdateUserRequestAffiliation = "CC"
+	AdminUpdateUserRequestAffiliationFGSES AdminUpdateUserRequestAffiliation = "FGSES"
+	AdminUpdateUserRequestAffiliationN1337 AdminUpdateUserRequestAffiliation = "1337"
+	AdminUpdateUserRequestAffiliationSAS   AdminUpdateUserRequestAffiliation = "SAS"
+	AdminUpdateUserRequestAffiliationSHBM  AdminUpdateUserRequestAffiliation = "SHBM"
+	AdminUpdateUserRequestAffiliationUm6p  AdminUpdateUserRequestAffiliation = "um6p"
+)
+
+// Defines values for AdminUpdateUserRequestGender.
+const (
+	AdminUpdateUserRequestGenderFemale AdminUpdateUserRequestGender = "female"
+	AdminUpdateUserRequestGenderMale   AdminUpdateUserRequestGender = "male"
+	AdminUpdateUserRequestGenderOther  AdminUpdateUserRequestGender = "other"
+)
+
 // Defines values for RegisterRequestGender.
 const (
 	RegisterRequestGenderFemale RegisterRequestGender = "female"
@@ -42,16 +80,35 @@ const (
 	UpdateMeRequestGenderOther  UpdateMeRequestGender = "other"
 )
 
+// Defines values for UserAdminViewAffiliation.
+const (
+	UserAdminViewAffiliationABS   UserAdminViewAffiliation = "ABS"
+	UserAdminViewAffiliationAEM   UserAdminViewAffiliation = "AEM"
+	UserAdminViewAffiliationCC    UserAdminViewAffiliation = "CC"
+	UserAdminViewAffiliationFGSES UserAdminViewAffiliation = "FGSES"
+	UserAdminViewAffiliationN1337 UserAdminViewAffiliation = "1337"
+	UserAdminViewAffiliationSAS   UserAdminViewAffiliation = "SAS"
+	UserAdminViewAffiliationSHBM  UserAdminViewAffiliation = "SHBM"
+	UserAdminViewAffiliationUm6p  UserAdminViewAffiliation = "um6p"
+)
+
+// Defines values for UserAdminViewGender.
+const (
+	Female UserAdminViewGender = "female"
+	Male   UserAdminViewGender = "male"
+	Other  UserAdminViewGender = "other"
+)
+
 // Defines values for UserMeAffiliation.
 const (
-	ABS   UserMeAffiliation = "ABS"
-	AEM   UserMeAffiliation = "AEM"
-	CC    UserMeAffiliation = "CC"
-	FGSES UserMeAffiliation = "FGSES"
-	N1337 UserMeAffiliation = "1337"
-	SAS   UserMeAffiliation = "SAS"
-	SHBM  UserMeAffiliation = "SHBM"
-	Um6p  UserMeAffiliation = "um6p"
+	UserMeAffiliationABS   UserMeAffiliation = "ABS"
+	UserMeAffiliationAEM   UserMeAffiliation = "AEM"
+	UserMeAffiliationCC    UserMeAffiliation = "CC"
+	UserMeAffiliationFGSES UserMeAffiliation = "FGSES"
+	UserMeAffiliationN1337 UserMeAffiliation = "1337"
+	UserMeAffiliationSAS   UserMeAffiliation = "SAS"
+	UserMeAffiliationSHBM  UserMeAffiliation = "SHBM"
+	UserMeAffiliationUm6p  UserMeAffiliation = "um6p"
 )
 
 // Defines values for UserMeRole.
@@ -65,17 +122,97 @@ const (
 
 // Defines values for UserMeStatus.
 const (
-	Active              UserMeStatus = "active"
-	PendingVerification UserMeStatus = "pending_verification"
-	Suspended           UserMeStatus = "suspended"
+	UserMeStatusActive              UserMeStatus = "active"
+	UserMeStatusPendingVerification UserMeStatus = "pending_verification"
+	UserMeStatusSuspended           UserMeStatus = "suspended"
 )
 
 // Defines values for UserMeWorkerRole.
 const (
-	HousekeeperOperator   UserMeWorkerRole = "housekeeper_operator"
-	HousekeeperSupervisor UserMeWorkerRole = "housekeeper_supervisor"
-	HousingManager        UserMeWorkerRole = "housing_manager"
+	UserMeWorkerRoleHousekeeperOperator   UserMeWorkerRole = "housekeeper_operator"
+	UserMeWorkerRoleHousekeeperSupervisor UserMeWorkerRole = "housekeeper_supervisor"
+	UserMeWorkerRoleHousingManager        UserMeWorkerRole = "housing_manager"
 )
+
+// Defines values for UserRole.
+const (
+	Admin   UserRole = "admin"
+	Guest   UserRole = "guest"
+	Staff   UserRole = "staff"
+	Student UserRole = "student"
+	Worker  UserRole = "worker"
+)
+
+// Defines values for UserStatus.
+const (
+	UserStatusActive              UserStatus = "active"
+	UserStatusPendingVerification UserStatus = "pending_verification"
+	UserStatusSuspended           UserStatus = "suspended"
+)
+
+// Defines values for WorkerRole.
+const (
+	WorkerRoleHousekeeperOperator   WorkerRole = "housekeeper_operator"
+	WorkerRoleHousekeeperSupervisor WorkerRole = "housekeeper_supervisor"
+	WorkerRoleHousingManager        WorkerRole = "housing_manager"
+)
+
+// Defines values for ListUsersParamsSort.
+const (
+	CreatedAt ListUsersParamsSort = "created_at"
+	Email     ListUsersParamsSort = "email"
+	FirstName ListUsersParamsSort = "first_name"
+	LastName  ListUsersParamsSort = "last_name"
+	Role      ListUsersParamsSort = "role"
+	Status    ListUsersParamsSort = "status"
+	UpdatedAt ListUsersParamsSort = "updated_at"
+)
+
+// Defines values for ListUsersParamsOrder.
+const (
+	Asc  ListUsersParamsOrder = "asc"
+	Desc ListUsersParamsOrder = "desc"
+)
+
+// AdminCreateUserRequest defines model for AdminCreateUserRequest.
+type AdminCreateUserRequest struct {
+	Affiliation *AdminCreateUserRequestAffiliation `json:"affiliation,omitempty"`
+	Campus      *string                            `json:"campus,omitempty"`
+	Email       openapi_types.Email                `json:"email"`
+	FullName    string                             `json:"fullName"`
+	Gender      *AdminCreateUserRequestGender      `json:"gender,omitempty"`
+	Password    *string                            `json:"password,omitempty"`
+	Phone       *string                            `json:"phone,omitempty"`
+	Role        UserRole                           `json:"role"`
+	Status      *UserStatus                        `json:"status,omitempty"`
+	WorkerRole  *WorkerRole                        `json:"workerRole,omitempty"`
+}
+
+// AdminCreateUserRequestAffiliation defines model for AdminCreateUserRequest.Affiliation.
+type AdminCreateUserRequestAffiliation string
+
+// AdminCreateUserRequestGender defines model for AdminCreateUserRequest.Gender.
+type AdminCreateUserRequestGender string
+
+// AdminUpdateUserRequest defines model for AdminUpdateUserRequest.
+type AdminUpdateUserRequest struct {
+	Affiliation *AdminUpdateUserRequestAffiliation `json:"affiliation,omitempty"`
+	Campus      *string                            `json:"campus,omitempty"`
+	Email       *openapi_types.Email               `json:"email,omitempty"`
+	FirstName   *string                            `json:"firstName,omitempty"`
+	Gender      *AdminUpdateUserRequestGender      `json:"gender"`
+	LastName    *string                            `json:"lastName,omitempty"`
+	Phone       *string                            `json:"phone"`
+	Role        *UserRole                          `json:"role,omitempty"`
+	Status      *UserStatus                        `json:"status,omitempty"`
+	WorkerRole  *WorkerRole                        `json:"workerRole,omitempty"`
+}
+
+// AdminUpdateUserRequestAffiliation defines model for AdminUpdateUserRequest.Affiliation.
+type AdminUpdateUserRequestAffiliation string
+
+// AdminUpdateUserRequestGender defines model for AdminUpdateUserRequest.Gender.
+type AdminUpdateUserRequestGender string
 
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
@@ -89,6 +226,14 @@ type LogoutRequest struct {
 	// RefreshToken The refresh token for the session to end. Idempotent: an unknown
 	// or already-revoked token still returns `204`.
 	RefreshToken string `json:"refreshToken"`
+}
+
+// PageMeta defines model for PageMeta.
+type PageMeta struct {
+	Page       int `json:"page"`
+	PageSize   int `json:"pageSize"`
+	Total      int `json:"total"`
+	TotalPages int `json:"totalPages"`
 }
 
 // Problem defines model for Problem.
@@ -195,6 +340,33 @@ type UpdateMeRequest struct {
 // UpdateMeRequestGender defines model for UpdateMeRequest.Gender.
 type UpdateMeRequestGender string
 
+// UserAdminView defines model for UserAdminView.
+type UserAdminView struct {
+	Affiliation UserAdminViewAffiliation `json:"affiliation"`
+	Birthday    *openapi_types.Date      `json:"birthday"`
+
+	// Campus Campus code (e.g. `rabat`), not the numeric id.
+	Campus      string               `json:"campus"`
+	CreatedAt   time.Time            `json:"createdAt"`
+	Email       openapi_types.Email  `json:"email"`
+	FirstName   string               `json:"firstName"`
+	Gender      *UserAdminViewGender `json:"gender"`
+	Id          int64                `json:"id"`
+	LastName    string               `json:"lastName"`
+	Nationality *string              `json:"nationality"`
+	Phone       *string              `json:"phone"`
+	Role        UserRole             `json:"role"`
+	Status      UserStatus           `json:"status"`
+	UpdatedAt   time.Time            `json:"updatedAt"`
+	WorkerRole  *WorkerRole          `json:"workerRole,omitempty"`
+}
+
+// UserAdminViewAffiliation defines model for UserAdminView.Affiliation.
+type UserAdminViewAffiliation string
+
+// UserAdminViewGender defines model for UserAdminView.Gender.
+type UserAdminViewGender string
+
 // UserMe defines model for UserMe.
 type UserMe struct {
 	Affiliation UserMeAffiliation `json:"affiliation"`
@@ -227,6 +399,18 @@ type UserMeStatus string
 // UserMeWorkerRole Worker function; present only when `role` is `worker`, null otherwise.
 type UserMeWorkerRole string
 
+// UserRole defines model for UserRole.
+type UserRole string
+
+// UserStatus defines model for UserStatus.
+type UserStatus string
+
+// UsersPage defines model for UsersPage.
+type UsersPage struct {
+	Data []UserAdminView `json:"data"`
+	Meta PageMeta        `json:"meta"`
+}
+
 // ValidationProblem defines model for ValidationProblem.
 type ValidationProblem struct {
 	// Code Machine-readable code for client logic (`invalid_credentials`, `account_suspended`, `invalid_refresh`...). Stable; clients should switch on this, not on `title`.
@@ -257,11 +441,17 @@ type ValidationProblem struct {
 	Type string `json:"type"`
 }
 
+// WorkerRole defines model for WorkerRole.
+type WorkerRole string
+
 // BadRequest defines model for BadRequest.
 type BadRequest = Problem
 
 // Conflict defines model for Conflict.
 type Conflict = Problem
+
+// Forbidden defines model for Forbidden.
+type Forbidden = Problem
 
 // NotFound defines model for NotFound.
 type NotFound = Problem
@@ -274,6 +464,25 @@ type Unauthorized = Problem
 
 // ValidationError defines model for ValidationError.
 type ValidationError = ValidationProblem
+
+// ListUsersParams defines parameters for ListUsers.
+type ListUsersParams struct {
+	// Q Case-insensitive substring match on email, first name, or last name.
+	Q        *string               `form:"q,omitempty" json:"q,omitempty"`
+	Role     *UserRole             `form:"role,omitempty" json:"role,omitempty"`
+	Status   *UserStatus           `form:"status,omitempty" json:"status,omitempty"`
+	Campus   *string               `form:"campus,omitempty" json:"campus,omitempty"`
+	Page     *int                  `form:"page,omitempty" json:"page,omitempty"`
+	PageSize *int                  `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+	Sort     *ListUsersParamsSort  `form:"sort,omitempty" json:"sort,omitempty"`
+	Order    *ListUsersParamsOrder `form:"order,omitempty" json:"order,omitempty"`
+}
+
+// ListUsersParamsSort defines parameters for ListUsers.
+type ListUsersParamsSort string
+
+// ListUsersParamsOrder defines parameters for ListUsers.
+type ListUsersParamsOrder string
 
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
@@ -289,6 +498,12 @@ type RegisterJSONRequestBody = RegisterRequest
 
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = UpdateMeRequest
+
+// CreateUserJSONRequestBody defines body for CreateUser for application/json ContentType.
+type CreateUserJSONRequestBody = AdminCreateUserRequest
+
+// UpdateUserJSONRequestBody defines body for UpdateUser for application/json ContentType.
+type UpdateUserJSONRequestBody = AdminUpdateUserRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -319,6 +534,21 @@ type ServerInterface interface {
 	// Revoke one session
 	// (DELETE /identity/sessions/{sessionId})
 	RevokeSession(c *gin.Context, sessionId int64)
+	// List users (admin)
+	// (GET /identity/users)
+	ListUsers(c *gin.Context, params ListUsersParams)
+	// Create a user (admin)
+	// (POST /identity/users)
+	CreateUser(c *gin.Context)
+	// Delete a user (admin)
+	// (DELETE /identity/users/{userId})
+	DeleteUser(c *gin.Context, userId int64)
+	// Get a user by id (admin)
+	// (GET /identity/users/{userId})
+	GetUserById(c *gin.Context, userId int64)
+	// Update a user (admin)
+	// (PATCH /identity/users/{userId})
+	UpdateUser(c *gin.Context, userId int64)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -468,6 +698,183 @@ func (siw *ServerInterfaceWrapper) RevokeSession(c *gin.Context) {
 	siw.Handler.RevokeSession(c, sessionId)
 }
 
+// ListUsers operation middleware
+func (siw *ServerInterfaceWrapper) ListUsers(c *gin.Context) {
+
+	var err error
+
+	c.Set(BearerAuthScopes, []string{})
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListUsersParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "q", c.Request.URL.Query(), &params.Q)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter q: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "role" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "role", c.Request.URL.Query(), &params.Role)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter role: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "status", c.Request.URL.Query(), &params.Status)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter status: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "campus" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "campus", c.Request.URL.Query(), &params.Campus)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter campus: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "page", c.Request.URL.Query(), &params.Page)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter page: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "pageSize", c.Request.URL.Query(), &params.PageSize)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter pageSize: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "sort" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "sort", c.Request.URL.Query(), &params.Sort)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter sort: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "order" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "order", c.Request.URL.Query(), &params.Order)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter order: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListUsers(c, params)
+}
+
+// CreateUser operation middleware
+func (siw *ServerInterfaceWrapper) CreateUser(c *gin.Context) {
+
+	c.Set(BearerAuthScopes, []string{})
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.CreateUser(c)
+}
+
+// DeleteUser operation middleware
+func (siw *ServerInterfaceWrapper) DeleteUser(c *gin.Context) {
+
+	var err error
+
+	// ------------- Path parameter "userId" -------------
+	var userId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", c.Param("userId"), &userId, runtime.BindStyledParameterOptions{Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter userId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	c.Set(BearerAuthScopes, []string{})
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.DeleteUser(c, userId)
+}
+
+// GetUserById operation middleware
+func (siw *ServerInterfaceWrapper) GetUserById(c *gin.Context) {
+
+	var err error
+
+	// ------------- Path parameter "userId" -------------
+	var userId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", c.Param("userId"), &userId, runtime.BindStyledParameterOptions{Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter userId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	c.Set(BearerAuthScopes, []string{})
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetUserById(c, userId)
+}
+
+// UpdateUser operation middleware
+func (siw *ServerInterfaceWrapper) UpdateUser(c *gin.Context) {
+
+	var err error
+
+	// ------------- Path parameter "userId" -------------
+	var userId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", c.Param("userId"), &userId, runtime.BindStyledParameterOptions{Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter userId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	c.Set(BearerAuthScopes, []string{})
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.UpdateUser(c, userId)
+}
+
 // GinServerOptions provides options for the Gin server.
 type GinServerOptions struct {
 	BaseURL      string
@@ -504,4 +911,9 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PUT(options.BaseURL+"/identity/me", wrapper.UpdateMe)
 	router.GET(options.BaseURL+"/identity/sessions", wrapper.ListSessions)
 	router.DELETE(options.BaseURL+"/identity/sessions/:sessionId", wrapper.RevokeSession)
+	router.GET(options.BaseURL+"/identity/users", wrapper.ListUsers)
+	router.POST(options.BaseURL+"/identity/users", wrapper.CreateUser)
+	router.DELETE(options.BaseURL+"/identity/users/:userId", wrapper.DeleteUser)
+	router.GET(options.BaseURL+"/identity/users/:userId", wrapper.GetUserById)
+	router.PATCH(options.BaseURL+"/identity/users/:userId", wrapper.UpdateUser)
 }

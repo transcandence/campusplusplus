@@ -12,4 +12,5 @@ type DirectoryUser struct {
 	Role       string
 	WorkerRole string
 	Status     string
+	Deleted    bool
 }
