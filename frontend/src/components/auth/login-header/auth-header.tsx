@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter , usePathname} from "next/navigation";
 import { UserRound, GraduationCap } from "lucide-react";
 
 import LightDarkMode from "../light-dark-mode";
@@ -15,7 +15,7 @@ export default function AuthHeader({
   variant?: "solid" | "overlay";
 }) {
   const router = useRouter();
-
+  const pathname = usePathname();
   const auth = useAuth();
 
   const isAuthenticated = auth.isAuthenticated;
@@ -61,12 +61,18 @@ export default function AuthHeader({
         Log Out
       </button>
     ;
-  } 
+  }
+  else if (pathname === "/register") {
+  authButton = 
+    <Link href="/login" className={styles.loginPill}>
+      Log In
+    </Link>
+  }
   else 
   {
     authButton =
-      <Link href="/login" className={styles.loginPill}>
-        Log In
+      <Link href="/register" className={styles.loginPill}>
+        register
       </Link>;
   }
 

@@ -35,7 +35,7 @@ export default function PrivacyPolicyPage() {
 
       <section>
         <h2 className={styles.sectionTitle}>
-          3. Security &amp; Storage
+          3. Security & Storage
         </h2>
         <p className={styles.paragraph}>
           Traffic runs over HTTPS, passwords are stored as salted hashes, and

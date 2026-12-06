@@ -21,7 +21,7 @@ function redirectToLogin(): void
 }
 
 const http = createHttpClient({
-  baseUrl: process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080",
+  baseUrl: process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api/v1",
 
   getAccessToken: tokenStorage.getAccessToken,
   getRefreshToken: tokenStorage.getRefreshToken,

@@ -1,7 +1,5 @@
 .page {
   position: relative;
-  top: 0px;    
-  left: 0px;
   min-height: 100vh;
   background: var(--color-background-surface);
 }

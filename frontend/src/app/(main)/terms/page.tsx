@@ -13,7 +13,7 @@ export default function TermsOfServicePage() {
     <LegalPage title="Terms of Service" lastUpdated="December 3, 2026">
       <section>
         <h2 className={styles.sectionTitle}>
-          1. Accounts &amp; Eligibility
+          1. Accounts & Eligibility
         </h2>
         <p className={styles.paragraph}>
           Campus++ is intended for authorized students, residents, and campus
