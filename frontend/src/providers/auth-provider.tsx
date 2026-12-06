@@ -45,7 +45,6 @@ async function refreshSessionOnce(): Promise<void> {
       }
     })();
   }
-
   await refreshPromise;
 }
 
@@ -57,12 +56,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     async function checkAuth() 
     {
-      if (!getAccessToken() && !hasSessionHint()) {
-          setUser(null);
-          setIsLoading(false);
-          return;
-      }
-
       try {
         if (!getAccessToken()) 
         {
