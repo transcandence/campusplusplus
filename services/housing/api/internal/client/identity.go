@@ -65,6 +65,7 @@ func (c *Identity) Lookup(ctx context.Context, userID int64) (*model.DirectoryUs
 		Role:       resp.GetRole(),
 		WorkerRole: resp.GetWorkerRole(),
 		Status:     resp.GetStatus(),
+		Deleted:    resp.GetDeleted(),
 	}, nil
 }
 

@@ -2,11 +2,14 @@
 package handler
 
 import (
+	"context"
 	"crypto/rsa"
 
 	"github.com/gin-gonic/gin"
 	"github.com/transcandence/campusplusplus/platform/go/httpmw"
 	"github.com/transcandence/campusplusplus/platform/go/problem"
+	"github.com/transcandence/campusplusplus/services/identity/api/internal/model"
+	"github.com/transcandence/campusplusplus/services/identity/api/internal/service"
 )
 
 func RequestIDMiddleware() gin.HandlerFunc {
@@ -20,6 +23,16 @@ func CORSMiddleware() gin.HandlerFunc {
 func BearerAuthMiddleware(publicKey *rsa.PublicKey) MiddlewareFunc {
 	return func(c *gin.Context) {
 		httpmw.BearerAuthMiddleware(publicKey)(c)
+	}
+}
+
+func UserStatusMiddleware(authService *service.AuthService) MiddlewareFunc {
+	mw := httpmw.UserStatusMiddleware(func(ctx context.Context, userID int64) (bool, bool, error) {
+		_, status, deleted, err := authService.GetAuthState(ctx, userID)
+		return status == model.StatusSuspended, deleted, err
+	})
+	return func(c *gin.Context) {
+		mw(c)
 	}
 }
 
