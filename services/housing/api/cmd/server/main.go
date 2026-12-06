@@ -92,7 +92,10 @@ func run() error {
 	router.Use(handler.Metrics())
 	router.GET("/metrics", gin.WrapH(promhttp.Handler()))
 	handler.RegisterHandlersWithOptions(router, h, handler.GinServerOptions{
-		Middlewares:  []handler.MiddlewareFunc{handler.BearerAuthMiddleware(publicKey)},
+		Middlewares: []handler.MiddlewareFunc{
+			handler.BearerAuthMiddleware(publicKey),
+			handler.UserStatusMiddleware(identityClient),
+		},
 		ErrorHandler: handler.CustomErrorHandler,
 	})
 

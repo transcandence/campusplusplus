@@ -73,6 +73,7 @@ type GetStudentResponse struct {
 	Role          string                 `protobuf:"bytes,4,opt,name=role,proto3" json:"role,omitempty"`
 	WorkerRole    string                 `protobuf:"bytes,5,opt,name=worker_role,json=workerRole,proto3" json:"worker_role,omitempty"`
 	Status        string                 `protobuf:"bytes,6,opt,name=status,proto3" json:"status,omitempty"`
+	Deleted       bool                   `protobuf:"varint,7,opt,name=deleted,proto3" json:"deleted,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -149,6 +150,13 @@ func (x *GetStudentResponse) GetStatus() string {
 	return ""
 }
 
+func (x *GetStudentResponse) GetDeleted() bool {
+	if x != nil {
+		return x.Deleted
+	}
+	return false
+}
+
 var File_identity_v1_internal_proto protoreflect.FileDescriptor
 
 const file_identity_v1_internal_proto_rawDesc = "" +
@@ -156,7 +164,7 @@ const file_identity_v1_internal_proto_rawDesc = "" +
 	"\x1aidentity/v1/internal.proto\x12\videntity.v1\"2\n" +
 	"\x11GetStudentRequest\x12\x1d\n" +
 	"\n" +
-	"student_id\x18\x01 \x01(\x03R\tstudentId\"\xa6\x01\n" +
+	"student_id\x18\x01 \x01(\x03R\tstudentId\"\xc0\x01\n" +
 	"\x12GetStudentResponse\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x16\n" +
 	"\x06gender\x18\x02 \x01(\tR\x06gender\x12\x1b\n" +
@@ -164,7 +172,8 @@ const file_identity_v1_internal_proto_rawDesc = "" +
 	"\x04role\x18\x04 \x01(\tR\x04role\x12\x1f\n" +
 	"\vworker_role\x18\x05 \x01(\tR\n" +
 	"workerRole\x12\x16\n" +
-	"\x06status\x18\x06 \x01(\tR\x06status2h\n" +
+	"\x06status\x18\x06 \x01(\tR\x06status\x12\x18\n" +
+	"\adeleted\x18\a \x01(\bR\adeleted2h\n" +
 	"\x17InternalIdentityService\x12M\n" +
 	"\n" +
 	"GetStudent\x12\x1e.identity.v1.GetStudentRequest\x1a\x1f.identity.v1.GetStudentResponseBPZNgithub.com/transcandence/campusplusplus/platform/go/gen/identity/v1;identityv1b\x06proto3"

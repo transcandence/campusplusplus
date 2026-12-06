@@ -2,8 +2,8 @@
 package handler
 
 import (
+	"context"
 	"crypto/rsa"
-	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/transcandence/campusplusplus/platform/go/httpmw"
@@ -27,24 +27,12 @@ func BearerAuthMiddleware(publicKey *rsa.PublicKey) MiddlewareFunc {
 }
 
 func UserStatusMiddleware(authService *service.AuthService) MiddlewareFunc {
+	mw := httpmw.UserStatusMiddleware(func(ctx context.Context, userID int64) (bool, bool, error) {
+		_, status, deleted, err := authService.GetAuthState(ctx, userID)
+		return status == model.StatusSuspended, deleted, err
+	})
 	return func(c *gin.Context) {
-		userIDVal, ok := c.Get(httpmw.ContextUserID)
-		if !ok {
-			return
-		}
-		userID, _ := userIDVal.(int64)
-
-		_, status, deleted, err := authService.GetAuthState(c.Request.Context(), userID)
-		if err != nil {
-			respondProblem(c, http.StatusUnauthorized, model.ErrCodeUnauthorized, model.MsgUnauthorized)
-			c.Abort()
-			return
-		}
-		if deleted || status == model.StatusSuspended {
-			respondProblem(c, http.StatusForbidden, model.ErrCodeAccountSuspended, model.MsgAccountSuspended)
-			c.Abort()
-			return
-		}
+		mw(c)
 	}
 }
 

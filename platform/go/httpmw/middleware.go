@@ -2,7 +2,9 @@
 package httpmw
 
 import (
+	"context"
 	"crypto/rsa"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -23,13 +25,8 @@ const (
 	ContextWorkerRole = "workerRole"
 )
 
-// BearerAuthScopes is the gin context key used by generated handlers to
-// indicate that a route requires Bearer authentication.
 const BearerAuthScopes = "bearerAuth.Scopes"
 
-// RequestIDMiddleware injects an RFC 4122 UUID into the X-Request-Id header
-// and context. When bridgeGRPC is true, the ID is also attached to the
-// request context as outgoing gRPC metadata (for services that call identity).
 func RequestIDMiddleware(bridgeGRPC bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		reqID := c.GetHeader("X-Request-Id")
@@ -45,7 +42,6 @@ func RequestIDMiddleware(bridgeGRPC bool) gin.HandlerFunc {
 	}
 }
 
-// CORSMiddleware handles CORS headers and preflight OPTIONS requests.
 func CORSMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Header("Access-Control-Allow-Origin", "*")
@@ -61,7 +57,6 @@ func CORSMiddleware() gin.HandlerFunc {
 	}
 }
 
-// BearerAuthMiddleware validates Bearer JWT access tokens for protected routes.
 func BearerAuthMiddleware(publicKey *rsa.PublicKey) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if _, required := c.Get(BearerAuthScopes); !required {
@@ -88,6 +83,44 @@ func BearerAuthMiddleware(publicKey *rsa.PublicKey) gin.HandlerFunc {
 		c.Set(ContextCampusID, claims.CampusID)
 		c.Set(ContextRole, claims.Role)
 		c.Set(ContextWorkerRole, string(claims.WorkerRole))
+		c.Next()
+	}
+}
+
+var ErrStatusCheckUnavailable = errors.New("user status check unavailable")
+
+type UserStatusChecker func(ctx context.Context, userID int64) (suspended bool, deleted bool, err error)
+
+func UserStatusMiddleware(check UserStatusChecker) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userIDVal, ok := c.Get(ContextUserID)
+		if !ok {
+			c.Next()
+			return
+		}
+		userID, ok := userIDVal.(int64)
+		if !ok {
+			problem.Respond(c, http.StatusUnauthorized, "unauthorized", "Authentication required")
+			c.Abort()
+			return
+		}
+
+		suspended, deleted, err := check(c.Request.Context(), userID)
+		if err != nil {
+			if errors.Is(err, ErrStatusCheckUnavailable) {
+				problem.Respond(c, http.StatusServiceUnavailable, "service_unavailable", "Authentication status check is temporarily unavailable")
+				c.Abort()
+				return
+			}
+			problem.Respond(c, http.StatusUnauthorized, "unauthorized", "Authentication required")
+			c.Abort()
+			return
+		}
+		if deleted || suspended {
+			problem.Respond(c, http.StatusForbidden, "account_suspended", "This account is suspended. Contact the administration.")
+			c.Abort()
+			return
+		}
 		c.Next()
 	}
 }

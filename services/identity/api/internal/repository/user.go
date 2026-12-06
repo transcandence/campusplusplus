@@ -139,7 +139,7 @@ func (r *UserRepository) FindByID(ctx context.Context, id int64) (*model.User, e
 	const query = `
 		SELECT id, first_name, last_name, email, phone_number, birthday,
 		       affiliation, role, worker_role, gender, password_hash, nationality, status,
-		       campus_id, created_at, updated_at
+		       campus_id, created_at, updated_at, deleted_at
 		FROM users
 		WHERE id = $1;
 	`
@@ -161,6 +161,7 @@ func (r *UserRepository) FindByID(ctx context.Context, id int64) (*model.User, e
 		&u.CampusID,
 		&u.CreatedAt,
 		&u.UpdatedAt,
+		&u.DeletedAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
