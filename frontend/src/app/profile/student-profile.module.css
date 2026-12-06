@@ -213,9 +213,9 @@
 /* Feature cards */
 
 .featureGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--spacing-4, 16px);
+  display: flex;
+  /* grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-4, 16px); */
 }
 
 .featureCard,

@@ -1,8 +1,8 @@
+
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState , useEffect} from "react";
 import {
-  UserRound,
   Mail,
   GraduationCap,
   CircleAlert,
@@ -13,13 +13,18 @@ import {
   Sparkles,
   Building2,
   ArrowRight,
+  UserRound,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { identityApi } from "../../lib/auth/api";
+import { useAuth } from "@/providers/auth-provider";
 import styles from "./student-profile.module.css";
-import { useAuthRedirect } from "@/hooks/use-auth-redirect";
+import { housingApi } from "@/lib/auth/api";
+import { ApiError } from "@platform/api-client";
 
-type User = Awaited<ReturnType<typeof identityApi.getMe>>;
+
+type Stay = Awaited<ReturnType<typeof housingApi.getMyStay>>;
+
 type Gender = "male" | "female" | "other" | "";
 
 type ProfileForm = {
@@ -29,23 +34,54 @@ type ProfileForm = {
   gender: Gender;
 };
 
-function formatLabel(value: string) {
-  return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
 
-function getInitials(firstName: string, lastName: string) {
-  return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
-}
+export default function StudentProfile(){
 
-export default function StudentProfile() {
   const router = useRouter();
-  const { isLoading, isAuthenticated } = useAuthRedirect({
-  whenUnauthenticated: "/login",
-  });
+  const { user, isLoading, updateUser } = useAuth();
 
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+
+  const [stay, setStay] = useState<Stay | null>(null);
+  const [stayError, setStayError] = useState<string | null>(null);
+  const [stayLoading, setStayLoading] = useState(true);
+
+  useEffect(() => {
+
+  if (isLoading) 
+    return;
+  let canceled = false;
+
+  async function fetchStay() {
+    try {
+      const data = await housingApi.getMyStay();
+
+      if (!canceled) {
+        setStay(data);
+        setStayError(null);
+      }
+    } catch (err) {
+      if (!canceled) {
+        setStay(null);
+
+        if (err instanceof ApiError && err.status === 404) {
+          setStayError("You don't have an accommodation yet.");
+        } else {
+          setStayError("Failed to load your accommodation.");
+        }
+      }
+    } finally {
+      if (!canceled) {
+        setStayLoading(false);
+      }
+    }
+  }
+
+  fetchStay();
+
+  return () => {
+    canceled = true;
+  };
+  }, []);
 
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -59,48 +95,15 @@ export default function StudentProfile() {
     gender: "",
   });
 
-  useEffect(() => {
-    if (isLoading || !isAuthenticated) 
-        return;
-    let cancelled = false;
-
-    async function fetchProfile() {
-      try {
-        const profile = await identityApi.getMe();
-
-        if (!cancelled) {
-          setUser(profile);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load your profile.",
-          );
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    }
-
-    fetchProfile();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isLoading, isAuthenticated]);
-
   function handleEdit() {
-    if (!user) return;
+    if (!user) 
+      return;
 
     setFormData({
       fullName: `${user.firstName} ${user.lastName}`,
       email: user.email,
-      phone: "",
-      gender: "",
+      phone: user.phone ?? "",
+      gender: user.gender ?? "",
     });
 
     setSaveError("");
@@ -123,9 +126,15 @@ export default function StudentProfile() {
   async function handleSave() {
     const fullName = formData.fullName.trim();
     const email = formData.email.trim();
+    const phone = formData.phone.trim();
 
     if (!fullName || !email) {
       setSaveError("Full name and email are required.");
+      return;
+    }
+
+    if (phone.length > 20) {
+      setSaveError("Phone number cannot exceed 20 characters.");
       return;
     }
 
@@ -135,31 +144,30 @@ export default function StudentProfile() {
 
     try {
       const updatedUser = await identityApi.updateMe({
-        fullName,
-        email,
-        ...(formData.phone.trim()
-          ? { phone: formData.phone.trim() }
-          : {}),
-        ...(formData.gender
-          ? { gender: formData.gender }
-          : {}),
-      });
+      fullName,
+      email,
+        ...(phone ? { phone } : {}),
+        ...(formData.gender ? { gender: formData.gender } : {}),
+    });
 
-      setUser(updatedUser);
+
+      updateUser(updatedUser);
       setIsEditing(false);
       setSaveSuccess("Your profile has been updated successfully.");
-    } catch (err) {
+    } catch (err) 
+    {
       setSaveError(
         err instanceof Error
           ? err.message
           : "Unable to update your profile. Please try again.",
       );
-    } finally {
+    } 
+    finally {
       setSaving(false);
     }
   }
 
-  if (loading) {
+  if (isLoading) {
     return (
       <div className={styles.page}>
         <div className={styles.loading}>
@@ -169,18 +177,8 @@ export default function StudentProfile() {
       </div>
     );
   }
-
-  if (error || !user) {
-    return (
-      <div className={styles.page}>
-        <div className={styles.error}>
-          <CircleAlert className={styles.errorIcon} />
-          <h2>Unable to load profile</h2>
-          <p>{error || "Please log in and try again."}</p>
-        </div>
-      </div>
-    );
-  }
+  if (!user) 
+    return null;
 
   const fullName = `${user.firstName} ${user.lastName}`;
 
@@ -198,7 +196,7 @@ export default function StudentProfile() {
         <section className={styles.profileCard}>
           <div className={styles.profileIdentity}>
             <div className={styles.avatar}>
-              {getInitials(user.firstName, user.lastName)}
+                <UserRound size={32} strokeWidth={1.8} />
             </div>
 
             <div className={styles.profileText}>
@@ -226,7 +224,7 @@ export default function StudentProfile() {
             }`}
           >
             <span className={styles.statusDot} />
-            {formatLabel(user.status)}
+            {user.status}
           </span>
         </section>
 
@@ -386,7 +384,7 @@ export default function StudentProfile() {
               <div className={styles.infoItem}>
                 <span className={styles.infoLabel}>Account type</span>
                 <span className={styles.infoValue}>
-                  {formatLabel(user.role)}
+                  {user.role}
                 </span>
               </div>
             </div>
@@ -403,38 +401,41 @@ export default function StudentProfile() {
             <h2>My Accommodation</h2>
             <p>Your current university accommodation details.</p>
           </div>
-
-          <span className={styles.statusBadge}>
-            Active
-          </span>
         </div>
 
-        <div className={styles.accommodationDetails}>
-          <div>
-            <span>Unit ID</span>
-            <strong>DORM-A-204</strong>
-          </div>
+        {stayLoading ? (
+          <p className={styles.sectionSubtitle}>
+            Loading your accommodation details...
+          </p>
+        ) : stayError ? (
+          <p className={styles.sectionSubtitle}>
+            {stayError}
+          </p>
+        ) : stay ? (
+          <>
+            <div className={styles.accommodationDetails}>
+              <div>
+                <span>Unit ID</span>
+                <strong>{stay.dormUnitId}</strong>
+              </div>
 
-          <div>
-            <span>Start Date</span>
-            <strong>September 1, 2026</strong>
-          </div>
+              <div>
+                <span>Start Date</span>
+                <strong>{stay.startDate}</strong>
+              </div>
 
-          <div>
-            <span>End Date</span>
-            <strong>June 30, 2027</strong>
-          </div>
-        </div>
+              <div>
+                <span>End Date</span>
+                <strong>{stay.endDate}</strong>
+              </div>
+            </div>
 
-        <button
-          type="button"
-          className={styles.accommodationButton}
-          onClick={() => router.push("/accommodation")}
-        >
-          View Accommodation
-          <ArrowRight size={16} />
-        </button>
-      </section>
+            <p className={styles.sectionSubtitle}>
+              Status: <strong>{stay.status}</strong>
+            </p>
+          </>
+        ) : null}
+        </section>
 
         <section className={styles.cleaningSection}>
           <div className={styles.cleaningContent}>
@@ -460,28 +461,28 @@ export default function StudentProfile() {
         </section>
 
         <section className={styles.cleaningSection}>
-        <div className={styles.cleaningContent}>
-          <div className={styles.cleaningIcon}>
-            <Sparkles size={22} />
+          <div className={styles.cleaningContent}>
+            <div className={styles.cleaningIcon}>
+              <Sparkles size={22} />
+            </div>
+
+            <div>
+              <h2>My Cleaning Requests</h2>
+              <p>
+                View your cleaning bookings and track their status.
+              </p>
+            </div>
           </div>
 
-          <div>
-            <h2>My Cleaning Requests</h2>
-            <p>
-              View your cleaning bookings and track their status.
-            </p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          className={styles.cleaningButton}
-          onClick={() => router.push("/cleaning/requests")}
-        >
-          View My Requests
-          <ArrowRight size={16} />
-        </button>
-      </section>
+          <button
+            type="button"
+            className={styles.cleaningButton}
+            onClick={() => router.push("/cleaning/requests")}
+          >
+            View My Requests
+            <ArrowRight size={16} />
+          </button>
+        </section>
       </div>
     </div>
   );
