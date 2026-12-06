@@ -10,6 +10,8 @@ import AuthFooter from "@/components/auth/page-footer/auth-footer";
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 
 import { housingApi } from "@/lib/auth/api";
+import { ApiError } from "@platform/api-client";
+
 
 import styles from "./page.module.css";
 
@@ -17,7 +19,7 @@ type CleaningSlot = "morning" | "afternoon";
 
 export default function CleaningRequestPage() {
 
-    const [slot, setSlot] = useState<CleaningSlot>("morning");
+  const [slot, setSlot] = useState<CleaningSlot>("morning");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [error, setError] = useState("");
@@ -29,6 +31,8 @@ export default function CleaningRequestPage() {
     });
 
   async function handleSubmit() {
+    if (isSubmitting) 
+        return
     setIsSubmitting(true);
     setError("");
 
@@ -36,14 +40,35 @@ export default function CleaningRequestPage() {
       await housingApi.createCleaningRequest({ slot });
 
       setIsSubmitted(true);
-    } catch (err) 
-    {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Something went wrong. Please try again.",
-      );
-    } 
+      
+    }catch (err) {
+        if (err instanceof ApiError) {
+        switch (err.status) {
+            case 401:
+                setError("Your session has expired. Please log in again.");
+                break;
+
+            case 403:
+                setError("You don't have permission to submit this request.");
+                break;
+
+            case 409:
+                setError(
+                    "You already have a cleaning request for your unit this week, or your stay doesn't allow a new booking."
+                );
+                break;
+
+            case 422:
+                 setError("You need an active stay to book a cleaning request. Please contact the administration.");
+                break;
+            default:
+                setError("Unable to submit your cleaning request. Please try again.");
+                break;
+        }
+        } else {
+        setError("Unable to connect to the server. Please try again.");
+        }
+    }
     finally {
       setIsSubmitting(false);
     }
