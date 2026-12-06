@@ -60,7 +60,10 @@ from scheduler_task_sim import (
     improve_spatial_swaps,
     pack_day_tasks,
     simulate_task_level,
+    unit_location,
 )
+
+RES_BY_NAME = {r.name: r for r in RESIDENCES}
 
 
 # Réserve d'opérateurs pour les common tasks, par demi-journée.
@@ -220,7 +223,7 @@ def stats_from_shifts(
     underfilled = sum(
         1
         for shift in shifts
-        if shift.day % 7 != 0 and 0 < shift.fill < MIN_SHIFT_FILL
+        if shift.day % 7 != 0 and 0 < effective_fill(shift) < MIN_SHIFT_FILL
     )
     pairs, same_building, travel = spatial_metrics(shifts)
     valid_days, active_days, _work, avg_minutes = daily_work_metrics(shifts)
@@ -330,16 +333,31 @@ def order_shift_tasks(shift: Shift) -> None:
 
 def travel_minutes_between(a: Task, b: Task) -> int:
     """
-    Distance indicative, uniquement pour comparer le regroupement spatial.
+    Distance estimée entre deux tâches consécutives.
 
     - même bâtiment, même étage : 0
-    - même bâtiment, étage différent : 2 min par étage
-    - bâtiment différent : 10 min + 2 min par étage
+    - même bâtiment, étage différent : 1 min / étage (ascenseur)
+    - bâtiment différent : 1 min / bâtiment + 1 min / étage
+    - plafond : 10 min
     """
     floor_delta = abs(a.floor - b.floor)
     if a.building == b.building:
-        return 2 * floor_delta
-    return 10 + 2 * floor_delta
+        return min(10, floor_delta)
+    building_delta = abs(ord(a.building) - ord(b.building))
+    return min(10, building_delta + floor_delta)
+
+
+def shift_travel(shift: Shift) -> int:
+    """Trajet total interne d'un shift (entre tâches consécutives)."""
+    return sum(
+        travel_minutes_between(a, b)
+        for a, b in zip(shift.tasks, shift.tasks[1:])
+    )
+
+
+def effective_fill(shift: Shift) -> int:
+    """Minutes occupées = tâches + trajet."""
+    return shift.fill + shift_travel(shift)
 
 
 def zones_for_residence(res) -> List[List[str]]:
@@ -536,13 +554,13 @@ def daily_work_metrics(
         )
         if shift.half_day == "morning":
             entry["m"] += 1
-            if shift.fill >= MIN_SHIFT_FILL:
+            if effective_fill(shift) >= MIN_SHIFT_FILL:
                 entry["valid_m"] += 1
         else:
             entry["a"] += 1
-            if shift.fill >= MIN_SHIFT_FILL:
+            if effective_fill(shift) >= MIN_SHIFT_FILL:
                 entry["valid_a"] += 1
-        entry["fill"] += shift.fill
+        entry["fill"] += effective_fill(shift)
 
     valid_days = 0
     active_days = 0
@@ -701,6 +719,325 @@ def spatial_metrics(shifts: Sequence[Shift]) -> Tuple[int, int, int]:
             travel += travel_minutes_between(a, b)
 
     return pairs, same_building, travel
+
+
+# ---------------------------------------------------------------------------
+# Algo 2 (spécification finalisée) : packing séquence-aware + fusion < 210
+# ---------------------------------------------------------------------------
+
+
+def _shift_travel_of(tasks: Sequence[Task]) -> int:
+    return sum(travel_minutes_between(a, b) for a, b in zip(tasks, tasks[1:]))
+
+
+def _sorted_fit(shift: Shift, task: Task):
+    """
+    Trajet du shift si on ajoute `task` puis qu'on re-trie par localisation.
+    Retourne None si fill + trajet > 240, sinon le trajet résultant.
+    """
+    trial = sorted(list(shift.tasks) + [task], key=location_key)
+    tr = _shift_travel_of(trial)
+    if sum(t.duration for t in trial) + tr > SHIFT_CAPACITY:
+        return None
+    return tr
+
+
+def _place_task(task: Task, same_half: Sequence[Shift], other_half: Sequence[Shift]):
+    """
+    Insère `task` dans un shift existant (même demi-journée pour une living,
+    n'importe laquelle pour une common), en respectant fill + trajet <= 240.
+    Retourne True si placée.
+    """
+    pools = [same_half]
+    if task.request_id is None:
+        pools.append(other_half)
+
+    best = None  # (trajet, -fill, shift)
+    for pool in pools:
+        for shift in pool:
+            if not shift.tasks:
+                continue
+            if task.request_id is not None and shift.half_day != task.half_day:
+                continue
+            tr = _sorted_fit(shift, task)
+            if tr is not None:
+                key = (tr, -shift.fill)
+                if best is None or key < best[0]:
+                    best = (key, shift)
+
+    if best is None:
+        return False
+
+    _, shift = best
+    shift.tasks.append(task)
+    shift.tasks.sort(key=location_key)
+    task.status = "assigned"
+    task.shift_id = shift.id
+    task.half_day = shift.half_day
+    return True
+
+
+def enforce_valid_days(shifts: Sequence[Shift]) -> List[Shift]:
+    """
+    Fusionne les shifts sous-remplis (fill + trajet < 210).
+
+    - living   : déplacée dans la même demi-journée ;
+    - common   : déplacée dans n'importe quelle demi-journée ;
+    - living non déplaçable  : rejetée (no_valid_shift) ;
+    - common non déplaçable  : reste (shift conservé, obligatoire).
+    """
+    groups: Dict[Tuple[int, str], List[Shift]] = {}
+    for shift in shifts:
+        groups.setdefault((shift.day, shift.residence), []).append(shift)
+
+    result: List[Shift] = []
+
+    for (day, _res), group in sorted(groups.items()):
+        if day % 7 == 0:
+            result.extend(group)
+            continue
+
+        morning = [s for s in group if s.half_day == "morning"]
+        afternoon = [s for s in group if s.half_day == "afternoon"]
+
+        for half_shifts, other in ((morning, afternoon), (afternoon, morning)):
+            under = [
+                s for s in half_shifts
+                if s.tasks and effective_fill(s) < MIN_SHIFT_FILL
+            ]
+            under.sort(key=lambda s: effective_fill(s))
+
+            for shift in under:
+                if not shift.tasks:
+                    continue
+                tasks = list(shift.tasks)
+                shift.tasks = []
+                for task in sorted(tasks, key=location_key):
+                    if _place_task(task, half_shifts, other):
+                        continue
+                    if task.request_id is not None:
+                        task.status = "rejected"
+                        task.shift_id = None
+                    else:
+                        shift.tasks.append(task)  # common obligatoire, reste ici
+
+                shift.tasks.sort(key=location_key)
+
+        for shift in morning + afternoon:
+            if shift.tasks:
+                shift.tasks.sort(key=location_key)
+                for order, task in enumerate(shift.tasks, start=1):
+                    task.task_order = order
+                result.append(shift)
+
+    return result
+
+
+def pack_algo2(
+    living: Sequence[Task],
+    common: Sequence[Task],
+    n_morning: int,
+    n_afternoon: int,
+    day: int,
+    residence: str,
+    shift_counter: itertools.count,
+    common_first: bool = False,
+) -> List[Shift]:
+    """
+    Packing séquence-aware (Algo 2).
+
+    common_first=False (choix C) : common réservées, living d'abord, common dans
+        les trous (déplacement d'une living si nécessaire).
+    common_first=True  (choix B) : common d'abord (shifts dédiés), living ensuite.
+    Contrainte : fill + trajet <= 240.
+    """
+    bins: List[Shift] = []
+    for half, n in (("morning", n_morning), ("afternoon", n_afternoon)):
+        for i in range(n):
+            bins.append(
+                Shift(
+                    id=next(shift_counter),
+                    day=day,
+                    half_day=half,
+                    residence=residence,
+                    operator_slot=i + 1,
+                )
+            )
+
+    def insert(task: Task, candidates: Sequence[Shift]) -> bool:
+        best = None
+        for shift in candidates:
+            if task.request_id is not None and shift.half_day != task.half_day:
+                continue
+            tr = _sorted_fit(shift, task)
+            if tr is not None:
+                key = (tr, -shift.fill)
+                if best is None or key < best[0]:
+                    best = (key, shift)
+        if best is None:
+            return False
+        _, shift = best
+        shift.tasks.append(task)
+        shift.tasks.sort(key=location_key)
+        task.status = "assigned"
+        task.shift_id = shift.id
+        task.half_day = shift.half_day
+        return True
+
+    if common_first:
+        # Choix B : common d'abord (shifts dédiés), living ensuite.
+        for task in sorted(common, key=lambda t: (-t.duration, t.unit_code)):
+            if not insert(task, bins):
+                task.status = "rejected"
+        for task in sorted(living, key=location_key):
+            if not insert(task, bins):
+                task.status = "rejected"
+    else:
+        # Choix C : réserve common, living d'abord, common dans les trous.
+        common_minutes = sum(t.duration for t in common)
+        total_capacity = (n_morning + n_afternoon) * SHIFT_CAPACITY
+        living_cap = max(0, total_capacity - common_minutes)
+
+        living_placed = 0
+        for task in sorted(living, key=location_key):
+            if living_placed + task.duration > living_cap:
+                task.status = "rejected"
+                continue
+            if insert(task, bins):
+                living_placed += task.duration
+            else:
+                task.status = "rejected"
+
+        for task in sorted(common, key=lambda t: (-t.duration, t.unit_code)):
+            if insert(task, bins):
+                continue
+            placed = False
+            for shift in bins:
+                victims = sorted(
+                    [t for t in shift.tasks if t.request_id is not None],
+                    key=lambda t: t.duration,
+                )
+                for victim in victims:
+                    shift.tasks.remove(victim)
+                    if insert(task, bins):
+                        if not insert(
+                            victim,
+                            [b for b in bins if b.half_day == victim.half_day],
+                        ):
+                            victim.status = "rejected"
+                            victim.shift_id = None
+                        placed = True
+                        break
+                    shift.tasks.insert(0, victim)
+                if placed:
+                    break
+            if not placed:
+                # Dernier recours : common obligatoire, on ouvre un shift en plus.
+                half = "morning" if n_morning <= n_afternoon else "afternoon"
+                extra = Shift(
+                    id=next(shift_counter),
+                    day=day,
+                    half_day=half,
+                    residence=residence,
+                    operator_slot=len(bins) + 1,
+                )
+                bins.append(extra)
+                extra.tasks.append(task)
+                task.status = "assigned"
+                task.shift_id = extra.id
+                task.half_day = half
+
+    for shift in bins:
+        shift.tasks.sort(key=location_key)
+        for order, task in enumerate(shift.tasks, start=1):
+            task.task_order = order
+
+    return [shift for shift in bins if shift.tasks]
+
+
+def simulate_algo2(events_by_day: Sequence[Sequence[Event]], common_first: bool = False):
+    """
+    Simulation complète selon la spécification Algo 2 :
+    allocation (optimize_allocation) + pack_algo2 + fusion < 210.
+    """
+    task_counter = itertools.count(1)
+    shift_counter = itertools.count(1)
+    cleaned = {r.name: set() for r in RESIDENCES}
+    shifts_all: List[Shift] = []
+    living_total = 0
+    common_total = 0
+    start = time.perf_counter()
+
+    for day_idx, events in enumerate(events_by_day):
+        day = day_idx + 1
+        if day_idx % 7 == 0:
+            cleaned = {r.name: set() for r in RESIDENCES}
+
+        seen = {r.name: set() for r in RESIDENCES}
+        living_by_res: Dict[str, List[Task]] = {r.name: [] for r in RESIDENCES}
+        common_by_res: Dict[str, List[Task]] = {}
+        demand_counts: Dict[str, Tuple[int, int]] = {}
+
+        for event in events:
+            if event.unit_id in cleaned[event.residence] or event.unit_id in seen[event.residence]:
+                continue
+            seen[event.residence].add(event.unit_id)
+            res = RES_BY_NAME[event.residence]
+            building, floor, code = unit_location(res, event.unit_id)
+            task = Task(
+                id=next(task_counter),
+                day=day,
+                half_day=event.slot,
+                residence=event.residence,
+                dorm_unit_id=event.unit_id,
+                unit_code=code,
+                building=building,
+                floor=floor,
+                task_type="apart" if res.unit_duration == 60 else "room",
+                duration=res.unit_duration,
+                request_id=day * 1_000_000 + event.unit_id,
+            )
+            living_by_res[event.residence].append(task)
+            living_total += 1
+
+        for res in RESIDENCES:
+            common_by_res[res.name] = build_common_tasks(res, day, task_counter)
+            common_total += len(common_by_res[res.name])
+            m = sum(1 for t in living_by_res[res.name] if t.half_day == "morning")
+            demand_counts[res.name] = (m, len(living_by_res[res.name]) - m)
+
+        if day % 7 == 0:
+            alloc_morning = dict(SUNDAY_STATIC_ALLOC)
+            alloc_afternoon = dict(SUNDAY_STATIC_ALLOC)
+        else:
+            alloc_morning, alloc_afternoon, _ = optimize_allocation(
+                BASE_ALLOC, demand_counts, 40
+            )
+
+        day_shifts: List[Shift] = []
+        for res in RESIDENCES:
+            day_shifts.extend(
+                pack_algo2(
+                    living_by_res[res.name],
+                    common_by_res[res.name],
+                    alloc_morning[res.name],
+                    alloc_afternoon[res.name],
+                    day,
+                    res.name,
+                    shift_counter,
+                    common_first=common_first,
+                )
+            )
+
+        day_shifts = enforce_valid_days(day_shifts)
+        shifts_all.extend(day_shifts)
+
+        for res in RESIDENCES:
+            for task in living_by_res[res.name]:
+                if task.status == "assigned":
+                    cleaned[res.name].add(task.dorm_unit_id)
+
+    return shifts_all, living_total, common_total, time.perf_counter() - start
 
 
 # ---------------------------------------------------------------------------
@@ -1591,14 +1928,14 @@ def print_comparison(stats: Sequence[Stats]) -> None:
             f"{stat.seconds:>6.2f}s"
         )
     print()
-    print("Under  = shifts avec 0 < fill < 210 min, hors dimanche.")
+    print("Under  = shifts avec 0 < (fill + trajet) < 210 min, hors dimanche.")
     print("Active = opérateur-jours avec au moins un shift, hors dimanche.")
-    print("Valid  = opérateur-jours avec matin >= 210 ET après-midi >= 210.")
+    print("Valid  = opérateur-jours avec (fill+trajet) matin >= 210 ET après-midi >= 210.")
     print("Invalid= Active - Valid = opérateur-jours avec au moins une demi-journée < 210.")
     print("Valid% = Valid / Active.")
     print("Spatial = % de paires consécutives dans le même bâtiment (plus haut = mieux).")
-    print("Trajet  = minutes estimées : même bâtiment = 2 min/étage ;")
-    print("          bâtiment différent = 10 min + 2 min/étage.")
+    print("Trajet  = minutes estimées : même bâtiment = 1 min/étage ;")
+    print("          bâtiment différent = 1 min/bâtiment + 1 min/étage, plafond 10 min.")
     print()
 
     by_name = {stat.method: stat for stat in stats}
@@ -1637,6 +1974,32 @@ def print_comparison(stats: Sequence[Stats]) -> None:
 # ---------------------------------------------------------------------------
 
 
+def print_compact_dump(shifts: Sequence[Shift], residences: Sequence[str]) -> None:
+    """Dump compact : un shift par ligne — fill + trajet = effectif, * = common."""
+    for res in residences:
+        print(f"\n===== {res} =====")
+        for day in range(1, 8):
+            for half, tag in (("morning", "M"), ("afternoon", "A")):
+                ss = [
+                    s for s in shifts
+                    if s.day == day and s.half_day == half
+                    and s.residence == res and s.tasks
+                ]
+                if not ss:
+                    print(f"J{day} {tag}: -")
+                    continue
+                for i, s in enumerate(ss, 1):
+                    trav = shift_travel(s)
+                    toks = []
+                    for t in s.tasks:
+                        mark = "*" if t.request_id is None else " "
+                        toks.append(f"{t.unit_code}{mark}({t.duration})")
+                    print(
+                        f"J{day} {tag} #{i:<2} | {s.fill:>3}+{trav:>2}={effective_fill(s):>3}"
+                        f" | {' '.join(toks)}"
+                    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Compare online / batch / hybride")
     parser.add_argument("--seed", type=int, default=42)
@@ -1648,6 +2011,8 @@ def main() -> None:
                         help="échange des tâches de même durée après packing")
     parser.add_argument("--show-shifts", action="store_true",
                         help="affiche un exemple de shift pour chaque méthode")
+    parser.add_argument("--dump", type=str, default=None, metavar="METHOD",
+                        help="dump compact des shifts (batch|online|hybride|zone|hybride2|algo2|algo2-B)")
     args = parser.parse_args()
 
     rng = random.Random(args.seed)
@@ -1749,6 +2114,51 @@ def main() -> None:
         hybrid2_elapsed,
     )
 
+    # Algo 2 : packing séquence-aware (fill + trajet <= 240) + fusion < 210
+    algo2_shifts, algo2_living, algo2_common, algo2_elapsed = simulate_algo2(
+        events_by_day
+    )
+    algo2_shifts = apply_pairing(algo2_shifts)
+    algo2_stats = rebuild_stats(
+        "algo2",
+        algo2_shifts,
+        algo2_living,
+        algo2_common,
+        algo2_elapsed,
+    )
+
+    # Algo 2 variante "common d'abord" (choix B)
+    algo2b_shifts, algo2b_living, algo2b_common, algo2b_elapsed = simulate_algo2(
+        events_by_day, common_first=True
+    )
+    algo2b_shifts = apply_pairing(algo2b_shifts)
+    algo2b_stats = rebuild_stats(
+        "algo2-B",
+        algo2b_shifts,
+        algo2b_living,
+        algo2b_common,
+        algo2b_elapsed,
+    )
+
+    if args.dump:
+        method_shifts = {
+            "batch": batch_shifts,
+            "online": online_shifts,
+            "hybride": hybrid_shifts,
+            "zone": zone_shifts,
+            "hybride2": hybrid2_shifts,
+            "algo2": algo2_shifts,
+            "algo2-B": algo2b_shifts,
+        }
+        if args.dump not in method_shifts:
+            print(f"Méthode inconnue : {args.dump}")
+            return
+        print("=" * 100)
+        print(f"COMPACT DUMP — {args.dump} — seed {args.seed}")
+        print("Format : fill + trajet = effectif, * = common")
+        print_compact_dump(method_shifts[args.dump], ("R1", "R5", "R9"))
+        return
+
     print_comparison(
         [
             batch_stats,
@@ -1756,6 +2166,8 @@ def main() -> None:
             hybrid_stats,
             zone_stats,
             hybrid2_stats,
+            algo2_stats,
+            algo2b_stats,
         ]
     )
 
@@ -1765,6 +2177,8 @@ def main() -> None:
         print_sample_shift("hybride", hybrid_shifts)
         print_sample_shift("zone", zone_shifts)
         print_sample_shift("hybride2", hybrid2_shifts)
+        print_sample_shift("algo2", algo2_shifts)
+        print_sample_shift("algo2-B", algo2b_shifts)
 
 
 if __name__ == "__main__":
