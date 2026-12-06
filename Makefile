@@ -14,6 +14,13 @@ JWT_PUB        := $(SECRETS_DIR)/jwt_public_key.pem
 INTERNAL_TOKEN := $(SECRETS_DIR)/internal_token
 JWT_BITS       ?= 2048
 
+##@ Documentation
+DOCS_DIR              ?= docs
+DOCS_PORT             ?= 8080
+DOCS_TITLE            ?= Campus++ API Reference
+DOCS_INCLUDE_INTERNAL ?= 1
+DOCS_BUILDER          ?= tools/docs/build-docs.sh
+
 # --- Tools & Binaries ---
 DOCKER_COMPOSE ?= docker compose
 PNPM           ?= pnpm
@@ -39,6 +46,7 @@ BUF            ?= buf
         proto-gen proto-lint proto-breaking check-proto \
         lint \
         migrate \
+        docs-build docs \
         $(addprefix migrate-up-,$(SERVICES)) \
         $(addprefix migrate-down-,$(SERVICES)) \
         $(addprefix migrate-version-,$(SERVICES)) \
@@ -57,6 +65,8 @@ help:
 	@printf '  %-30s %s\n' 'GEN_SERVICES=...' 'services with OpenAPI codegen (default: $(GEN_SERVICES))'
 	@printf '  %-30s %s\n' 'COMPOSE_FILE=...' 'compose file (default: $(COMPOSE_FILE))'
 	@printf '  %-30s %s\n' 'JWT_BITS=...'     'RSA key size for dev keys (default: $(JWT_BITS))'
+	@printf '  %-30s %s\n' 'DOCS_PORT=...'    'starting port for `make docs` (default: $(DOCS_PORT); auto-increments if busy)'
+	@printf '  %-30s %s\n' 'DOCS_INCLUDE_INTERNAL=0' 'exclude internal OpenAPI specs from `make docs-build`'
 	@printf '\nExamples:\n'
 	@printf '  make build svc=identity\n'
 	@printf '  make up svc=identity\n'
@@ -151,6 +161,17 @@ check-proto: proto-gen proto-lint ## CI guard: generated gRPC code must be commi
 lint:
 	$(LINTER)
 	$(PNPM) --recursive run lint
+
+##@ Documentation
+# Forward -p only when DOCS_PORT was set explicitly (command line or env);
+# the default port is left to the script, which moves up when it is busy.
+DOCS_PORT_ARG := $(if $(filter file,$(origin DOCS_PORT)),,-p "$(DOCS_PORT)")
+
+docs-build: ## Build the API docs site (one page per OpenAPI spec)
+	@bash $(DOCS_BUILDER) -o "$(DOCS_DIR)" -t "$(DOCS_TITLE)" -i "$(DOCS_INCLUDE_INTERNAL)"
+
+docs: docs-build ## Build the API docs, then serve them on the first free port
+	@bash $(DOCS_BUILDER) --serve -o "$(DOCS_DIR)" $(DOCS_PORT_ARG)
 
 ##@ Database migrations
 $(addprefix migrate-up-,$(SERVICES)): migrate-up-%:
