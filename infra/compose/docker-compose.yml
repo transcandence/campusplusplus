@@ -195,6 +195,11 @@ services:
       - all
     networks:
       - app_net
+    volumes:
+      - ../..:/workspace
+      - frontend_root_modules:/workspace/node_modules
+      - frontend_modules:/workspace/frontend/node_modules
+      - frontend_next_cache:/workspace/frontend/.next
 
   prometheus:
     image: prom/prometheus
@@ -303,6 +308,9 @@ volumes:
   postgres_data:
   prometheus_data:
   grafana_data:
+  frontend_root_modules:
+  frontend_modules:
+  frontend_next_cache:
 
 networks:
   app_net:
