@@ -33,3 +33,6 @@ infra/compose/secrets/
 # Next.js
 next-env.d.ts
 *.tsbuildinfo
+
+# Generated docs site pages (make docs-build)
+docs/*.html
