@@ -34,4 +34,5 @@ export type {
   ListCleaningTasksQuery,
   ListResidencesQuery,
   ListDormUnitsQuery,
+  HousingUserLookup,
 } from "./housing/housing.types";
