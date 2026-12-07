@@ -23,6 +23,7 @@ type CleaningService interface {
 	ListTasksForSupervisor(ctx context.Context, acct model.Account, filter model.TaskFilter) ([]model.CleaningTask, error)
 	StartTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
 	CompleteTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
+	//skiptastk
 	AssignHousekeeper(ctx context.Context, acct model.Account, userID, residenceID int64) (*model.HousekeeperAssignment, error)
 }
 

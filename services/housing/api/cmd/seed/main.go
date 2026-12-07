@@ -187,10 +187,12 @@ func run() error {
 					units++
 				}
 
-				// One laundry room per building, on the ground floor.
-				if floor == 0 {
+				// One laundry room per residence, on the ground floor of the
+				// first building (the algorithm assumes one laundry per
+				// residence, not per building).
+				if floor == 0 && buildingCode == spec.Buildings[0] {
 					if err := upsertUnit(ctx, tx, floorID, "LAUND", "laundry", 0); err != nil {
-						return fmt.Errorf("laundry building %s of %s: %w", buildingCode, spec.Name, err)
+						return fmt.Errorf("laundry residence %s: %w", spec.Name, err)
 					}
 					units++
 				}
@@ -199,6 +201,10 @@ func run() error {
 
 		log.Printf("✔ %s (%s, %s, %d buildings, floor 0..%d)",
 			spec.Name, spec.Gender, layoutName(spec.Layout), len(spec.Buildings), floorCount-1)
+	}
+
+	if err := deleteExtraLaundries(ctx, tx); err != nil {
+		return fmt.Errorf("removing extra laundries: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -215,6 +221,29 @@ func layoutName(l layout) string {
 		return fmt.Sprintf("apartments capacity %d", apartmentCapacity)
 	}
 	return "rooms"
+}
+
+// deleteExtraLaundries removes laundry units that are not in the first
+// building of their residence. Older seeds created one laundry per building;
+// the algorithm expects one per residence. Runs in the same transaction, so a
+// failure rolls the whole seed back.
+func deleteExtraLaundries(ctx context.Context, tx pgx.Tx) error {
+	const q = `
+		DELETE FROM dorm_units du
+		USING floors fl, buildings b
+		WHERE du.floor_id = fl.id
+		  AND fl.building_id = b.id
+		  AND du.unit_type = 'laundry'
+		  AND b.id <> (
+		      SELECT b2.id FROM buildings b2
+		      WHERE b2.residence_id = b.residence_id
+		      ORDER BY b2.code
+		      LIMIT 1
+		  );`
+	if _, err := tx.Exec(ctx, q); err != nil {
+		return err
+	}
+	return nil
 }
 
 func upsertResidence(ctx context.Context, tx pgx.Tx, campusID int64, spec residenceSpec) (int64, error) {

@@ -1,0 +1,236 @@
+// Command scheduler computes and optionally writes the cleaning plan for one
+// day.
+//
+// Modes:
+//   - dry-run (default): read the database, compute the plan, print it;
+//   - --write: compute and persist the plan (needs --supervisor);
+//   - --daemon: run every day at 07:00, for that day, and persist it.
+//
+// The daemon is the in-process equivalent of a cron entry. It plans for the
+// day it wakes up on (requests for D are booked from D-1 20:00 to D 07:00, and
+// the cleaning happens on D from 08:00).
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"log"
+	"os"
+	"os/signal"
+	"sort"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	platformconfig "github.com/transcandence/campusplusplus/platform/go/config"
+	"github.com/transcandence/campusplusplus/services/housing/api/internal/repository"
+	"github.com/transcandence/campusplusplus/services/housing/api/internal/scheduler"
+)
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintf(os.Stderr, "scheduler error: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	campus := flag.String("campus", "rabat", "campus code")
+	dateFlag := flag.String("date", "", "planning date (YYYY-MM-DD); dry-run defaults to tomorrow")
+	nmax := flag.Int("nmax", 113, "maximum operator-days")
+	supervisor := flag.Int64("supervisor", 0, "supervisor user id (required with --write/--daemon)")
+	write := flag.Bool("write", false, "write the plan to the database")
+	daemon := flag.Bool("daemon", false, "run every day at 07:00 and write the plan for that day")
+	flag.Parse()
+
+	if (*write || *daemon) && *supervisor <= 0 {
+		return fmt.Errorf("--write/--daemon requires --supervisor <id>")
+	}
+
+	if err := platformconfig.LoadDotenv(); err != nil {
+		return fmt.Errorf("loading dotenv: %w", err)
+	}
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		return fmt.Errorf("DATABASE_URL is required")
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	pool, err := pgxpool.New(ctx, dbURL)
+	if err != nil {
+		return fmt.Errorf("connecting to database: %w", err)
+	}
+	defer pool.Close()
+	if err := pool.Ping(ctx); err != nil {
+		return fmt.Errorf("pinging database: %w", err)
+	}
+
+	repo := repository.NewCleaningRepository(pool)
+
+	if *daemon {
+		return daemonLoop(ctx, repo, *campus, *nmax, *supervisor)
+	}
+
+	date, err := resolveDate(*dateFlag)
+	if err != nil {
+		return err
+	}
+
+	if *write {
+		summary, err := runOnce(ctx, repo, *campus, date, *nmax, *supervisor)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Plan written for %s: %d shifts, %d tasks, %d scheduled, %d rejected\n",
+			date.Format("2006-01-02"), summary.Shifts, summary.Tasks, summary.Scheduled, summary.Rejected)
+		return nil
+	}
+
+	input, err := loadInput(ctx, repo, *campus, date, *nmax)
+	if err != nil {
+		return err
+	}
+	printPlan(date, *campus, input, scheduler.BuildPlan(input))
+	return nil
+}
+
+// runOnce loads the input, builds the plan and writes it.
+func runOnce(
+	ctx context.Context,
+	repo *repository.CleaningRepository,
+	campus string,
+	date time.Time,
+	nmax int,
+	supervisorID int64,
+) (repository.WriteSummary, error) {
+	input, err := loadInput(ctx, repo, campus, date, nmax)
+	if err != nil {
+		return repository.WriteSummary{}, err
+	}
+	return repo.WritePlan(ctx, date, scheduler.BuildPlan(input), supervisorID)
+}
+
+func loadInput(
+	ctx context.Context,
+	repo *repository.CleaningRepository,
+	campus string,
+	date time.Time,
+	nmax int,
+) (scheduler.PlanInput, error) {
+	campusID, err := repo.CampusIDByCode(ctx, campus)
+	if err != nil {
+		return scheduler.PlanInput{}, err
+	}
+	input, err := repo.LoadPlanInput(ctx, campusID, date)
+	if err != nil {
+		return scheduler.PlanInput{}, err
+	}
+	input.NMax = nmax
+	return input, nil
+}
+
+// daemonLoop runs the scheduler every day at 07:00 and writes the plan for
+// that day. Errors are logged and the loop keeps going.
+func daemonLoop(
+	ctx context.Context,
+	repo *repository.CleaningRepository,
+	campus string,
+	nmax int,
+	supervisorID int64,
+) error {
+	for {
+		now := time.Now()
+		next := time.Date(now.Year(), now.Month(), now.Day(), 7, 0, 0, 0, now.Location())
+		if !next.After(now) {
+			next = next.Add(24 * time.Hour)
+		}
+		log.Printf("scheduler: next run at %s", next.Format(time.RFC3339))
+
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(time.Until(next)):
+		}
+
+		summary, err := runOnce(ctx, repo, campus, next, nmax, supervisorID)
+		if err != nil {
+			log.Printf("scheduler: run for %s failed: %v", next.Format("2006-01-02"), err)
+			continue
+		}
+		log.Printf("scheduler: %s → %d shifts, %d tasks, %d scheduled, %d rejected",
+			next.Format("2006-01-02"), summary.Shifts, summary.Tasks, summary.Scheduled, summary.Rejected)
+	}
+}
+
+func resolveDate(value string) (time.Time, error) {
+	if value == "" {
+		now := time.Now()
+		y, m, d := now.Date()
+		return time.Date(y, m, d+1, 0, 0, 0, 0, time.UTC), nil
+	}
+	date, err := time.Parse("2006-01-02", value)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("invalid --date %q: %w", value, err)
+	}
+	return date, nil
+}
+
+func printPlan(date time.Time, campus string, input scheduler.PlanInput, plan scheduler.Plan) {
+	commonPlaced := 0
+	fillMinutes := 0
+	travelMinutes := 0
+	for _, s := range plan.Shifts {
+		fillMinutes += s.Fill()
+		travelMinutes += s.Travel()
+		for _, t := range s.Tasks {
+			if t.IsCommon() {
+				commonPlaced++
+			}
+		}
+	}
+
+	commonTotal := 0
+	for _, res := range input.Residences {
+		for _, u := range res.Units {
+			if u.Type.IsCommon() {
+				commonTotal++
+			}
+		}
+	}
+
+	fmt.Printf("Plan for %s (campus %s)\n", date.Format("2006-01-02"), campus)
+	fmt.Printf("  residences      : %d\n", len(input.Residences))
+	fmt.Printf("  requests        : %d\n", len(input.Requests))
+	fmt.Printf("  operator-days   : %d\n", input.NMax)
+	fmt.Printf("  shifts          : %d\n", len(plan.Shifts))
+	fmt.Printf("  accepted        : %d\n", len(plan.Accepted))
+	fmt.Printf("  rejected        : %d\n", len(plan.Rejected))
+	fmt.Printf("  common placed   : %d / %d\n", commonPlaced, commonTotal)
+	fmt.Printf("  task minutes    : %d\n", fillMinutes)
+	fmt.Printf("  travel minutes  : %d\n", travelMinutes)
+
+	counts := make(map[int64][2]int)
+	for _, s := range plan.Shifts {
+		c := counts[s.Residence]
+		if s.Block == scheduler.BlockMorning {
+			c[0]++
+		} else {
+			c[1]++
+		}
+		counts[s.Residence] = c
+	}
+	ids := make([]int64, 0, len(counts))
+	for id := range counts {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+
+	fmt.Println("  shifts per residence (morning/afternoon):")
+	for _, id := range ids {
+		c := counts[id]
+		fmt.Printf("    residence %d: %d / %d\n", id, c[0], c[1])
+	}
+}
