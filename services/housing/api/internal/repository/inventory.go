@@ -52,9 +52,26 @@ func (r *InventoryRepository) ListDormUnits(ctx context.Context, f model.DormUni
 		  AND ($2::bigint IS NULL OR du.floor_id        = $2)
 		  AND ($3::text   IS NULL OR du.unit_type::text = $3)
 		  AND ($4::bigint IS NULL OR r.campus_id        = $4)
+		  AND (
+		    $5::text IS NULL
+		    OR ($5 = 'free' AND NOT EXISTS (
+		        SELECT 1 FROM stays s
+		        WHERE s.dorm_unit_id = du.id AND s.status IN ('planned', 'active')
+		    ))
+		    OR ($5 = 'occupied' AND EXISTS (
+		        SELECT 1 FROM stays s
+		        WHERE s.dorm_unit_id = du.id AND s.status IN ('planned', 'active')
+		    ))
+		  )
 		ORDER BY du.code`
 
-	rows, err := r.pool.Query(ctx, query, f.ResidenceID, f.FloorID, f.UnitType, f.CampusID)
+	var occupancy *string
+	if f.Occupancy != nil {
+		v := string(*f.Occupancy)
+		occupancy = &v
+	}
+
+	rows, err := r.pool.Query(ctx, query, f.ResidenceID, f.FloorID, f.UnitType, f.CampusID, occupancy)
 	if err != nil {
 		return nil, fmt.Errorf("list dorm units: %w", err)
 	}

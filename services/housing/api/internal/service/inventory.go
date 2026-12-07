@@ -40,6 +40,9 @@ func (s *Inventory) ListDormUnits(ctx context.Context, acct model.Account, f mod
 	if f.UnitType != nil && !isValidUnitType(*f.UnitType) {
 		return nil, model.Invalid("unitType", "unknown_unit_type", "unknown dorm unit type")
 	}
+	if f.Occupancy != nil && !model.IsValidDormUnitOccupancy(*f.Occupancy) {
+		return nil, model.Invalid("occupancy", "unknown_occupancy", "occupancy must be 'free' or 'occupied'")
+	}
 	return s.inventory.ListDormUnits(ctx, f)
 }
 

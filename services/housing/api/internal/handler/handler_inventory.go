@@ -34,6 +34,10 @@ func (h *HousingHandler) ListDormUnits(c *gin.Context, params ListDormUnitsParam
 		unitType := string(*params.UnitType)
 		f.UnitType = &unitType
 	}
+	if params.Occupancy != nil {
+		occupancy := model.DormUnitOccupancy(*params.Occupancy)
+		f.Occupancy = &occupancy
+	}
 
 	units, err := h.inventory.ListDormUnits(c.Request.Context(), accountFrom(c), f)
 	if err != nil {
