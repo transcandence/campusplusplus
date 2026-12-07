@@ -40,6 +40,8 @@ export default function StudentProfile(){
   const router = useRouter();
   const { user, isLoading, updateUser } = useAuth();
 
+  const isHousingManager = user?.role === "worker" &&
+  user?.workerRole === "housing_manager";
 
   const [stay, setStay] = useState<Stay | null>(null);
   const [stayError, setStayError] = useState<string | null>(null);
@@ -179,6 +181,26 @@ export default function StudentProfile(){
   }
   if (!user) 
     return null;
+
+  if (isHousingManager) {
+  return (
+    <div className={styles.page}>
+      <div className={styles.container}>
+        <section className={styles.profileCard}>
+          <h1>Access Denied</h1>
+          <p>You don't have permission to access this page.</p>
+
+          <button
+            type="button"
+            onClick={() => router.push("/housingmanager")}
+          >
+            Back to Housing Management
+          </button>
+        </section>
+      </div>
+    </div>
+    );
+  }
 
   const fullName = `${user.firstName} ${user.lastName}`;
 
