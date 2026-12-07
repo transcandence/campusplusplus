@@ -18,6 +18,7 @@ FROM alpine:3.22 AS runtime
 RUN adduser -D -g '' app
 WORKDIR /app
 COPY --from=builder --chown=app:app /out/ ./
+COPY --from=builder --chown=app:app /src/api-gateway/config/ ./config/
 USER app
 EXPOSE 8080
 # HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \

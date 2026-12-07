@@ -122,7 +122,21 @@ services:
         condition: service_healthy
     command: ["./migrate", "up"]
     restart: "no"
-    profiles: [housing, all]
+    profiles: [housing, seed, all]
+    networks: [app_net]
+
+  housing-seed:
+    image: campus_housing:local
+    env_file:
+      - ../../services/housing/api/.env.docker
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_housing?sslmode=disable
+    depends_on:
+      housing-migrate:
+        condition: service_completed_successfully
+    command: ["./seed"]
+    restart: "no"
+    profiles: [seed]
     networks: [app_net]
 
   postgres:
@@ -171,6 +185,9 @@ services:
       - "3000:3000"
     environment:
       NODE_ENV: development
+    profiles:
+      - frontend
+      - all
     networks:
       - app_net
 
