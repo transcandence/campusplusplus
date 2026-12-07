@@ -16,7 +16,7 @@ const dataProvider = createAdminDataProvider(http);
 const authProvider = createAuthProvider(identityApi);
 
 // Admin-only gate: the backend is the real protection; this is UX.
-function AdminLayout({ children }: { children: ReactNode }) {
+function AdminGate({ children }: { children: ReactNode }) {
   const { permissions, isPending } = usePermissions();
 
   if (isPending) {
@@ -35,7 +35,11 @@ export default function App() {
     <Admin
       dataProvider={dataProvider}
       authProvider={authProvider}
-      layout={AdminLayout}
+      layout={AdminGate}
+      loginPage={false}
+      requireAuth
+      title="Campus++ Admin panel"
+      disableTelemetry
     >
       <Resource
         name="users"

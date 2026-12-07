@@ -25,7 +25,11 @@ function useIsSelf(): boolean {
   return !!record && !!identity && record.id === identity.id;
 }
 
-export function UserDeleteButton() {
+export function UserDeleteButton({
+  redirectToList = false,
+}: {
+  redirectToList?: boolean;
+}) {
   const record = useRecordContext();
   const notify = useNotify();
   const redirect = useRedirect();
@@ -55,8 +59,11 @@ export function UserDeleteButton() {
         onSuccess: () => {
           setOpen(false);
           notify("User deleted", { type: "success" });
-          redirect("list", "users");
-          refresh();
+          if (redirectToList) {
+            redirect("list", "users");
+          } else {
+            refresh();
+          }
         },
         onError: (error) => {
           setOpen(false);
@@ -154,7 +161,7 @@ export function UserShowActions() {
     <div className="flex gap-2">
       <EditButton />
       <UserSuspendButton />
-      <UserDeleteButton />
+      <UserDeleteButton redirectToList />
     </div>
   );
 }
@@ -163,7 +170,7 @@ export function UserEditActions() {
   return (
     <div className="flex gap-2">
       <UserSuspendButton />
-      <UserDeleteButton />
+      <UserDeleteButton redirectToList />
     </div>
   );
 }

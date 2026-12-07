@@ -6,18 +6,14 @@ import {
   DateField,
   EditButton,
   List,
-  SearchInput,
 } from "@/components/admin";
 
 import { UserDeleteButton } from "./actions";
 import { UserFilterBar } from "./filters";
 
-const userFilters = [<SearchInput key="q" source="q" alwaysOn />];
-
 export const UserList = () => (
   <List
     actions={<CreateButton />}
-    filters={userFilters}
     sort={{ field: "createdAt", order: "DESC" }}
   >
     <UserFilterBar />
