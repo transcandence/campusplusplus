@@ -108,6 +108,8 @@ type UserMe struct {
 	Email       string           `json:"email"`
 	FirstName   string           `json:"firstName"`
 	LastName    string           `json:"lastName"`
+	Phone       *string          `json:"phone,omitempty"`
+	Gender      *string          `json:"gender,omitempty"`
 	Affiliation Affiliation      `json:"affiliation"`
 	Role        Role             `json:"role"`
 	WorkerRole  *auth.WorkerRole `json:"workerRole,omitempty"`
@@ -138,6 +140,7 @@ func (u *User) ToMe(campus CampusCode) UserMe {
 	}
 	return UserMe{
 		ID: u.ID, Email: email, FirstName: u.FirstName, LastName: u.LastName,
+		Phone: u.PhoneNumber, Gender: u.Gender,
 		Affiliation: u.Affiliation, Role: u.Role, WorkerRole: u.WorkerRole, Status: u.Status,
 		Campus: campus, CreatedAt: u.CreatedAt,
 	}
