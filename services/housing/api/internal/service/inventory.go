@@ -16,7 +16,7 @@ func NewInventory(inventory *repository.InventoryRepository) *Inventory {
 	return &Inventory{inventory: inventory}
 }
 
-func (s *Inventory) ListResidences(ctx context.Context, acct model.Account, campusID *int64) ([]model.Residence, error) {
+func (s *Inventory) ListResidences(ctx context.Context, acct model.Account, _ *int64) ([]model.Residence, error) {
 	if !acct.CanReadInventory() {
 		return nil, model.Forbidden("housing manager or supervisor only")
 	}
@@ -24,8 +24,7 @@ func (s *Inventory) ListResidences(ctx context.Context, acct model.Account, camp
 		return nil, err
 	}
 	campus := acct.CampusID
-	campusID = &campus
-	return s.inventory.ListResidences(ctx, campusID)
+	return s.inventory.ListResidences(ctx, &campus)
 }
 
 func (s *Inventory) ListDormUnits(ctx context.Context, acct model.Account, f model.DormUnitFilter) ([]model.DormUnit, error) {
