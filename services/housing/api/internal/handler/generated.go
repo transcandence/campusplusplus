@@ -56,6 +56,12 @@ const (
 	Room     DormUnitType = "room"
 )
 
+// Defines values for HousingUserLookupRole.
+const (
+	Guest   HousingUserLookupRole = "guest"
+	Student HousingUserLookupRole = "student"
+)
+
 // Defines values for ResidenceGenderPolicy.
 const (
 	FemaleOnly ResidenceGenderPolicy = "female_only"
@@ -205,6 +211,23 @@ type HousekeeperAssignment struct {
 	UserId int64 `json:"userId"`
 }
 
+// HousingUserLookup defines model for HousingUserLookup.
+type HousingUserLookup struct {
+	CampusId  int64               `json:"campusId"`
+	Email     openapi_types.Email `json:"email"`
+	FirstName string              `json:"firstName"`
+
+	// Gender Empty string when not set.
+	Gender   string                `json:"gender"`
+	Id       int64                 `json:"id"`
+	LastName string                `json:"lastName"`
+	Role     HousingUserLookupRole `json:"role"`
+	Status   string                `json:"status"`
+}
+
+// HousingUserLookupRole defines model for HousingUserLookup.Role.
+type HousingUserLookupRole string
+
 // Problem defines model for Problem.
 type Problem struct {
 	// Code Machine-readable code for client logic.
@@ -351,6 +374,11 @@ type ListStaysParams struct {
 	CampusId   *int64      `form:"campusId,omitempty" json:"campusId,omitempty"`
 }
 
+// LookupHousingUserParams defines parameters for LookupHousingUser.
+type LookupHousingUserParams struct {
+	Email openapi_types.Email `form:"email" json:"email"`
+}
+
 // CreateCleaningRequestJSONRequestBody defines body for CreateCleaningRequest for application/json ContentType.
 type CreateCleaningRequestJSONRequestBody = CleaningRequestInput
 
@@ -416,6 +444,9 @@ type ServerInterface interface {
 	// Check a student out
 	// (POST /housing/stays/{stayId}/check-out)
 	CheckOutStay(c *gin.Context, stayId int64)
+	// Lookup a student or guest by email
+	// (GET /housing/users/lookup)
+	LookupHousingUser(c *gin.Context, params LookupHousingUserParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -875,6 +906,41 @@ func (siw *ServerInterfaceWrapper) CheckOutStay(c *gin.Context) {
 	siw.Handler.CheckOutStay(c, stayId)
 }
 
+// LookupHousingUser operation middleware
+func (siw *ServerInterfaceWrapper) LookupHousingUser(c *gin.Context) {
+
+	var err error
+
+	c.Set(BearerAuthScopes, []string{})
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params LookupHousingUserParams
+
+	// ------------- Required query parameter "email" -------------
+
+	if paramValue := c.Query("email"); paramValue != "" {
+
+	} else {
+		siw.ErrorHandler(c, fmt.Errorf("Query argument email is required, but not found"), http.StatusBadRequest)
+		return
+	}
+
+	err = runtime.BindQueryParameter("form", true, true, "email", c.Request.URL.Query(), &params.Email)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter email: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.LookupHousingUser(c, params)
+}
+
 // GinServerOptions provides options for the Gin server.
 type GinServerOptions struct {
 	BaseURL      string
@@ -919,4 +985,5 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/housing/stays/:stayId/cancel", wrapper.CancelStay)
 	router.POST(options.BaseURL+"/housing/stays/:stayId/check-in", wrapper.CheckInStay)
 	router.POST(options.BaseURL+"/housing/stays/:stayId/check-out", wrapper.CheckOutStay)
+	router.GET(options.BaseURL+"/housing/users/lookup", wrapper.LookupHousingUser)
 }

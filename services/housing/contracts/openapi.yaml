@@ -142,6 +142,45 @@ paths:
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
 
+  /housing/users/lookup:
+    get:
+      tags: [Stays]
+      operationId: lookupHousingUser
+      summary: Lookup a student or guest by email
+      description: |
+        Returns a student or guest Identity account by exact email match.
+        Used by housing managers when assigning a stay.
+        Requires housing manager role.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: email
+          in: query
+          required: true
+          schema:
+            type: string
+            format: email
+      responses:
+        '200':
+          description: Matching user.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HousingUserLookup'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
   /housing/stays/{stayId}:
     get:
       tags: [Stays]
@@ -839,6 +878,32 @@ components:
     ResidenceGenderPolicy:
       type: string
       enum: [male_only, female_only]
+
+    HousingUserLookup:
+      type: object
+      required: [id, email, firstName, lastName, role, campusId, status, gender]
+      properties:
+        id:
+          type: integer
+          format: int64
+        email:
+          type: string
+          format: email
+        firstName:
+          type: string
+        lastName:
+          type: string
+        role:
+          type: string
+          enum: [student, guest]
+        campusId:
+          type: integer
+          format: int64
+        status:
+          type: string
+        gender:
+          type: string
+          description: Empty string when not set.
 
     Residence:
       type: object
