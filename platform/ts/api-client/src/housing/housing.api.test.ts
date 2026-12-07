@@ -206,6 +206,30 @@ describe("Housing API", () => {
     });
   });
 
+   // -------------------------
+  // User lookup
+  // -------------------------
+
+  describe("User lookup", () => {
+    it("should look up a user by email", async () => {
+      request.mockResolvedValue({
+        id: 10,
+        email: "student@example.com",
+        firstName: "John",
+        lastName: "Doe",
+        role: "student",
+      });
+
+      await housingApi.lookupHousingUser({
+        email: "student@example.com",
+      });
+
+      expect(request).toHaveBeenCalledWith(
+        "/housing/users/lookup?email=student%40example.com",
+      );
+    });
+  });
+
   // -------------------------
   // Residence management
   // -------------------------

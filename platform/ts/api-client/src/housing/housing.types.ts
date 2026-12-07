@@ -34,3 +34,7 @@ export type ListCleaningTasksQuery = NonNullable<operations["listCleaningTasks"]
 export type ListResidencesQuery = NonNullable<operations["listResidences"]["parameters"]["query"]>;
 
 export type ListDormUnitsQuery = NonNullable<operations["listDormUnits"]["parameters"]["query"]>;
+
+export type HousingUserLookup = components["schemas"]["HousingUserLookup"];
+
+export type LookupHousingUserQuery = NonNullable<operations["lookupHousingUser"]["parameters"]["query"]>;

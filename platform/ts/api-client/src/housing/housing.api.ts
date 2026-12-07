@@ -16,6 +16,8 @@ import type {
   CreateHousekeeperAssignmentRequest,
   ListResidencesQuery,
   ListDormUnitsQuery,
+  HousingUserLookup,
+  LookupHousingUserQuery,
 } from "./housing.types";
 
 export function createHousingApi(http: HttpClient) {
@@ -43,6 +45,18 @@ export function createHousingApi(http: HttpClient) {
         method: "POST",
         body: JSON.stringify(data),
       });
+    },
+
+    async lookupHousingUser(
+        filters: LookupHousingUserQuery,
+        ): Promise<HousingUserLookup> {
+            const query = new URLSearchParams({
+            email: filters.email,
+        });
+
+        return http.request<HousingUserLookup>(
+        `/housing/users/lookup?${query.toString()}`,
+        );
     },
 
     async getStay(stayId: number): Promise<Stay> {

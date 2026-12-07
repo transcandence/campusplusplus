@@ -158,8 +158,8 @@ export interface paths {
          * Get the current user
          * @description Returns the identity of the user the bearer token belongs to. This is
          *     the endpoint clients call right after login to render the current
-         *     user; it exposes a safe subset of the `users` table (no phone number,
-         *     birthday, gender, nationality, or profile fields).
+         *     user; it exposes a safe subset of the `users` table (no birthday,
+         *     nationality, or password hash).
          */
         get: operations["getMe"];
         /**
@@ -363,6 +363,13 @@ export interface components {
             email: string;
             firstName: string;
             lastName: string;
+            /** @description Phone number, if set. */
+            phone?: string | null;
+            /**
+             * @description Gender, if set.
+             * @enum {string|null}
+             */
+            gender?: "male" | "female" | "other" | null;
             /** @enum {string} */
             affiliation: "1337" | "ABS" | "FGSES" | "SHBM" | "SAS" | "CC" | "AEM" | "um6p";
             /** @enum {string} */
