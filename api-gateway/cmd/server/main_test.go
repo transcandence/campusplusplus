@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/transcandence/campusplusplus/api-gateway/internal/config"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/middleware"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/proxy"
 )
@@ -28,7 +29,6 @@ type gatewayTestEnv struct {
 	privKey     *rsa.PrivateKey
 	identitySrv *httptest.Server
 	housingSrv  *httptest.Server
-	transportSrv *httptest.Server
 	gatewaySrv  *httptest.Server
 }
 
@@ -42,9 +42,8 @@ type capturedUpstreamReq struct {
 
 func setupGatewayTestEnv(
 	t *testing.T,
-	onIdentity,
-	onHousing,
-	onTransport http.HandlerFunc,
+	onIdentity http.HandlerFunc,
+	onHousing http.HandlerFunc,
 ) *gatewayTestEnv {
 	t.Helper()
 
@@ -71,28 +70,41 @@ func setupGatewayTestEnv(
 	if onHousing == nil {
 		onHousing = defaultHandler("housing")
 	}
-	if onTransport == nil {
-		onTransport = defaultHandler("transport")
-	}
 
 	identitySrv := httptest.NewServer(onIdentity)
 	housingSrv := httptest.NewServer(onHousing)
-	transportSrv := httptest.NewServer(onTransport)
 
-	gatewayProxy, err := proxy.NewProxy(
-		identitySrv.URL,
-		housingSrv.URL,
-		transportSrv.URL,
-	)
+	routes := []config.RouteConfig{
+		{
+			ID:          "identity",
+			Prefix:      "/api/v1/identity",
+			Upstream:    identitySrv.URL,
+			StripPrefix: "/api/v1",
+		},
+		{
+			ID:          "housing",
+			Prefix:      "/api/v1/housing",
+			Upstream:    housingSrv.URL,
+			StripPrefix: "/api/v1",
+		},
+		{
+			ID:          "health",
+			Prefix:      "/healthz",
+			Upstream:    identitySrv.URL,
+			StripPrefix: "",
+		},
+	}
+
+	gatewayProxy, err := proxy.NewProxy(routes)
 	if err != nil {
 		identitySrv.Close()
 		housingSrv.Close()
-		transportSrv.Close()
 		t.Fatalf("failed to construct proxy: %v", err)
 	}
 
 	mux := http.NewServeMux()
 
+	// This test handles health locally, preserving the original test behavior.
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
@@ -108,7 +120,6 @@ func setupGatewayTestEnv(
 		gatewaySrv.Close()
 		identitySrv.Close()
 		housingSrv.Close()
-		transportSrv.Close()
 	})
 
 	return &gatewayTestEnv{
@@ -116,7 +127,6 @@ func setupGatewayTestEnv(
 		privKey:     privKey,
 		identitySrv: identitySrv,
 		housingSrv:  housingSrv,
-		transportSrv: transportSrv,
 		gatewaySrv:  gatewaySrv,
 	}
 }
@@ -215,7 +225,7 @@ func assertProblemJSON(
 			"expected problem.status = %d, got %v",
 			expectedStatus,
 			problem["status"],
-		 )
+		)
 	}
 
 	if title, ok := problem["title"].(string); !ok || title == "" {
@@ -250,7 +260,7 @@ func TestIntegration_PublicPassThrough_Login(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"access_token":"jwt-abc","token_type":"Bearer"}`))
-	}, nil, nil)
+	}, nil)
 
 	payload := `{"email":"student@um6p.ma","password":"secret"}`
 
@@ -312,7 +322,7 @@ func TestIntegration_PublicPassThrough_Login(t *testing.T) {
 // -----------------------------------------------------------------------------
 
 func TestIntegration_HealthCheck_Public(t *testing.T) {
-	env := setupGatewayTestEnv(t, nil, nil, nil)
+	env := setupGatewayTestEnv(t, nil, nil)
 
 	req, err := http.NewRequest(
 		http.MethodGet,
@@ -361,7 +371,7 @@ func TestIntegration_ProtectedRoute_ValidTokenInjectsHeadersAndProxies(t *testin
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"rooms":[{"id":101,"building":"Atlas"}]}`))
-	}, nil)
+	})
 
 	token := validTestToken(t, env.privKey)
 
@@ -427,13 +437,13 @@ func TestIntegration_ProtectedRoute_PreservesQueryParameters(t *testing.T) {
 
 	env := setupGatewayTestEnv(t, nil, func(w http.ResponseWriter, r *http.Request) {
 		captured = capturedUpstreamReq{
-			Method:  r.Method,
+			Method: r.Method,
 			Path:   r.URL.Path,
 			Query:  r.URL.RawQuery,
 			Header: r.Header.Clone(),
 		}
 		w.WriteHeader(http.StatusOK)
-	}, nil)
+	})
 
 	token := validTestToken(t, env.privKey)
 
@@ -477,7 +487,7 @@ func TestIntegration_TokenRejections_Return401ProblemJSON(t *testing.T) {
 	env := setupGatewayTestEnv(t, nil, func(w http.ResponseWriter, r *http.Request) {
 		upstreamHit = true
 		w.WriteHeader(http.StatusOK)
-	}, nil)
+	})
 
 	otherKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -534,7 +544,7 @@ func TestIntegration_TokenRejections_Return401ProblemJSON(t *testing.T) {
 				http.MethodGet,
 				env.gatewayURL+"/api/v1/housing/rooms",
 				nil,
-			 )
+			)
 			if err != nil {
 				t.Fatalf("new request: %v", err)
 			}
@@ -569,7 +579,7 @@ func TestIntegration_PublicPassThrough_Register(t *testing.T) {
 		rawBody, _ := io.ReadAll(r.Body)
 
 		captured = capturedUpstreamReq{
-			Method:  r.Method,
+			Method: r.Method,
 			Path:   r.URL.Path,
 			Query:  r.URL.RawQuery,
 			Header: r.Header.Clone(),
@@ -579,7 +589,7 @@ func TestIntegration_PublicPassThrough_Register(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
 		_, _ = w.Write([]byte(`{"registered":true}`))
-	}, nil, nil)
+	}, nil)
 
 	payload := `{"fullName":"Test User","email":"test@example.com","password":"secret"}`
 
@@ -633,7 +643,7 @@ func TestIntegration_PublicPassThrough_Register(t *testing.T) {
 
 func TestIntegration_RoutingErrors(t *testing.T) {
 	t.Run("non-existent route returns 404 Problem JSON", func(t *testing.T) {
-		env := setupGatewayTestEnv(t, nil, nil, nil)
+		env := setupGatewayTestEnv(t, nil, nil)
 
 		token := validTestToken(t, env.privKey)
 
@@ -658,7 +668,7 @@ func TestIntegration_RoutingErrors(t *testing.T) {
 	})
 
 	t.Run("downstream unavailable returns 502 Problem JSON and request ID", func(t *testing.T) {
-		env := setupGatewayTestEnv(t, nil, nil, nil)
+		env := setupGatewayTestEnv(t, nil, nil)
 
 		// Shut down Housing upstream to simulate connection refused.
 		env.housingSrv.Close()
@@ -669,7 +679,7 @@ func TestIntegration_RoutingErrors(t *testing.T) {
 			http.MethodGet,
 			env.gatewayURL+"/api/v1/housing/rooms",
 			nil,
-		 )
+		)
 		if err != nil {
 			t.Fatalf("new request: %v", err)
 		}
@@ -699,7 +709,7 @@ func TestIntegration_RoutingErrors(t *testing.T) {
 				"X-Request-Id header (%q) does not match body requestId (%q)",
 				headerReqID,
 				bodyReqID,
-			 )
+			)
 		}
 	})
 }
