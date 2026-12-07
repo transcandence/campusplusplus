@@ -12,7 +12,6 @@ import {
   ArrowRight,
   LoaderCircle,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
 
 import styles from "./login-form.module.css";
 import { loginSchema } from "../../../lib/validation/login-schema";
@@ -71,7 +70,6 @@ export default function LoginForm() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const router = useRouter();
   const { login, } = useAuth();
 
 
@@ -102,17 +100,9 @@ export default function LoginForm() {
     try {
       setLoading(true);
 
-      const currentUser = await login(payload);
-      console.log("LOGGED-IN USER:", currentUser);
-      console.log("ROLE:", currentUser.role);
-      console.log("WORKER ROLE:", currentUser.workerRole);
+      await login(payload);
       setSuccess("You have logged in successfully!");
       form.reset();
-      if (currentUser.role === "worker" && currentUser.workerRole === "housing_manager") {
-          router.replace("/housingmanager");
-      } else {
-        router.replace("/profile");
-      }
 
     } 
     catch (err) {

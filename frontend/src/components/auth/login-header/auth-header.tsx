@@ -8,6 +8,7 @@ import LightDarkMode from "../light-dark-mode";
 import { useAuth } from "../../../providers/auth-provider";
 import styles from "./auth-header.module.css";
 
+
 export default function AuthHeader({
   variant = "solid",
 }: 
@@ -17,6 +18,10 @@ export default function AuthHeader({
   const router = useRouter();
   const pathname = usePathname();
   const auth = useAuth();
+
+  const isHousingManager =
+  auth.user?.role === "worker" &&
+  auth.user?.workerRole === "housing_manager";
 
   const isAuthenticated = auth.isAuthenticated;
   const isLoading = auth.isLoading;
@@ -35,19 +40,16 @@ export default function AuthHeader({
 
   function handleAccountClick() 
   {
+    router.push("/login");
     if (isAuthenticated) 
     {
-      router.push("/profile");
       return;
     } 
-    if (
-        auth.user?.role === "worker" &&
-        auth.user?.workerRole === "housing_manager"
-    ) {
-        router.push("/housingmanager");
+    if (isHousingManager) {
+      router.push("/housingmanager");
       return;
     }
-    router.push("/login");
+    router.push("/profile");
   }
 
   let authButton;
