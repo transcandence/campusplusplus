@@ -38,11 +38,16 @@ export default function AuthHeader({
     if (isAuthenticated) 
     {
       router.push("/profile");
+      return;
     } 
-    else 
-    {
-      router.push("/login");
+    if (
+        auth.user?.role === "worker" &&
+        auth.user?.workerRole === "housing_manager"
+    ) {
+        router.push("/housingmanager");
+      return;
     }
+    router.push("/login");
   }
 
   let authButton;

@@ -12,8 +12,8 @@ import { identityApi } from "../lib/auth/api";
 import {
   clearTokens,
   getAccessToken,
-  hasSessionHint,
 } from "../lib/auth/token-storage";
+import { get } from "http";
 
 type User = Awaited<ReturnType<typeof identityApi.getMe>>;
 
@@ -26,7 +26,7 @@ type AuthContextType = {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (credentials: Credentials) => Promise<void>;
+  login: (credentials: Credentials) => Promise<User>;
   logout: () => Promise<void>;
   updateUser: (user: User) => void;
 };
@@ -57,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async function checkAuth() 
     {
       try {
+
         if (!getAccessToken()) 
         {
           await refreshSessionOnce();
@@ -83,6 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const currentUser = await identityApi.getMe();
       setUser(currentUser);
+      return currentUser;
     } 
     catch (error) 
     {

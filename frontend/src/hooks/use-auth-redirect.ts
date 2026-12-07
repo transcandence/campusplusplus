@@ -25,8 +25,14 @@ export function useAuthRedirect({
     if (isLoading) 
       return;
 
+    if (!isAuthenticated) {
+    if (whenUnauthenticated) {
+      router.replace(whenUnauthenticated);
+    }
+    return;
+  }
+
     if (requiredWorkerRole &&
-      isAuthenticated &&
       (user?.role !== "worker" ||
         user.workerRole !== requiredWorkerRole)
     ) {
@@ -36,14 +42,8 @@ export function useAuthRedirect({
       return;
     }
 
-    if (whenAuthenticated && isAuthenticated)
-    {
+    if (whenAuthenticated) {
       router.replace(whenAuthenticated);
-    }
-    else if
-     (whenUnauthenticated && !isAuthenticated) 
-    {
-      router.replace(whenUnauthenticated);
     }
   }, [
     isLoading,
@@ -63,8 +63,9 @@ export function useAuthRedirect({
     user.workerRole !== requiredWorkerRole);
 
   const shouldWait =
-    isLoading || (Boolean(whenAuthenticated) && isAuthenticated) ||
+    isLoading || 
     (Boolean(whenUnauthenticated) && !isAuthenticated) ||
+    (Boolean(whenAuthenticated) && isAuthenticated && !isUnauthorized)||
     (isUnauthorized && Boolean(whenUnauthorized));
   return { isLoading, isAuthenticated, shouldWait };
 }

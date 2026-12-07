@@ -51,19 +51,22 @@ export function createHttpClient(
   async function refreshTokens(): Promise<TokenResponse> {
     if (!refreshPromise) {
       refreshPromise = (async () => {
-        const refreshToken = config.getRefreshToken?.() ?? null;
+        
+
+        // const refreshToken = config.getRefreshToken?.() ?? null;
 
         // Without a stored refresh token there is nothing to exchange.
-        if (!refreshToken) {
-          throw new ApiError(401, { code: "invalid_refresh" });
-        }
+        // if (!refreshToken)
+        // {
+        //   throw new ApiError(401, { code: "invalid_refresh" });
+        // }
 
         const tokens = await send<TokenResponse>(
           "/identity/auth/refresh",
           {
             method: "POST",
             credentials: "include",
-            body: JSON.stringify({ refreshToken }),
+            // body: JSON.stringify({ refreshToken }),
           },
           null,
         );

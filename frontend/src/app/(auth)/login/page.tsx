@@ -1,14 +1,32 @@
 "use client";
 
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+
 import LoginForm from "@/app/(auth)/login/login-form";
-import { useAuthRedirect } from "@/hooks/use-auth-redirect";
+import { useAuth } from "@/providers/auth-provider";
 import styles from "./page.module.css";
 
 export default function LoginPage() {
-  
-  const { shouldWait } = useAuthRedirect({ whenAuthenticated: "/profile" });
+  const router = useRouter();
+  const { user, isAuthenticated, isLoading } = useAuth();
 
-  if (shouldWait) {
+  useEffect(() => {
+    if (isLoading || !isAuthenticated || !user) {
+      return;
+    }
+
+    if (
+      user.role === "worker" &&
+      user.workerRole === "housing_manager"
+    ) {
+      router.replace("/housingmanager");
+    } else {
+      router.replace("/profile");
+    }
+  }, [isLoading, isAuthenticated, user, router]);
+
+  if (isLoading || isAuthenticated) {
     return null;
   }
 

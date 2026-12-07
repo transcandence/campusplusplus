@@ -72,7 +72,7 @@ export default function LoginForm() {
   const [success, setSuccess] = useState("");
 
   const router = useRouter();
-  const { login } = useAuth();
+  const { login, } = useAuth();
 
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
@@ -102,10 +102,17 @@ export default function LoginForm() {
     try {
       setLoading(true);
 
-      await login(payload);
+      const currentUser = await login(payload);
+      console.log("LOGGED-IN USER:", currentUser);
+      console.log("ROLE:", currentUser.role);
+      console.log("WORKER ROLE:", currentUser.workerRole);
       setSuccess("You have logged in successfully!");
       form.reset();
-      router.replace("/profile");
+      if (currentUser.role === "worker" && currentUser.workerRole === "housing_manager") {
+          router.replace("/housingmanager");
+      } else {
+        router.replace("/profile");
+      }
 
     } 
     catch (err) {
