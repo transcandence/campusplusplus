@@ -8,18 +8,33 @@ import { useAuth } from "@/providers/auth-provider";
 type UseAuthRedirectOptions = {
   whenAuthenticated?: string;
   whenUnauthenticated?: string;
+  requiredWorkerRole?: "housing_manager";
+  whenUnauthorized?: string;
 };
 
 export function useAuthRedirect({
   whenAuthenticated,
   whenUnauthenticated,
+  requiredWorkerRole,
+  whenUnauthorized,
 }: UseAuthRedirectOptions) {
   const router = useRouter();
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
 
   useEffect(() => {
     if (isLoading) 
       return;
+
+    if (requiredWorkerRole &&
+      isAuthenticated &&
+      (user?.role !== "worker" ||
+        user.workerRole !== requiredWorkerRole)
+    ) {
+      if (whenUnauthorized) {
+        router.replace(whenUnauthorized);
+      }
+      return;
+    }
 
     if (whenAuthenticated && isAuthenticated)
     {
@@ -33,13 +48,23 @@ export function useAuthRedirect({
   }, [
     isLoading,
     isAuthenticated,
+    user,
     whenAuthenticated,
     whenUnauthenticated,
+    requiredWorkerRole,
+    whenUnauthorized,
     router,
   ]);
 
+  const isUnauthorized =
+  Boolean(requiredWorkerRole) &&
+  isAuthenticated &&
+  (user?.role !== "worker" ||
+    user.workerRole !== requiredWorkerRole);
+
   const shouldWait =
     isLoading || (Boolean(whenAuthenticated) && isAuthenticated) ||
-    (Boolean(whenUnauthenticated) && !isAuthenticated);
+    (Boolean(whenUnauthenticated) && !isAuthenticated) ||
+    (isUnauthorized && Boolean(whenUnauthorized));
   return { isLoading, isAuthenticated, shouldWait };
 }
