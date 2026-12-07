@@ -19,7 +19,8 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	InternalIdentityService_GetStudent_FullMethodName = "/identity.v1.InternalIdentityService/GetStudent"
+	InternalIdentityService_GetStudent_FullMethodName        = "/identity.v1.InternalIdentityService/GetStudent"
+	InternalIdentityService_LookupUserByEmail_FullMethodName = "/identity.v1.InternalIdentityService/LookupUserByEmail"
 )
 
 // InternalIdentityServiceClient is the client API for InternalIdentityService service.
@@ -27,6 +28,7 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type InternalIdentityServiceClient interface {
 	GetStudent(ctx context.Context, in *GetStudentRequest, opts ...grpc.CallOption) (*GetStudentResponse, error)
+	LookupUserByEmail(ctx context.Context, in *LookupUserByEmailRequest, opts ...grpc.CallOption) (*LookupUserByEmailResponse, error)
 }
 
 type internalIdentityServiceClient struct {
@@ -47,11 +49,22 @@ func (c *internalIdentityServiceClient) GetStudent(ctx context.Context, in *GetS
 	return out, nil
 }
 
+func (c *internalIdentityServiceClient) LookupUserByEmail(ctx context.Context, in *LookupUserByEmailRequest, opts ...grpc.CallOption) (*LookupUserByEmailResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LookupUserByEmailResponse)
+	err := c.cc.Invoke(ctx, InternalIdentityService_LookupUserByEmail_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // InternalIdentityServiceServer is the server API for InternalIdentityService service.
 // All implementations must embed UnimplementedInternalIdentityServiceServer
 // for forward compatibility.
 type InternalIdentityServiceServer interface {
 	GetStudent(context.Context, *GetStudentRequest) (*GetStudentResponse, error)
+	LookupUserByEmail(context.Context, *LookupUserByEmailRequest) (*LookupUserByEmailResponse, error)
 	mustEmbedUnimplementedInternalIdentityServiceServer()
 }
 
@@ -64,6 +77,9 @@ type UnimplementedInternalIdentityServiceServer struct{}
 
 func (UnimplementedInternalIdentityServiceServer) GetStudent(context.Context, *GetStudentRequest) (*GetStudentResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetStudent not implemented")
+}
+func (UnimplementedInternalIdentityServiceServer) LookupUserByEmail(context.Context, *LookupUserByEmailRequest) (*LookupUserByEmailResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method LookupUserByEmail not implemented")
 }
 func (UnimplementedInternalIdentityServiceServer) mustEmbedUnimplementedInternalIdentityServiceServer() {
 }
@@ -105,6 +121,24 @@ func _InternalIdentityService_GetStudent_Handler(srv interface{}, ctx context.Co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _InternalIdentityService_LookupUserByEmail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(LookupUserByEmailRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(InternalIdentityServiceServer).LookupUserByEmail(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: InternalIdentityService_LookupUserByEmail_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(InternalIdentityServiceServer).LookupUserByEmail(ctx, req.(*LookupUserByEmailRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // InternalIdentityService_ServiceDesc is the grpc.ServiceDesc for InternalIdentityService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -115,6 +149,10 @@ var InternalIdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetStudent",
 			Handler:    _InternalIdentityService_GetStudent_Handler,
+		},
+		{
+			MethodName: "LookupUserByEmail",
+			Handler:    _InternalIdentityService_LookupUserByEmail_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
