@@ -571,7 +571,7 @@ paths:
       operationId: listDormUnits
       summary: List dorm units
       description: |
-        Lists dorm units, optionally filtered by residence, floor, or type.
+        Lists dorm units, optionally filtered by residence, floor, type, or occupancy.
         Used to pick a unit when assigning a stay.
         Requires housing manager or housekeeper supervisor role.
       security:
@@ -591,6 +591,12 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/DormUnitType'
+        - name: occupancy
+          in: query
+          description: Filter by occupancy. `free` returns living units with no planned or active stays; `occupied` returns living units with at least one planned or active stay.
+          schema:
+            type: string
+            enum: [free, occupied]
       responses:
         '200':
           description: List of dorm units.

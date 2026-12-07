@@ -70,6 +70,12 @@ const (
 	Planned   StayStatus = "planned"
 )
 
+// Defines values for ListDormUnitsParamsOccupancy.
+const (
+	Free     ListDormUnitsParamsOccupancy = "free"
+	Occupied ListDormUnitsParamsOccupancy = "occupied"
+)
+
 // CancelStayRequest defines model for CancelStayRequest.
 type CancelStayRequest struct {
 	// Reason Why the assignment is being cancelled.
@@ -319,7 +325,13 @@ type ListDormUnitsParams struct {
 	ResidenceId *int64        `form:"residenceId,omitempty" json:"residenceId,omitempty"`
 	FloorId     *int64        `form:"floorId,omitempty" json:"floorId,omitempty"`
 	UnitType    *DormUnitType `form:"unitType,omitempty" json:"unitType,omitempty"`
+
+	// Occupancy Filter by occupancy. `free` returns living units with no planned or active stays; `occupied` returns living units with at least one planned or active stay.
+	Occupancy *ListDormUnitsParamsOccupancy `form:"occupancy,omitempty" json:"occupancy,omitempty"`
 }
+
+// ListDormUnitsParamsOccupancy defines parameters for ListDormUnits.
+type ListDormUnitsParamsOccupancy string
 
 // ListMyShiftsParams defines parameters for ListMyShifts.
 type ListMyShiftsParams struct {
@@ -557,6 +569,14 @@ func (siw *ServerInterfaceWrapper) ListDormUnits(c *gin.Context) {
 	err = runtime.BindQueryParameter("form", true, false, "unitType", c.Request.URL.Query(), &params.UnitType)
 	if err != nil {
 		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter unitType: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "occupancy" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "occupancy", c.Request.URL.Query(), &params.Occupancy)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter occupancy: %w", err), http.StatusBadRequest)
 		return
 	}
 
