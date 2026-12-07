@@ -14,3 +14,16 @@ type DirectoryUser struct {
 	Status     string
 	Deleted    bool
 }
+
+// DirectoryUserProfile is a richer Identity user view used for manager-facing
+// lookups (e.g. finding a student/guest by email before assigning a stay).
+type DirectoryUserProfile struct {
+	ID        int64
+	Email     string
+	FirstName string
+	LastName  string
+	Role      string
+	CampusID  int64
+	Status    string
+	Gender    string
+}

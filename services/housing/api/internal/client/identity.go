@@ -35,9 +35,6 @@ func NewIdentity(addr, token string, timeout time.Duration) (*Identity, error) {
 
 func (c *Identity) Close() error { return c.conn.Close() }
 
-// Lookup returns the Identity user record needed by housing authorization
-// decisions. Despite its historical name, GetStudent resolves any Identity
-// user id; the response carries role, worker_role, status and campus_id.
 func (c *Identity) Lookup(ctx context.Context, userID int64) (*model.DirectoryUser, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
@@ -66,6 +63,38 @@ func (c *Identity) Lookup(ctx context.Context, userID int64) (*model.DirectoryUs
 		WorkerRole: resp.GetWorkerRole(),
 		Status:     resp.GetStatus(),
 		Deleted:    resp.GetDeleted(),
+	}, nil
+}
+
+func (c *Identity) LookupByEmail(ctx context.Context, email string) (*model.DirectoryUserProfile, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+
+	resp, err := c.client.LookupUserByEmail(ctx, &identityv1.LookupUserByEmailRequest{Email: email})
+	if err != nil {
+		switch status.Code(err) {
+		case codes.NotFound, codes.InvalidArgument:
+			return nil, model.ErrStudentNotFound
+		case codes.Unauthenticated, codes.PermissionDenied:
+			return nil, model.ErrDirectoryMisconfigured
+		case codes.Unavailable, codes.DeadlineExceeded:
+			return nil, model.ErrDirectoryUnavailable
+		default:
+			return nil, fmt.Errorf("identity lookup user by email: %w", err)
+		}
+	}
+	if resp.GetId() == 0 {
+		return nil, model.ErrStudentNotFound
+	}
+	return &model.DirectoryUserProfile{
+		ID:        resp.GetId(),
+		Email:     resp.GetEmail(),
+		FirstName: resp.GetFirstName(),
+		LastName:  resp.GetLastName(),
+		Role:      resp.GetRole(),
+		CampusID:  resp.GetCampusId(),
+		Status:    resp.GetStatus(),
+		Gender:    resp.GetGender(),
 	}, nil
 }
 

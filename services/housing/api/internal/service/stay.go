@@ -4,6 +4,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/model"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/repository"
@@ -85,6 +86,44 @@ func (s *Stays) GetMyStay(ctx context.Context, acct model.Account) (*model.Stay,
 		return nil, err
 	}
 	return stay, nil
+}
+
+func (s *Stays) LookupUserByEmail(ctx context.Context, acct model.Account, email string) (*model.DirectoryUserProfile, error) {
+	if !acct.CanManageStays() {
+		return nil, model.Forbidden("housing manager only")
+	}
+	if err := acct.RequireCampus(); err != nil {
+		return nil, err
+	}
+
+	email = strings.TrimSpace(email)
+	if email == "" {
+		return nil, model.Invalid("email", "required", "email is required")
+	}
+	if s.directory == nil {
+		return nil, model.Unavailable("identity_unavailable", "identity directory is not configured")
+	}
+
+	user, err := s.directory.LookupByEmail(ctx, email)
+	if err != nil {
+		switch {
+		case errors.Is(err, model.ErrStudentNotFound):
+			return nil, model.NotFound("user_not_found", "no student or guest with this email")
+		case errors.Is(err, model.ErrDirectoryUnavailable), errors.Is(err, model.ErrDirectoryMisconfigured):
+			return nil, model.Unavailable("identity_unavailable", "cannot look up the user right now")
+		default:
+			return nil, model.Unavailable("identity_unavailable", "cannot look up the user right now")
+		}
+	}
+
+	if user.Role != "student" && user.Role != "guest" {
+		return nil, model.NotFound("user_not_found", "no student or guest with this email")
+	}
+	if user.CampusID != acct.CampusID {
+		return nil, model.NotFound("user_not_found", "no student or guest with this email")
+	}
+
+	return user, nil
 }
 
 func (s *Stays) Create(ctx context.Context, acct model.Account, in model.CreateStayParams) (*model.Stay, error) {
