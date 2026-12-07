@@ -1,17 +1,68 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useListContext } from "ra-core";
 import { CAMPUSES, USER_ROLES, USER_STATUSES } from "@/lib/admin/users";
 
 type Choice = { id: string; name: string };
 
 /**
- * A plain controlled <select> that updates the list filter directly.
+ * Plain controlled filter inputs that update the list filter directly.
  *
- * We avoid the kit's <SelectInput> here because it registers with ra-core's
- * FilterLiveForm, which triggers a React 19 dev-only "setState during render"
- * warning. A native select updates `setFilters` on change instead.
+ * We avoid the kit's <TextInput>/<SelectInput> (and FilterLiveForm) here because
+ * they register via ra-core's useInput, which triggers a React 19 dev-only
+ * "Cannot update a component while rendering a different component" warning when
+ * used inside FilterLiveForm. These inputs update `setFilters` on change instead.
  */
+function SearchFilter({
+  source,
+  placeholder,
+}: {
+  source: string;
+  placeholder: string;
+}) {
+  const { filterValues, setFilters, displayedFilters } = useListContext();
+  const applied = (filterValues[source] as string | undefined) ?? "";
+  const [value, setValue] = useState(applied);
+
+  // Keep local input in sync when filters are cleared/changed externally.
+  useEffect(() => {
+    setValue(applied);
+  }, [applied]);
+
+  // Debounce pushing the value into the list filter.
+  useEffect(() => {
+    if (value === applied) return;
+
+    const timeout = setTimeout(() => {
+      const next = { ...filterValues };
+
+      if (value) {
+        next[source] = value;
+      } else {
+        delete next[source];
+      }
+
+      setFilters(next, displayedFilters);
+    }, 300);
+
+    return () => clearTimeout(timeout);
+  }, [value, applied, source, filterValues, setFilters, displayedFilters]);
+
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      <span className="text-muted-foreground">Search</span>
+      <input
+        type="search"
+        className="h-9 rounded-md border border-border bg-background px-2 text-foreground outline-none focus:ring-1 focus:ring-ring"
+        placeholder={placeholder}
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+      />
+    </label>
+  );
+}
+
 function SelectFilter({
   source,
   label,
@@ -57,6 +108,7 @@ function SelectFilter({
 export function UserFilterBar() {
   return (
     <div className="my-2 flex flex-wrap items-end gap-2">
+      <SearchFilter source="q" placeholder="Search users..." />
       <SelectFilter source="role" label="Role" choices={USER_ROLES} />
       <SelectFilter source="status" label="Status" choices={USER_STATUSES} />
       <SelectFilter source="campus" label="Campus" choices={CAMPUSES} />

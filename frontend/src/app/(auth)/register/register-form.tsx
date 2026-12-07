@@ -39,7 +39,7 @@ type Affiliation =
 type RegisterPayload = {
   fullName: string;
   password: string;
-  userType: "student" | "worker";
+  userType: "student" | "guest";
   email: string;
   phone?: string;
   gender?: "male" | "female" | "other";
@@ -352,7 +352,7 @@ export default function RegisterForm() {
 
         <div className={styles.formGroup}>
           <label className={styles.label} htmlFor="phone">
-            Phone
+            Phone <span className={styles.optional}>(optional)</span>
           </label>
 
           <div className={styles.field}>
@@ -405,7 +405,7 @@ export default function RegisterForm() {
             onChange={setUserType}
             options={[
               { value: "student", label: "Student" },
-              { value: "worker", label: "Worker" },
+              { value: "guest", label: "Guest" },
             ]}
           />
         </div>
