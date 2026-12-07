@@ -94,9 +94,9 @@ const (
 
 // Defines values for UserAdminViewGender.
 const (
-	Female UserAdminViewGender = "female"
-	Male   UserAdminViewGender = "male"
-	Other  UserAdminViewGender = "other"
+	UserAdminViewGenderFemale UserAdminViewGender = "female"
+	UserAdminViewGenderMale   UserAdminViewGender = "male"
+	UserAdminViewGenderOther  UserAdminViewGender = "other"
 )
 
 // Defines values for UserMeAffiliation.
@@ -109,6 +109,13 @@ const (
 	UserMeAffiliationSAS   UserMeAffiliation = "SAS"
 	UserMeAffiliationSHBM  UserMeAffiliation = "SHBM"
 	UserMeAffiliationUm6p  UserMeAffiliation = "um6p"
+)
+
+// Defines values for UserMeGender.
+const (
+	UserMeGenderFemale UserMeGender = "female"
+	UserMeGenderMale   UserMeGender = "male"
+	UserMeGenderOther  UserMeGender = "other"
 )
 
 // Defines values for UserMeRole.
@@ -377,11 +384,17 @@ type UserMe struct {
 	Email     openapi_types.Email `json:"email"`
 	FirstName string              `json:"firstName"`
 
+	// Gender Gender, if set.
+	Gender *UserMeGender `json:"gender"`
+
 	// Id The `users.id` value.
-	Id       int64        `json:"id"`
-	LastName string       `json:"lastName"`
-	Role     UserMeRole   `json:"role"`
-	Status   UserMeStatus `json:"status"`
+	Id       int64  `json:"id"`
+	LastName string `json:"lastName"`
+
+	// Phone Phone number, if set.
+	Phone  *string      `json:"phone"`
+	Role   UserMeRole   `json:"role"`
+	Status UserMeStatus `json:"status"`
 
 	// WorkerRole Worker function; present only when `role` is `worker`, null otherwise.
 	WorkerRole *UserMeWorkerRole `json:"workerRole,omitempty"`
@@ -389,6 +402,9 @@ type UserMe struct {
 
 // UserMeAffiliation defines model for UserMe.Affiliation.
 type UserMeAffiliation string
+
+// UserMeGender Gender, if set.
+type UserMeGender string
 
 // UserMeRole defines model for UserMe.Role.
 type UserMeRole string
