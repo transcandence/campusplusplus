@@ -10,9 +10,6 @@ import AuthFooter from "@/components/auth/page-footer/auth-footer";
 import styles from "./page.module.css";
 
 
-
-
-
 function getApiErrorMessage(
   error: unknown,
   fallback: string,
@@ -68,7 +65,8 @@ function getApiErrorMessage(
   }
 }
 
-export default function HousingManagerPage() {
+export default function HousingManagerPage()
+ {
   const { shouldWait } = useAuthRedirect({
     whenUnauthenticated: "/login?returnTo=%2Fhousingmanager",
     requiredWorkerRole: "housing_manager",
@@ -94,6 +92,9 @@ export default function HousingManagerPage() {
   const [unitsLoading, setUnitsLoading] = useState(false);
 
   useEffect(() => {
+
+     if (shouldWait) 
+        return;
     async function loadAllResidences() {
       try {
         const data = await housingApi.listResidences();
@@ -104,7 +105,7 @@ export default function HousingManagerPage() {
       }
     }
     loadAllResidences();
-  }, []);
+  }, [shouldWait]);
 
   const residencesToDisplay = student ? filteredResidences : allResidences;
 

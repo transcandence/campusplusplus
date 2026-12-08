@@ -40,9 +40,9 @@ export default function AuthHeader({
 
   function handleAccountClick() 
   {
-    router.push("/login");
     if (isAuthenticated) 
     {
+      router.push("/login");
       return;
     } 
     if (isHousingManager) {
