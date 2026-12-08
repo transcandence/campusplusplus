@@ -3,12 +3,70 @@
 import { useEffect, useState } from "react";
 import { housingApi } from "@/lib/auth/api";
 
-import type { Residence, DormUnit, HousingUserLookup, } from "@platform/api-client";
+import { type Residence, type DormUnit,type HousingUserLookup, ApiError } from "@platform/api-client";
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 import AuthHeader from "@/components/auth/login-header/auth-header";
 import AuthFooter from "@/components/auth/page-footer/auth-footer";
 import styles from "./page.module.css";
 
+
+
+
+
+function getApiErrorMessage(
+  error: unknown,
+  fallback: string,
+): string
+ {
+  if (!(error instanceof ApiError)) {
+    return fallback;
+  }
+
+  const problem = error.problem;
+
+  if (error.validationErrors?.length) {
+    const messages = error.validationErrors
+      .map((item) => item.message)
+      .filter((message): message is string =>
+        typeof message === "string" && message.trim().length > 0
+      );
+
+    if (messages.length > 0) {
+      return messages.join(" ");
+    }
+  }
+
+  if (problem?.detail) {
+    return problem.detail;
+  }
+
+  if (problem?.title) {
+    return problem.title;
+  }
+
+  switch (error.status) {
+    case 401:
+      return "Your session has expired. Please log in again.";
+
+    case 403:
+      return "You don't have permission to perform this action.";
+
+    case 404:
+      return "The requested student or resource could not be found.";
+
+    case 409:
+      return "This operation conflicts with the current housing information.";
+
+    case 422:
+      return "Some information is invalid. Please check your input.";
+
+    case 503:
+      return "The housing service is temporarily unavailable. Please try again later.";
+
+    default:
+      return fallback;
+  }
+}
 
 export default function HousingManagerPage() {
   const { shouldWait } = useAuthRedirect({
@@ -40,11 +98,11 @@ export default function HousingManagerPage() {
       try {
         const data = await housingApi.listResidences();
         setAllResidences(data);
-      } catch {
-        setError("Failed to load residences.");
+      }  
+      catch (error) {
+        setError(getApiErrorMessage(error, "Failed to load residences."),);
       }
     }
-
     loadAllResidences();
   }, []);
 
@@ -93,9 +151,10 @@ export default function HousingManagerPage() {
         }
         setStudent(user);
         await loadResidences(user);
-    } catch {
-    setError("Student not found. Please check the email.");
     } 
+    catch(error) {
+         setError(getApiErrorMessage(error, "Student not found. Please check the email."),);  
+         } 
     finally {
         setLoading(false);
     }
@@ -118,8 +177,8 @@ export default function HousingManagerPage() {
       );
     } 
     }
-    catch {
-      setError("Failed to load residences.");
+   catch (error) {
+    setError(getApiErrorMessage(error, "Failed to load residences."),);
     }
   }
 
@@ -138,8 +197,6 @@ export default function HousingManagerPage() {
         residenceId,
         ...filters,
       });
-
-      console.log("Dorm units:", JSON.stringify(data.slice(0, 5), null, 2));
       
       if (!filters) {
         const floors = [
@@ -164,11 +221,12 @@ export default function HousingManagerPage() {
        
 
       setDormUnits(filteredUnits);
-    } catch {
-      setError("Failed to load dorm units.");
-      setDormUnits([]);
-      setSelectedDormUnit(null);
-    } finally {
+    }catch (error) {
+        setError(getApiErrorMessage(error, "Failed to load dorm units."),);
+        setDormUnits([]);
+        setSelectedDormUnit(null);
+    } 
+    finally {
       setUnitsLoading(false);
     }
   }
@@ -225,9 +283,11 @@ export default function HousingManagerPage() {
       setStartDate("");
       setEndDate("");
       
-    } catch {
-      setError("Failed to create stay. Please try again.");
-    } finally {
+    } catch(error) {
+        setError(getApiErrorMessage( error,
+      "Failed to create stay. Please try again.",),);
+    } 
+    finally {
       setCreating(false);
     }
   }
