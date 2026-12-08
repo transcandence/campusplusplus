@@ -321,8 +321,8 @@ paths:
       description: |
         Returns the identity of the user the bearer token belongs to. This is
         the endpoint clients call right after login to render the current
-        user; it exposes a safe subset of the `users` table (no phone number,
-        birthday, gender, nationality, or profile fields).
+        user; it exposes a safe subset of the `users` table (no birthday,
+        nationality, or password hash).
       security:
         - bearerAuth: []
       responses:
@@ -1044,6 +1044,15 @@ components:
           type: string
         lastName:
           type: string
+        phone:
+          type: string
+          nullable: true
+          description: Phone number, if set.
+        gender:
+          type: string
+          enum: [male, female, other]
+          nullable: true
+          description: Gender, if set.
         affiliation:
           type: string
           enum: ["1337", "ABS", "FGSES", "SHBM", "SAS", "CC", "AEM", "um6p"]

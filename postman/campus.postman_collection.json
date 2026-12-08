@@ -3033,6 +3033,66 @@
           "response": []
         },
         {
+          "name": "04b · Filter free dorm units (manager)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const a = pm.response.json();",
+                  "pm.test(\"free units are an array\", () => pm.expect(a).to.be.an(\"array\"));",
+                  "pm.test(\"occupancy filter accepted\", () => pm.expect(pm.response.code).to.eql(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/housing/dorm-units?residenceId={{femaleResidenceId}}&unitType=room&occupancy=free",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "housing",
+                "dorm-units"
+              ],
+              "query": [
+                {
+                  "key": "residenceId",
+                  "value": "{{femaleResidenceId}}",
+                  "description": "Same residence."
+                },
+                {
+                  "key": "unitType",
+                  "value": "room",
+                  "description": "Living unit type."
+                },
+                {
+                  "key": "occupancy",
+                  "value": "free",
+                  "description": "free | occupied. free = no planned/active stays; occupied = at least one planned/active stay."
+                }
+              ]
+            },
+            "description": "Filters dorm units by occupancy. Useful for housing managers when picking a unit for a new stay.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
           "name": "05 · List residences (supervisor)",
           "event": [
             {
@@ -3073,6 +3133,60 @@
                 {
                   "key": "token",
                   "value": "{{supervisorAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "05b · Lookup student by email (manager)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const u = pm.response.json();",
+                  "pm.test(\"lookup shape\", () => {",
+                  "  pm.expect(u).to.include.all.keys(\"id\",\"email\",\"firstName\",\"lastName\",\"role\",\"campusId\",\"status\",\"gender\");",
+                  "  pm.expect([\"student\",\"guest\"]).to.include(u.role);",
+                  "});",
+                  "pm.environment.set(\"lookedUpUserId\", String(u.id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/housing/users/lookup?email={{studentEmail}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "housing",
+                "users",
+                "lookup"
+              ],
+              "query": [
+                {
+                  "key": "email",
+                  "value": "{{studentEmail}}",
+                  "description": "Exact email (case-insensitive). Returns only student/guest in manager's campus."
+                }
+              ]
+            },
+            "description": "Housing-manager-only lookup used before assigning a stay. Returns a same-campus student or guest by exact email.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerAccessToken}}",
                   "type": "string"
                 }
               ]

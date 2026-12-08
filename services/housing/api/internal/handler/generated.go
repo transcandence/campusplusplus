@@ -56,6 +56,12 @@ const (
 	Room     DormUnitType = "room"
 )
 
+// Defines values for HousingUserLookupRole.
+const (
+	Guest   HousingUserLookupRole = "guest"
+	Student HousingUserLookupRole = "student"
+)
+
 // Defines values for ResidenceGenderPolicy.
 const (
 	FemaleOnly ResidenceGenderPolicy = "female_only"
@@ -68,6 +74,12 @@ const (
 	Cancelled StayStatus = "cancelled"
 	Ended     StayStatus = "ended"
 	Planned   StayStatus = "planned"
+)
+
+// Defines values for ListDormUnitsParamsOccupancy.
+const (
+	Free     ListDormUnitsParamsOccupancy = "free"
+	Occupied ListDormUnitsParamsOccupancy = "occupied"
 )
 
 // CancelStayRequest defines model for CancelStayRequest.
@@ -199,6 +211,23 @@ type HousekeeperAssignment struct {
 	UserId int64 `json:"userId"`
 }
 
+// HousingUserLookup defines model for HousingUserLookup.
+type HousingUserLookup struct {
+	CampusId  int64               `json:"campusId"`
+	Email     openapi_types.Email `json:"email"`
+	FirstName string              `json:"firstName"`
+
+	// Gender Empty string when not set.
+	Gender   string                `json:"gender"`
+	Id       int64                 `json:"id"`
+	LastName string                `json:"lastName"`
+	Role     HousingUserLookupRole `json:"role"`
+	Status   string                `json:"status"`
+}
+
+// HousingUserLookupRole defines model for HousingUserLookup.Role.
+type HousingUserLookupRole string
+
 // Problem defines model for Problem.
 type Problem struct {
 	// Code Machine-readable code for client logic.
@@ -319,7 +348,13 @@ type ListDormUnitsParams struct {
 	ResidenceId *int64        `form:"residenceId,omitempty" json:"residenceId,omitempty"`
 	FloorId     *int64        `form:"floorId,omitempty" json:"floorId,omitempty"`
 	UnitType    *DormUnitType `form:"unitType,omitempty" json:"unitType,omitempty"`
+
+	// Occupancy Filter by occupancy. `free` returns living units with no planned or active stays; `occupied` returns living units with at least one planned or active stay.
+	Occupancy *ListDormUnitsParamsOccupancy `form:"occupancy,omitempty" json:"occupancy,omitempty"`
 }
+
+// ListDormUnitsParamsOccupancy defines parameters for ListDormUnits.
+type ListDormUnitsParamsOccupancy string
 
 // ListMyShiftsParams defines parameters for ListMyShifts.
 type ListMyShiftsParams struct {
@@ -337,6 +372,11 @@ type ListStaysParams struct {
 	StudentId  *int64      `form:"studentId,omitempty" json:"studentId,omitempty"`
 	DormUnitId *int64      `form:"dormUnitId,omitempty" json:"dormUnitId,omitempty"`
 	CampusId   *int64      `form:"campusId,omitempty" json:"campusId,omitempty"`
+}
+
+// LookupHousingUserParams defines parameters for LookupHousingUser.
+type LookupHousingUserParams struct {
+	Email openapi_types.Email `form:"email" json:"email"`
 }
 
 // CreateCleaningRequestJSONRequestBody defines body for CreateCleaningRequest for application/json ContentType.
@@ -404,6 +444,9 @@ type ServerInterface interface {
 	// Check a student out
 	// (POST /housing/stays/{stayId}/check-out)
 	CheckOutStay(c *gin.Context, stayId int64)
+	// Lookup a student or guest by email
+	// (GET /housing/users/lookup)
+	LookupHousingUser(c *gin.Context, params LookupHousingUserParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -557,6 +600,14 @@ func (siw *ServerInterfaceWrapper) ListDormUnits(c *gin.Context) {
 	err = runtime.BindQueryParameter("form", true, false, "unitType", c.Request.URL.Query(), &params.UnitType)
 	if err != nil {
 		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter unitType: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "occupancy" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "occupancy", c.Request.URL.Query(), &params.Occupancy)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter occupancy: %w", err), http.StatusBadRequest)
 		return
 	}
 
@@ -855,6 +906,41 @@ func (siw *ServerInterfaceWrapper) CheckOutStay(c *gin.Context) {
 	siw.Handler.CheckOutStay(c, stayId)
 }
 
+// LookupHousingUser operation middleware
+func (siw *ServerInterfaceWrapper) LookupHousingUser(c *gin.Context) {
+
+	var err error
+
+	c.Set(BearerAuthScopes, []string{})
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params LookupHousingUserParams
+
+	// ------------- Required query parameter "email" -------------
+
+	if paramValue := c.Query("email"); paramValue != "" {
+
+	} else {
+		siw.ErrorHandler(c, fmt.Errorf("Query argument email is required, but not found"), http.StatusBadRequest)
+		return
+	}
+
+	err = runtime.BindQueryParameter("form", true, true, "email", c.Request.URL.Query(), &params.Email)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter email: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.LookupHousingUser(c, params)
+}
+
 // GinServerOptions provides options for the Gin server.
 type GinServerOptions struct {
 	BaseURL      string
@@ -899,4 +985,5 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/housing/stays/:stayId/cancel", wrapper.CancelStay)
 	router.POST(options.BaseURL+"/housing/stays/:stayId/check-in", wrapper.CheckInStay)
 	router.POST(options.BaseURL+"/housing/stays/:stayId/check-out", wrapper.CheckOutStay)
+	router.GET(options.BaseURL+"/housing/users/lookup", wrapper.LookupHousingUser)
 }

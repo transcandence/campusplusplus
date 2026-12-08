@@ -34,6 +34,7 @@ type StayService interface {
 	CheckIn(ctx context.Context, acct model.Account, id int64) (*model.Stay, error)
 	CheckOut(ctx context.Context, acct model.Account, id int64) (*model.Stay, error)
 	Cancel(ctx context.Context, acct model.Account, id int64, reason *string) (*model.Stay, error)
+	LookupUserByEmail(ctx context.Context, acct model.Account, email string) (*model.DirectoryUserProfile, error)
 }
 
 type InventoryService interface {

@@ -102,6 +102,25 @@ func (h *HousingHandler) GetMyStay(c *gin.Context) {
 	c.JSON(http.StatusOK, toAPIStay(*stay))
 }
 
+func (h *HousingHandler) LookupHousingUser(c *gin.Context, params LookupHousingUserParams) {
+	user, err := h.stays.LookupUserByEmail(c.Request.Context(), accountFrom(c), string(params.Email))
+	if err != nil {
+		writeServiceError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, HousingUserLookup{
+		Id:        user.ID,
+		Email:     openapi_types.Email(user.Email),
+		FirstName: user.FirstName,
+		LastName:  user.LastName,
+		Role:      HousingUserLookupRole(user.Role),
+		CampusId:  user.CampusID,
+		Status:    user.Status,
+		Gender:    user.Gender,
+	})
+}
+
 func decodeStrict(c *gin.Context, dst any) error {
 	dec := json.NewDecoder(c.Request.Body)
 	dec.DisallowUnknownFields()

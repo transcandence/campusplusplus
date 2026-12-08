@@ -135,6 +135,45 @@ func (r *UserRepository) FindByEmail(ctx context.Context, email string) (*model.
 	return &u, nil
 }
 
+func (r *UserRepository) FindByEmailForLookup(ctx context.Context, email string) (*model.User, error) {
+	email = strings.TrimSpace(strings.ToLower(email))
+	const query = `
+		SELECT id, first_name, last_name, email, phone_number, birthday,
+		       affiliation, role, worker_role, gender, password_hash, nationality, status,
+		       campus_id, created_at, updated_at, deleted_at
+		FROM users
+		WHERE lower(email) = $1
+		  AND deleted_at IS NULL;
+	`
+	var u model.User
+	err := r.pool.QueryRow(ctx, query, email).Scan(
+		&u.ID,
+		&u.FirstName,
+		&u.LastName,
+		&u.Email,
+		&u.PhoneNumber,
+		&u.Birthday,
+		&u.Affiliation,
+		&u.Role,
+		&u.WorkerRole,
+		&u.Gender,
+		&u.PasswordHash,
+		&u.Nationality,
+		&u.Status,
+		&u.CampusID,
+		&u.CreatedAt,
+		&u.UpdatedAt,
+		&u.DeletedAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, model.ErrUserNotFound
+		}
+		return nil, fmt.Errorf("user repo find by email for lookup: %w", err)
+	}
+	return &u, nil
+}
+
 func (r *UserRepository) FindByID(ctx context.Context, id int64) (*model.User, error) {
 	const query = `
 		SELECT id, first_name, last_name, email, phone_number, birthday,

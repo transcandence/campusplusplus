@@ -12,4 +12,5 @@ import (
 // side so tests can provide a fake without a gRPC connection.
 type StudentDirectory interface {
 	Lookup(ctx context.Context, userID int64) (*model.DirectoryUser, error)
+	LookupByEmail(ctx context.Context, email string) (*model.DirectoryUserProfile, error)
 }

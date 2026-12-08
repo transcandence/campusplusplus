@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -15,6 +16,7 @@ import (
 
 type StudentReader interface {
 	FindByID(ctx context.Context, id int64) (*model.User, error)
+	FindByEmailForLookup(ctx context.Context, email string) (*model.User, error)
 }
 
 type Server struct {
@@ -58,6 +60,33 @@ func deref(p *string) string {
 		return ""
 	}
 	return *p
+}
+
+func (s *Server) LookupUserByEmail(ctx context.Context, req *identityv1.LookupUserByEmailRequest) (*identityv1.LookupUserByEmailResponse, error) {
+	email := strings.TrimSpace(req.GetEmail())
+	if email == "" {
+		return nil, status.Error(codes.InvalidArgument, "email is required")
+	}
+
+	u, err := s.students.FindByEmailForLookup(ctx, email)
+	if err != nil {
+		if errors.Is(err, model.ErrUserNotFound) {
+			return nil, status.Error(codes.NotFound, "user not found")
+		}
+		s.log.Error("grpc lookup user by email", "error", err)
+		return nil, status.Error(codes.Internal, "lookup failed")
+	}
+
+	return &identityv1.LookupUserByEmailResponse{
+		Id:        u.ID,
+		Email:     deref(u.Email),
+		FirstName: u.FirstName,
+		LastName:  u.LastName,
+		Role:      string(u.Role),
+		CampusId:  u.CampusID,
+		Status:    string(u.Status),
+		Gender:    deref(u.Gender),
+	}, nil
 }
 
 func workerRole(u *model.User) string {
