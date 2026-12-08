@@ -53,6 +53,15 @@ func (t UnitType) IsCommon() bool {
 	}
 }
 
+// Rejection reasons produced by the scheduler. They mirror the values stored
+// in cleaning_requests.rejection_reason.
+const (
+	RejectNoCapacity = "no_capacity"
+	RejectNoShift    = "no_shift"
+	RejectStayEnded  = "stay_ended"
+	RejectExpired    = "expired"
+)
+
 // Block is a half-day worked by an operator.
 type Block string
 
@@ -114,6 +123,16 @@ type Plan struct {
 	Shifts   []*Shift
 	Accepted []int64 // request IDs placed in a shift
 	Rejected []int64 // request IDs that could not be placed
+	// NoCapacity is the subset of Rejected that could not be placed because
+	// the residence operator budget was full.
+	NoCapacity []int64
+	// RejectReasons maps a rejected request id to its reason. Missing entries
+	// default to no_shift when the plan is written.
+	RejectReasons map[int64]string
+	// OverBudget lists residences whose packing needed more half-days than
+	// their operator-day budget. A plan with an entry here is not writable:
+	// it would need more operators than the campus has.
+	OverBudget []int64
 }
 
 // UnitInput is one spatial unit exposed to the scheduler.
@@ -134,11 +153,14 @@ type ResidenceInput struct {
 	Units []UnitInput
 }
 
-// RequestInput is one accepted-for-planning living request.
+// RequestInput is one living request considered for planning. RejectReason is
+// set by the caller when the request is invalid before packing (for example a
+// stay that ended or a request whose date has passed).
 type RequestInput struct {
-	RequestID int64
-	UnitID    int64
-	Block     Block
+	RequestID    int64
+	UnitID       int64
+	Block        Block
+	RejectReason string
 }
 
 // PlanInput is everything needed to build one day's plan.

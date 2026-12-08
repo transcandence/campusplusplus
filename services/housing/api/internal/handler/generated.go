@@ -94,8 +94,13 @@ type CleaningRequest struct {
 	DormUnitId int64     `json:"dormUnitId"`
 	Id         int64     `json:"id"`
 
-	// IsoWeek ISO week number (1–53) for the weekly quota.
-	IsoWeek int `json:"isoWeek"`
+	// IsoWeek ISO week number (1–53), kept for reporting.
+	IsoWeek    int        `json:"isoWeek"`
+	RejectedAt *time.Time `json:"rejectedAt"`
+	RejectedBy *int64     `json:"rejectedBy"`
+
+	// RejectionReason Why the scheduler rejected the request, when applicable.
+	RejectionReason *string `json:"rejectionReason"`
 
 	// ScheduledDate Execution date (tomorrow).
 	ScheduledDate openapi_types.Date `json:"scheduledDate"`
@@ -112,8 +117,9 @@ type CleaningRequest struct {
 
 // CleaningRequestInput defines model for CleaningRequestInput.
 type CleaningRequestInput struct {
-	// ScheduledDate Must be tomorrow. If omitted, defaults to tomorrow. `dormUnitId`
-	// is always derived from the caller's active stay.
+	// ScheduledDate Must be tomorrow. If omitted, defaults to tomorrow. The request
+	// itself is only accepted between 20:00 and 23:59 local time.
+	// `dormUnitId` is always derived from the caller's active stay.
 	ScheduledDate *openapi_types.Date `json:"scheduledDate,omitempty"`
 
 	// Slot Half-day booking bucket chosen by the student. The concrete working
@@ -126,11 +132,15 @@ type CleaningRequestStatus string
 
 // CleaningShift defines model for CleaningShift.
 type CleaningShift struct {
+	// Block Half-day booking bucket chosen by the student. The concrete working
+	// hours are carried by the operator's shift, not by this field.
+	Block        CleaningSlot        `json:"block"`
 	CampusId     int64               `json:"campusId"`
 	CreatedAt    time.Time           `json:"createdAt"`
 	EndTime      string              `json:"endTime"`
 	Id           int64               `json:"id"`
 	OperatorId   int64               `json:"operatorId"`
+	ResidenceId  int64               `json:"residenceId"`
 	ShiftDate    openapi_types.Date  `json:"shiftDate"`
 	StartTime    string              `json:"startTime"`
 	Status       CleaningShiftStatus `json:"status"`
@@ -150,6 +160,10 @@ type CleaningTask struct {
 	// ActualDurationSeconds Seconds between `startedAt` and `completedAt`; null when unknown.
 	ActualDurationSeconds *int `json:"actualDurationSeconds"`
 
+	// Block Half-day booking bucket chosen by the student. The concrete working
+	// hours are carried by the operator's shift, not by this field.
+	Block CleaningSlot `json:"block"`
+
 	// CleaningRequestId Null for common-area tasks.
 	CleaningRequestId *int64     `json:"cleaningRequestId"`
 	CompletedAt       *time.Time `json:"completedAt"`
@@ -157,13 +171,22 @@ type CleaningTask struct {
 	DormUnitId        int64      `json:"dormUnitId"`
 	Id                int64      `json:"id"`
 	Notes             *string    `json:"notes"`
-	ShiftId           int64      `json:"shiftId"`
+
+	// PlannedEndTime Planned end inside the block.
+	PlannedEndTime *string `json:"plannedEndTime"`
+
+	// PlannedStartTime Planned start inside the block.
+	PlannedStartTime *string `json:"plannedStartTime"`
+	ShiftId          int64   `json:"shiftId"`
 
 	// StartedAt When the operator moved the task to `in_progress`.
 	StartedAt *time.Time         `json:"startedAt"`
 	Status    CleaningTaskStatus `json:"status"`
 	TaskOrder int                `json:"taskOrder"`
-	UpdatedAt time.Time          `json:"updatedAt"`
+
+	// TravelSeconds Estimated walking time before this task.
+	TravelSeconds int       `json:"travelSeconds"`
+	UpdatedAt     time.Time `json:"updatedAt"`
 }
 
 // CleaningTaskStatus defines model for CleaningTaskStatus.
@@ -336,6 +359,13 @@ type Unauthorized = Problem
 // ValidationError defines model for ValidationError.
 type ValidationError = ValidationProblem
 
+// ListCleaningRequestsParams defines parameters for ListCleaningRequests.
+type ListCleaningRequestsParams struct {
+	Date        *openapi_types.Date    `form:"date,omitempty" json:"date,omitempty"`
+	Status      *CleaningRequestStatus `form:"status,omitempty" json:"status,omitempty"`
+	ResidenceId *int64                 `form:"residenceId,omitempty" json:"residenceId,omitempty"`
+}
+
 // ListCleaningTasksParams defines parameters for ListCleaningTasks.
 type ListCleaningTasksParams struct {
 	ShiftId    *int64              `form:"shiftId,omitempty" json:"shiftId,omitempty"`
@@ -353,8 +383,15 @@ type ListDormUnitsParams struct {
 	Occupancy *ListDormUnitsParamsOccupancy `form:"occupancy,omitempty" json:"occupancy,omitempty"`
 }
 
+<<<<<<< HEAD
 // ListDormUnitsParamsOccupancy defines parameters for ListDormUnits.
 type ListDormUnitsParamsOccupancy string
+=======
+// ListHousekeeperAssignmentsParams defines parameters for ListHousekeeperAssignments.
+type ListHousekeeperAssignmentsParams struct {
+	ResidenceId *int64 `form:"residenceId,omitempty" json:"residenceId,omitempty"`
+}
+>>>>>>> 7e3bcc3 (commit last v algo)
 
 // ListMyShiftsParams defines parameters for ListMyShifts.
 type ListMyShiftsParams struct {
@@ -364,6 +401,12 @@ type ListMyShiftsParams struct {
 // ListResidencesParams defines parameters for ListResidences.
 type ListResidencesParams struct {
 	CampusId *int64 `form:"campusId,omitempty" json:"campusId,omitempty"`
+}
+
+// ListShiftsParams defines parameters for ListShifts.
+type ListShiftsParams struct {
+	Date        *openapi_types.Date `form:"date,omitempty" json:"date,omitempty"`
+	ResidenceId *int64              `form:"residenceId,omitempty" json:"residenceId,omitempty"`
 }
 
 // ListStaysParams defines parameters for ListStays.
@@ -393,6 +436,9 @@ type CancelStayJSONRequestBody = CancelStayRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// List cleaning requests for the campus
+	// (GET /housing/cleaning-requests)
+	ListCleaningRequests(c *gin.Context, params ListCleaningRequestsParams)
 	// Book a next-day cleaning
 	// (POST /housing/cleaning-requests)
 	CreateCleaningRequest(c *gin.Context)
@@ -402,6 +448,9 @@ type ServerInterface interface {
 	// Complete a cleaning task
 	// (POST /housing/cleaning-tasks/{taskId}/complete)
 	CompleteCleaningTask(c *gin.Context, taskId int64)
+	// Skip a cleaning task
+	// (POST /housing/cleaning-tasks/{taskId}/skip)
+	SkipCleaningTask(c *gin.Context, taskId int64)
 	// Start a cleaning task
 	// (POST /housing/cleaning-tasks/{taskId}/start)
 	StartCleaningTask(c *gin.Context, taskId int64)
@@ -411,9 +460,15 @@ type ServerInterface interface {
 	// Liveness probe
 	// (GET /housing/healthz)
 	Healthz(c *gin.Context)
+	// List operator assignments
+	// (GET /housing/housekeeper-assignments)
+	ListHousekeeperAssignments(c *gin.Context, params ListHousekeeperAssignmentsParams)
 	// Assign an operator to a residence
 	// (POST /housing/housekeeper-assignments)
 	AssignHousekeeper(c *gin.Context)
+	// Remove an operator assignment
+	// (DELETE /housing/housekeeper-assignments/{assignmentId})
+	DeleteHousekeeperAssignment(c *gin.Context, assignmentId int64)
 	// List the caller's cleaning requests
 	// (GET /housing/me/cleaning-requests)
 	ListMyCleaningRequests(c *gin.Context)
@@ -426,6 +481,9 @@ type ServerInterface interface {
 	// List residences
 	// (GET /housing/residences)
 	ListResidences(c *gin.Context, params ListResidencesParams)
+	// List cleaning shifts for the campus
+	// (GET /housing/shifts)
+	ListShifts(c *gin.Context, params ListShiftsParams)
 	// List stays
 	// (GET /housing/stays)
 	ListStays(c *gin.Context, params ListStaysParams)
@@ -457,6 +515,50 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(c *gin.Context)
+
+// ListCleaningRequests operation middleware
+func (siw *ServerInterfaceWrapper) ListCleaningRequests(c *gin.Context) {
+
+	var err error
+
+	c.Set(BearerAuthScopes, []string{})
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCleaningRequestsParams
+
+	// ------------- Optional query parameter "date" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "date", c.Request.URL.Query(), &params.Date)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter date: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "status", c.Request.URL.Query(), &params.Status)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter status: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "residenceId" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "residenceId", c.Request.URL.Query(), &params.ResidenceId)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter residenceId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListCleaningRequests(c, params)
+}
 
 // CreateCleaningRequest operation middleware
 func (siw *ServerInterfaceWrapper) CreateCleaningRequest(c *gin.Context) {
@@ -541,6 +643,32 @@ func (siw *ServerInterfaceWrapper) CompleteCleaningTask(c *gin.Context) {
 	}
 
 	siw.Handler.CompleteCleaningTask(c, taskId)
+}
+
+// SkipCleaningTask operation middleware
+func (siw *ServerInterfaceWrapper) SkipCleaningTask(c *gin.Context) {
+
+	var err error
+
+	// ------------- Path parameter "taskId" -------------
+	var taskId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "taskId", c.Param("taskId"), &taskId, runtime.BindStyledParameterOptions{Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter taskId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	c.Set(BearerAuthScopes, []string{})
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.SkipCleaningTask(c, taskId)
 }
 
 // StartCleaningTask operation middleware
@@ -634,6 +762,34 @@ func (siw *ServerInterfaceWrapper) Healthz(c *gin.Context) {
 	siw.Handler.Healthz(c)
 }
 
+// ListHousekeeperAssignments operation middleware
+func (siw *ServerInterfaceWrapper) ListHousekeeperAssignments(c *gin.Context) {
+
+	var err error
+
+	c.Set(BearerAuthScopes, []string{})
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListHousekeeperAssignmentsParams
+
+	// ------------- Optional query parameter "residenceId" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "residenceId", c.Request.URL.Query(), &params.ResidenceId)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter residenceId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListHousekeeperAssignments(c, params)
+}
+
 // AssignHousekeeper operation middleware
 func (siw *ServerInterfaceWrapper) AssignHousekeeper(c *gin.Context) {
 
@@ -647,6 +803,32 @@ func (siw *ServerInterfaceWrapper) AssignHousekeeper(c *gin.Context) {
 	}
 
 	siw.Handler.AssignHousekeeper(c)
+}
+
+// DeleteHousekeeperAssignment operation middleware
+func (siw *ServerInterfaceWrapper) DeleteHousekeeperAssignment(c *gin.Context) {
+
+	var err error
+
+	// ------------- Path parameter "assignmentId" -------------
+	var assignmentId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "assignmentId", c.Param("assignmentId"), &assignmentId, runtime.BindStyledParameterOptions{Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter assignmentId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	c.Set(BearerAuthScopes, []string{})
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.DeleteHousekeeperAssignment(c, assignmentId)
 }
 
 // ListMyCleaningRequests operation middleware
@@ -733,6 +915,42 @@ func (siw *ServerInterfaceWrapper) ListResidences(c *gin.Context) {
 	}
 
 	siw.Handler.ListResidences(c, params)
+}
+
+// ListShifts operation middleware
+func (siw *ServerInterfaceWrapper) ListShifts(c *gin.Context) {
+
+	var err error
+
+	c.Set(BearerAuthScopes, []string{})
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListShiftsParams
+
+	// ------------- Optional query parameter "date" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "date", c.Request.URL.Query(), &params.Date)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter date: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	// ------------- Optional query parameter "residenceId" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "residenceId", c.Request.URL.Query(), &params.ResidenceId)
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter residenceId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ListShifts(c, params)
 }
 
 // ListStays operation middleware
@@ -968,17 +1186,22 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 		ErrorHandler:       errorHandler,
 	}
 
+	router.GET(options.BaseURL+"/housing/cleaning-requests", wrapper.ListCleaningRequests)
 	router.POST(options.BaseURL+"/housing/cleaning-requests", wrapper.CreateCleaningRequest)
 	router.GET(options.BaseURL+"/housing/cleaning-tasks", wrapper.ListCleaningTasks)
 	router.POST(options.BaseURL+"/housing/cleaning-tasks/:taskId/complete", wrapper.CompleteCleaningTask)
+	router.POST(options.BaseURL+"/housing/cleaning-tasks/:taskId/skip", wrapper.SkipCleaningTask)
 	router.POST(options.BaseURL+"/housing/cleaning-tasks/:taskId/start", wrapper.StartCleaningTask)
 	router.GET(options.BaseURL+"/housing/dorm-units", wrapper.ListDormUnits)
 	router.GET(options.BaseURL+"/housing/healthz", wrapper.Healthz)
+	router.GET(options.BaseURL+"/housing/housekeeper-assignments", wrapper.ListHousekeeperAssignments)
 	router.POST(options.BaseURL+"/housing/housekeeper-assignments", wrapper.AssignHousekeeper)
+	router.DELETE(options.BaseURL+"/housing/housekeeper-assignments/:assignmentId", wrapper.DeleteHousekeeperAssignment)
 	router.GET(options.BaseURL+"/housing/me/cleaning-requests", wrapper.ListMyCleaningRequests)
 	router.GET(options.BaseURL+"/housing/me/shifts", wrapper.ListMyShifts)
 	router.GET(options.BaseURL+"/housing/me/stay", wrapper.GetMyStay)
 	router.GET(options.BaseURL+"/housing/residences", wrapper.ListResidences)
+	router.GET(options.BaseURL+"/housing/shifts", wrapper.ListShifts)
 	router.GET(options.BaseURL+"/housing/stays", wrapper.ListStays)
 	router.POST(options.BaseURL+"/housing/stays", wrapper.CreateStay)
 	router.GET(options.BaseURL+"/housing/stays/:stayId", wrapper.GetStay)

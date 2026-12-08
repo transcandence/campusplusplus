@@ -21,6 +21,7 @@ import (
 	"sort"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	platformconfig "github.com/transcandence/campusplusplus/platform/go/config"
@@ -38,14 +39,23 @@ func main() {
 func run() error {
 	campus := flag.String("campus", "rabat", "campus code")
 	dateFlag := flag.String("date", "", "planning date (YYYY-MM-DD); dry-run defaults to tomorrow")
-	nmax := flag.Int("nmax", 113, "maximum operator-days")
+	nmax := flag.Int("nmax", 0, "operator-days to use; 0 = all operators assigned to the campus")
 	supervisor := flag.Int64("supervisor", 0, "supervisor user id (required with --write/--daemon)")
+	tz := flag.String("tz", "Africa/Casablanca", "IANA timezone used by the daemon and the default planning date")
 	write := flag.Bool("write", false, "write the plan to the database")
 	daemon := flag.Bool("daemon", false, "run every day at 07:00 and write the plan for that day")
 	flag.Parse()
 
 	if (*write || *daemon) && *supervisor <= 0 {
 		return fmt.Errorf("--write/--daemon requires --supervisor <id>")
+	}
+	if *nmax < 0 {
+		return fmt.Errorf("--nmax must be >= 0 (0 means all assigned operators)")
+	}
+
+	loc, err := time.LoadLocation(*tz)
+	if err != nil {
+		return fmt.Errorf("invalid --tz %q: %w", *tz, err)
 	}
 
 	if err := platformconfig.LoadDotenv(); err != nil {
@@ -71,10 +81,10 @@ func run() error {
 	repo := repository.NewCleaningRepository(pool)
 
 	if *daemon {
-		return daemonLoop(ctx, repo, *campus, *nmax, *supervisor)
+		return daemonLoop(ctx, repo, *campus, *nmax, *supervisor, loc)
 	}
 
-	date, err := resolveDate(*dateFlag)
+	date, err := resolveDate(*dateFlag, loc)
 	if err != nil {
 		return err
 	}
@@ -84,7 +94,7 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		fmt.Printf("Plan written for %s: %d shifts, %d tasks, %d scheduled, %d rejected\n",
+		fmt.Printf("Plan written for %s: %d half-day shifts, %d tasks, %d scheduled, %d rejected\n",
 			date.Format("2006-01-02"), summary.Shifts, summary.Tasks, summary.Scheduled, summary.Rejected)
 		return nil
 	}
@@ -124,12 +134,46 @@ func loadInput(
 	if err != nil {
 		return scheduler.PlanInput{}, err
 	}
+
+	operatorDays := nmax
+	if operatorDays == 0 {
+		operatorDays, err = repo.CountAssignedOperators(ctx, campusID)
+		if err != nil {
+			return scheduler.PlanInput{}, err
+		}
+		if operatorDays == 0 {
+			return scheduler.PlanInput{}, fmt.Errorf(
+				"no housekeeper operator is assigned to campus %q; run seed-assignments first",
+				campus,
+			)
+		}
+	}
+
 	input, err := repo.LoadPlanInput(ctx, campusID, date)
 	if err != nil {
 		return scheduler.PlanInput{}, err
 	}
-	input.NMax = nmax
+	input.NMax = operatorDays
 	return input, nil
+}
+
+// nextCutoff returns the next 07:00 in loc strictly after now.
+func nextCutoff(now time.Time, loc *time.Location) time.Time {
+	cutoff := time.Date(now.Year(), now.Month(), now.Day(), 7, 0, 0, 0, loc)
+	if !now.Before(cutoff) {
+		cutoff = cutoff.Add(24 * time.Hour)
+	}
+	return cutoff
+}
+
+// catchUpCutoff returns today's 07:00 when the daemon starts at or after it.
+// It is the date whose plan must be generated immediately on startup.
+func catchUpCutoff(now time.Time, loc *time.Location) (time.Time, bool) {
+	cutoff := time.Date(now.Year(), now.Month(), now.Day(), 7, 0, 0, 0, loc)
+	if !now.Before(cutoff) {
+		return cutoff, true
+	}
+	return time.Time{}, false
 }
 
 // daemonLoop runs the scheduler every day at 07:00 and writes the plan for
@@ -140,13 +184,24 @@ func daemonLoop(
 	campus string,
 	nmax int,
 	supervisorID int64,
+	loc *time.Location,
 ) error {
-	for {
-		now := time.Now()
-		next := time.Date(now.Year(), now.Month(), now.Day(), 7, 0, 0, 0, now.Location())
-		if !next.After(now) {
-			next = next.Add(24 * time.Hour)
+	// A restart after the cutoff must not skip today's plan. WritePlan is
+	// idempotent, so a redundant attempt is harmless and logs a conflict.
+	if cutoff, ok := catchUpCutoff(time.Now().In(loc), loc); ok {
+		log.Printf("scheduler: catch-up run for %s", cutoff.Format("2006-01-02"))
+		summary, err := runOnce(ctx, repo, campus, cutoff, nmax, supervisorID)
+		if err != nil {
+			log.Printf("scheduler: catch-up for %s failed: %v", cutoff.Format("2006-01-02"), err)
+		} else {
+			log.Printf("scheduler: catch-up %s → %d half-day shifts, %d tasks, %d scheduled, %d rejected",
+				cutoff.Format("2006-01-02"), summary.Shifts, summary.Tasks, summary.Scheduled, summary.Rejected)
 		}
+	}
+
+	for {
+		now := time.Now().In(loc)
+		next := nextCutoff(now, loc)
 		log.Printf("scheduler: next run at %s", next.Format(time.RFC3339))
 
 		select {
@@ -160,18 +215,18 @@ func daemonLoop(
 			log.Printf("scheduler: run for %s failed: %v", next.Format("2006-01-02"), err)
 			continue
 		}
-		log.Printf("scheduler: %s → %d shifts, %d tasks, %d scheduled, %d rejected",
+		log.Printf("scheduler: %s → %d half-day shifts, %d tasks, %d scheduled, %d rejected",
 			next.Format("2006-01-02"), summary.Shifts, summary.Tasks, summary.Scheduled, summary.Rejected)
 	}
 }
 
-func resolveDate(value string) (time.Time, error) {
+func resolveDate(value string, loc *time.Location) (time.Time, error) {
 	if value == "" {
-		now := time.Now()
+		now := time.Now().In(loc)
 		y, m, d := now.Date()
-		return time.Date(y, m, d+1, 0, 0, 0, 0, time.UTC), nil
+		return time.Date(y, m, d+1, 0, 0, 0, 0, loc), nil
 	}
-	date, err := time.Parse("2006-01-02", value)
+	date, err := time.ParseInLocation("2006-01-02", value, loc)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("invalid --date %q: %w", value, err)
 	}
@@ -208,9 +263,34 @@ func printPlan(date time.Time, campus string, input scheduler.PlanInput, plan sc
 	fmt.Printf("  shifts          : %d\n", len(plan.Shifts))
 	fmt.Printf("  accepted        : %d\n", len(plan.Accepted))
 	fmt.Printf("  rejected        : %d\n", len(plan.Rejected))
+	if len(plan.Rejected) > 0 {
+		byReason := make(map[string]int)
+		for _, id := range plan.Rejected {
+			reason := plan.RejectReasons[id]
+			if reason == "" {
+				reason = scheduler.RejectNoShift
+			}
+			byReason[reason]++
+		}
+		reasons := make([]string, 0, len(byReason))
+		for reason := range byReason {
+			reasons = append(reasons, reason)
+		}
+		sort.Strings(reasons)
+		for _, reason := range reasons {
+			fmt.Printf("    %-12s: %d\n", reason, byReason[reason])
+		}
+	}
 	fmt.Printf("  common placed   : %d / %d\n", commonPlaced, commonTotal)
 	fmt.Printf("  task minutes    : %d\n", fillMinutes)
 	fmt.Printf("  travel minutes  : %d\n", travelMinutes)
+	if len(plan.OverBudget) > 0 {
+		fmt.Printf("  WARNING         : over operator budget for residences %v\n", plan.OverBudget)
+	}
+
+	pairs, singles := scheduler.PairShifts(plan.Shifts)
+	fmt.Printf("  global pairing  : %d pairs + %d half-days = %d operators\n",
+		len(pairs), len(singles), len(pairs)+len(singles))
 
 	counts := make(map[int64][2]int)
 	for _, s := range plan.Shifts {

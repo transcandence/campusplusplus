@@ -48,19 +48,54 @@ func insertTask(shifts []*Shift, task *Task) (*Shift, bool) {
 	return best, true
 }
 
-// PackResidence packs one residence's living and common tasks into shifts.
-//
-// Living tasks are placed first (their block is fixed), up to a capacity that
-// reserves room for the mandatory common areas. Common tasks then fill the
-// holes; if none fits, a living task is displaced to make room. Common tasks
-// are never rejected. Unplaceable living tasks are returned in rejected.
+// PackResidence packs one residence's fixed (living) and flexible (common)
+// tasks into at most budget half-day shifts, letting blockBudget split the
+// budget from the living demand. It is a convenience wrapper over
+// PackResidenceBlocks for callers that do not allocate blocks themselves.
 func PackResidence(
 	residenceID int64,
 	living []*Task,
 	common []*Task,
-	nMorning int,
-	nAfternoon int,
+	budget int,
 ) (shifts []*Shift, rejected []*Task) {
+	if budget < 0 {
+		budget = 0
+	}
+
+	livingMinutes := map[Block]int{}
+	for _, t := range living {
+		livingMinutes[t.Block] += t.Duration
+	}
+	nMorning, nAfternoon := blockBudget(
+		livingMinutes[BlockMorning],
+		livingMinutes[BlockAfternoon],
+		budget,
+	)
+	return PackResidenceBlocks(residenceID, living, common, nMorning, nAfternoon)
+}
+
+// PackResidenceBlocks packs one residence with explicit morning and afternoon
+// half-day budgets. Common areas are mandatory: if they cannot fit, an extra
+// shift is opened and the caller can detect the budget overflow from the
+// returned shift count.
+func PackResidenceBlocks(
+	residenceID int64,
+	living []*Task,
+	common []*Task,
+	nMorning, nAfternoon int,
+) (shifts []*Shift, rejected []*Task) {
+	if nMorning < 0 {
+		nMorning = 0
+	}
+	if nAfternoon < 0 {
+		nAfternoon = 0
+	}
+
+	commonMinutes := 0
+	for _, t := range common {
+		commonMinutes += t.Duration
+	}
+
 	shifts = make([]*Shift, 0, nMorning+nAfternoon)
 	for i := 0; i < nMorning; i++ {
 		shifts = append(shifts, &Shift{Block: BlockMorning, Residence: residenceID, OperatorSlot: i + 1})
@@ -69,16 +104,12 @@ func PackResidence(
 		shifts = append(shifts, &Shift{Block: BlockAfternoon, Residence: residenceID, OperatorSlot: i + 1})
 	}
 
-	commonMinutes := 0
-	for _, t := range common {
-		commonMinutes += t.Duration
-	}
+	// 1. Fixed requests first. The total capacity reserved for common areas
+	// keeps the whole residence within the operator budget.
 	livingCap := (nMorning+nAfternoon)*ShiftCapacity - commonMinutes
 	if livingCap < 0 {
 		livingCap = 0
 	}
-
-	// 1. Living first, within the reserved capacity.
 	orderedLiving := append([]*Task(nil), living...)
 	sortTasks(orderedLiving)
 	livingPlaced := 0
@@ -94,7 +125,8 @@ func PackResidence(
 		}
 	}
 
-	// 2. Common in the holes, displacing a living task if necessary.
+	// 2. Common areas are flexible: place them where there is the most spare
+	// room, so they do not take capacity from fixed requests.
 	orderedCommon := append([]*Task(nil), common...)
 	sort.SliceStable(orderedCommon, func(i, j int) bool {
 		if orderedCommon[i].Duration != orderedCommon[j].Duration {
@@ -103,13 +135,16 @@ func PackResidence(
 		return orderedCommon[i].UnitCode < orderedCommon[j].UnitCode
 	})
 	for _, ct := range orderedCommon {
-		if _, ok := insertTask(shifts, ct); ok {
+		if _, ok := insertCommon(shifts, ct); ok {
 			continue
 		}
+		// The residence budget is hard: make room by dropping a living task
+		// (it will be reported as no_capacity) instead of opening an extra
+		// half-day.
 		if displaceForCommon(shifts, ct, &rejected) {
 			continue
 		}
-		// Common areas are mandatory: open one extra shift in the lighter block.
+		// Last resort when no living task can make room: open one extra shift.
 		block := lighterBlock(shifts)
 		extra := &Shift{Block: block, Residence: residenceID, OperatorSlot: len(shifts) + 1}
 		extra.Tasks = append(extra.Tasks, ct)
@@ -127,21 +162,128 @@ func PackResidence(
 	return out, rejected
 }
 
+// blockBudget splits a half-day shift budget between morning and afternoon
+// from the fixed living demand. Each block first receives the shifts its
+// requests need; the spare budget goes to the less busy block so that common
+// areas can be placed there.
+//
+// When the budget cannot cover all fixed demand, it is split proportionally so
+// the remaining fixed tasks are rejected by the packer, not silently dropped.
+func blockBudget(livingMorning, livingAfternoon, budget int) (morning, afternoon int) {
+	if budget <= 0 {
+		return 0, 0
+	}
+	if livingMorning == 0 && livingAfternoon == 0 {
+		// No fixed demand: keep the historical symmetric shape so common areas
+		// can spread over both blocks.
+		return budget / 2, budget - budget/2
+	}
+
+	needMorning := ceilDiv(livingMorning, ShiftCapacity)
+	needAfternoon := ceilDiv(livingAfternoon, ShiftCapacity)
+	if needMorning+needAfternoon <= budget {
+		spare := budget - needMorning - needAfternoon
+		if livingMorning <= livingAfternoon {
+			needMorning += spare
+		} else {
+			needAfternoon += spare
+		}
+		return needMorning, needAfternoon
+	}
+
+	total := livingMorning + livingAfternoon
+	morning = budget * livingMorning / total
+	if livingMorning > 0 && morning == 0 {
+		morning = 1
+	}
+	afternoon = budget - morning
+	if livingAfternoon > 0 && afternoon == 0 {
+		afternoon = 1
+		morning = budget - 1
+	}
+	return morning, afternoon
+}
+
+func ceilDiv(a, b int) int {
+	if a <= 0 {
+		return 0
+	}
+	return (a + b - 1) / b
+}
+
+// insertCommon places a common task in the block with the most spare capacity,
+// falling back to the other block.
+func insertCommon(shifts []*Shift, task *Task) (*Shift, bool) {
+	order := [2]Block{BlockMorning, BlockAfternoon}
+	if blockSpare(shifts, BlockAfternoon) > blockSpare(shifts, BlockMorning) {
+		order[0], order[1] = BlockAfternoon, BlockMorning
+	}
+	for _, block := range order {
+		if s, ok := insertTaskInBlock(shifts, task, block); ok {
+			return s, true
+		}
+	}
+	return nil, false
+}
+
+// blockSpare returns the remaining effective capacity of one block.
+func blockSpare(shifts []*Shift, block Block) int {
+	spare := 0
+	for _, s := range shifts {
+		if s.Block != block {
+			continue
+		}
+		if room := ShiftCapacity - s.Effective(); room > 0 {
+			spare += room
+		}
+	}
+	return spare
+}
+
+// insertTaskInBlock is insertTask restricted to one block.
+func insertTaskInBlock(shifts []*Shift, task *Task, block Block) (*Shift, bool) {
+	var best *Shift
+	bestTravel := 0
+	bestFill := 0
+	found := false
+
+	for _, s := range shifts {
+		if s.Block != block {
+			continue
+		}
+		tr, ok := sortedFit(s, task)
+		if !ok {
+			continue
+		}
+		fill := s.Fill()
+		if !found || tr < bestTravel || (tr == bestTravel && fill > bestFill) {
+			best, bestTravel, bestFill, found = s, tr, fill, true
+		}
+	}
+	if !found {
+		return nil, false
+	}
+
+	best.Tasks = append(best.Tasks, task)
+	sortTasks(best.Tasks)
+	return best, true
+}
+
 // displaceForCommon frees room by removing a living task from a shift, then
 // tries to place the common task. The displaced living task is re-placed in
-// another shift of its block, or rejected. Returns true if the common was placed.
+// another shift of its block, or rejected when no room is left. Returns true
+// if the common task was placed.
 func displaceForCommon(shifts []*Shift, common *Task, rejected *[]*Task) bool {
 	for _, s := range shifts {
 		victims := livingVictims(s)
 		for _, victim := range victims {
 			removeTask(s, victim)
-			if _, ok := insertTask(shifts, common); ok {
+			if _, ok := insertCommon(shifts, common); ok {
 				if _, ok := insertTask(shifts, victim); !ok {
 					*rejected = append(*rejected, victim)
 				}
 				return true
 			}
-			// Restore the victim and the shift ordering.
 			s.Tasks = append(s.Tasks, victim)
 			sortTasks(s.Tasks)
 		}

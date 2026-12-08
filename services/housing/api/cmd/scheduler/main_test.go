@@ -1,0 +1,87 @@
+package main
+
+import (
+	"testing"
+	"time"
+)
+
+func TestNextCutoff(t *testing.T) {
+	cases := []struct {
+		name string
+		now  time.Time
+		want time.Time
+	}{
+		{
+			name: "before cutoff",
+			now:  time.Date(2026, time.December, 9, 6, 59, 0, 0, time.UTC),
+			want: time.Date(2026, time.December, 9, 7, 0, 0, 0, time.UTC),
+		},
+		{
+			name: "exactly cutoff",
+			now:  time.Date(2026, time.December, 9, 7, 0, 0, 0, time.UTC),
+			want: time.Date(2026, time.December, 10, 7, 0, 0, 0, time.UTC),
+		},
+		{
+			name: "after cutoff",
+			now:  time.Date(2026, time.December, 9, 7, 0, 1, 0, time.UTC),
+			want: time.Date(2026, time.December, 10, 7, 0, 0, 0, time.UTC),
+		},
+		{
+			name: "late evening",
+			now:  time.Date(2026, time.December, 9, 23, 30, 0, 0, time.UTC),
+			want: time.Date(2026, time.December, 10, 7, 0, 0, 0, time.UTC),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := nextCutoff(tc.now, time.UTC); !got.Equal(tc.want) {
+				t.Fatalf("nextCutoff = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestCatchUpCutoff(t *testing.T) {
+	today := time.Date(2026, time.December, 9, 7, 0, 0, 0, time.UTC)
+
+	cases := []struct {
+		name string
+		now  time.Time
+		want time.Time
+		ok   bool
+	}{
+		{
+			name: "before cutoff",
+			now:  time.Date(2026, time.December, 9, 6, 59, 0, 0, time.UTC),
+		},
+		{
+			name: "exactly cutoff",
+			now:  time.Date(2026, time.December, 9, 7, 0, 0, 0, time.UTC),
+			want: today,
+			ok:   true,
+		},
+		{
+			name: "after cutoff",
+			now:  time.Date(2026, time.December, 9, 10, 0, 0, 0, time.UTC),
+			want: today,
+			ok:   true,
+		},
+		{
+			name: "late evening",
+			now:  time.Date(2026, time.December, 9, 23, 0, 0, 0, time.UTC),
+			want: today,
+			ok:   true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := catchUpCutoff(tc.now, time.UTC)
+			if ok != tc.ok {
+				t.Fatalf("ok = %v, want %v", ok, tc.ok)
+			}
+			if ok && !got.Equal(tc.want) {
+				t.Fatalf("catchUpCutoff = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}

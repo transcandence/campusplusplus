@@ -19,6 +19,23 @@ func (r *CleaningRepository) CampusIDByCode(ctx context.Context, code string) (i
 	return id, nil
 }
 
+// CountAssignedOperators returns how many distinct housekeeper operators are
+// assigned to at least one residence of the campus. It is the default operator
+// budget (N) of the scheduler; absences are not modelled yet.
+func (r *CleaningRepository) CountAssignedOperators(ctx context.Context, campusID int64) (int, error) {
+	const query = `
+		SELECT count(DISTINCT ha.user_id)
+		FROM housekeeper_assignments ha
+		JOIN residences res ON res.id = ha.residence_id
+		WHERE res.campus_id = $1
+	`
+	var count int
+	if err := r.pool.QueryRow(ctx, query, campusID).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count assigned operators: %w", err)
+	}
+	return count, nil
+}
+
 // LoadPlanInput reads everything the scheduler needs for one campus and day:
 // the spatial units (with their 7-day due flag) and the pending requests.
 // NMax is left to the caller (it is configuration, not database state).
@@ -107,11 +124,15 @@ func (r *CleaningRepository) loadUnits(ctx context.Context, campusID int64) ([]s
 
 func (r *CleaningRepository) loadPendingRequests(ctx context.Context, date time.Time) ([]scheduler.RequestInput, error) {
 	const query = `
-		SELECT id, dorm_unit_id, slot::text
-		FROM cleaning_requests
-		WHERE status = 'pending'
-		  AND scheduled_date = $1::date
-		ORDER BY id
+		SELECT cr.id, cr.dorm_unit_id, cr.slot::text, cr.scheduled_date,
+		       s.status::text, s.end_date,
+		       (cr.scheduled_date < $1::date) AS expired,
+		       (s.status <> 'active' OR s.end_date < $1::date) AS stay_ended
+		FROM cleaning_requests cr
+		JOIN stays s ON s.id = cr.stay_id
+		WHERE cr.status = 'pending'
+		  AND cr.scheduled_date <= $1::date
+		ORDER BY cr.id
 	`
 	rows, err := r.pool.Query(ctx, query, date.Format("2006-01-02"))
 	if err != nil {
@@ -122,17 +143,35 @@ func (r *CleaningRepository) loadPendingRequests(ctx context.Context, date time.
 	requests := make([]scheduler.RequestInput, 0)
 	for rows.Next() {
 		var (
-			id     int64
-			unitID int64
-			slot   string
+			id            int64
+			unitID        int64
+			slot          string
+			scheduledDate time.Time
+			stayStatus    string
+			stayEndDate   time.Time
+			expired       bool
+			stayEnded     bool
 		)
-		if err := rows.Scan(&id, &unitID, &slot); err != nil {
+		if err := rows.Scan(
+			&id, &unitID, &slot, &scheduledDate,
+			&stayStatus, &stayEndDate, &expired, &stayEnded,
+		); err != nil {
 			return nil, fmt.Errorf("scan pending request: %w", err)
 		}
+
+		reason := ""
+		switch {
+		case expired:
+			reason = scheduler.RejectExpired
+		case stayEnded:
+			reason = scheduler.RejectStayEnded
+		}
+
 		requests = append(requests, scheduler.RequestInput{
-			RequestID: id,
-			UnitID:    unitID,
-			Block:     scheduler.Block(slot),
+			RequestID:    id,
+			UnitID:       unitID,
+			Block:        scheduler.Block(slot),
+			RejectReason: reason,
 		})
 	}
 	if err := rows.Err(); err != nil {
