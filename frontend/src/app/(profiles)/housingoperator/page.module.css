@@ -1,0 +1,147 @@
+
+.layout {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-background-page);
+  font-family: var(--typography-font-family-primary);
+}
+
+.page {
+  flex: 1;
+  padding: var(--spacing-12) var(--spacing-4);
+  background: var(--color-background-surface);
+}
+
+.container {
+  width: 100%;
+  max-width: 50rem;
+  margin: 0 auto;
+}
+
+.title {
+  margin: 0 0 var(--spacing-2);
+  color: var(--color-text-primary);
+  font-size: var(--typography-font-size-2xl);
+  font-weight: var(--typography-font-weight-bold);
+  line-height: var(--typography-line-height-tight);
+}
+
+.description {
+  color: var(--color-text-secondary);
+  font-size: var(--typography-font-size-md);
+  line-height: var(--typography-line-height-normal);
+}
+
+.card {
+  margin-top: var(--spacing-8);
+  padding: var(--component-card-padding);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--component-card-border-radius);
+  background: var(--color-background-elevated);
+}
+
+.sectionTitle {
+  margin: 0 0 var(--spacing-6);
+  color: var(--color-text-primary);
+  font-size: var(--typography-font-size-lg);
+  font-weight: var(--typography-font-weight-semibold);
+}
+
+.fieldLabel {
+  display: block;
+  margin-bottom: var(--spacing-2);
+  color: var(--color-text-primary);
+  font-size: var(--typography-font-size-sm);
+  font-weight: var(--typography-font-weight-medium);
+}
+
+.input {
+  width: 100%;
+  min-height: var(--component-input-height);
+  padding: var(--spacing-3) var(--spacing-4);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--component-input-border-radius);
+  background: var(--color-background-page);
+  color: var(--color-text-primary);
+  font-family: inherit;
+  font-size: var(--component-input-font-size);
+}
+
+.input:focus {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.button {
+  min-height: var(--component-button-min-height);
+  margin-top: var(--spacing-4);
+  padding: var(--component-button-padding-y) var(--component-button-padding-x);
+  border: none;
+  border-radius: var(--component-button-border-radius);
+  background: var(--color-action-primary-background);
+  color: var(--color-action-primary-text);
+  font-family: inherit;
+  font-size: var(--component-button-font-size);
+  font-weight: var(--component-button-font-weight);
+  cursor: pointer;
+  transition:
+    background var(--motion-duration) var(--motion-easing),
+    transform var(--motion-duration) var(--motion-easing);
+}
+
+.button:hover:not(:disabled) {
+  background: var(--color-action-primary-background-hover);
+  transform: translateY(var(--motion-button-hover-lift));
+}
+
+.button:disabled {
+  background: var(--color-background-disabled);
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+.error {
+  margin-top: var(--spacing-3);
+  padding: var(--component-status-message-padding);
+  border-radius: var(--component-status-message-border-radius);
+  background: var(--color-status-error-background);
+  color: var(--color-status-error-text);
+  font-size: var(--typography-font-size-sm);
+}
+
+.infoRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--spacing-4);
+  padding: var(--spacing-3) 0;
+  border-bottom: 1px solid var(--color-border-default);
+}
+
+.infoRow:last-child {
+  border-bottom: none;
+}
+
+.infoRow strong {
+  color: var(--color-text-primary);
+  font-size: var(--typography-font-size-sm);
+  font-weight: var(--typography-font-weight-semibold);
+  text-transform: capitalize;
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: var(--spacing-8) var(--spacing-4);
+  }
+
+  .card {
+    padding: var(--spacing-4);
+  }
+
+  .infoRow {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: var(--spacing-1);
+  }
+}
