@@ -2,6 +2,18 @@
 
 Cette documentation accompagne la collection Postman qui couvre **tous les endpoints Housing** du contrat `services/housing/contracts/openapi.yaml` : séjours (occupation), demandes de ménage, shifts et tâches des agents, inventaire (résidences / unités) et assignations des housekeepers.
 
+> **Mise à jour 2026-12-08.** La création d’une cleaning request n’est possible
+> qu’entre **20:00 et 23:59** locales ; hors fenêtre → `422
+> outside_booking_window`. La règle est une fenêtre glissante de **7 jours**
+> (plus de quota « semaine ISO »), les demandes restent `pending` jusqu’au
+> cutoff **07:00**, et `rejectionReason` est exposé. Nouvelles routes :
+> `GET /housing/cleaning-requests`, `GET /housing/shifts`,
+> `GET /housing/housekeeper-assignments`,
+> `DELETE /housing/housekeeper-assignments/{id}` et
+> `POST /housing/cleaning-tasks/{taskId}/skip`.
+> Pour la création, lancez la collection pendant la fenêtre ou utilisez les
+> tests unitaires à horloge injectée.
+
 ## Fichiers fournis
 
 | Fichier | Rôle |
@@ -84,7 +96,7 @@ Les access tokens Identity expirent après **10 minutes**. Lancez la collection 
 |---|---|
 | Étudiants jetables | Email unique à chaque run : pas de conflit. |
 | Unités choisies | Tirage aléatoire parmi les appartements de la résidence féminine (`IN05`), pour limiter les collisions de quota. |
-| Quota ménage | Une unité ne peut avoir qu'une demande **live** par semaine ISO. Si `CL01` renvoie `409 weekly_quota_exceeded`, l'unité tirée avait déjà une demande cette semaine : relancez `IN05` puis la suite, ou repartez d'un reset. |
+| Quota ménage | Une unité ne peut avoir qu'une **seule requête live** (`pending` ou `scheduled`) à la fois. Si `CL01` renvoie `409 cleaning_already_requested`, l'unité tirée a déjà une requête live : relancez `IN05` puis la suite, ou repartez d'un reset. |
 | Assignation | `AS01` attend une table `housekeeper_assignments` vide. Voir le reset en [section 9](#9-reset-et-fixtures-sql). |
 | Tâches | `TK09`–`TK12` nécessitent une tâche `pending`. Sinon elles sont skipped. |
 
@@ -162,7 +174,7 @@ Toutes les erreurs Housing sont en `application/problem+json` :
 Deux familles d'erreurs sont à distinguer :
 
 - **Gateway (401)** : token absent, malformé, invalide ou expiré → `code=invalid_token`.
-- **Housing (403 / 404 / 409 / 422)** : rôle ou règle métier → `code=forbidden`, `stay_not_found`, `illegal_transition`, `weekly_quota_exceeded`, `validation_failed`, etc.
+- **Housing (403 / 404 / 409 / 422)** : rôle ou règle métier → `code=forbidden`, `stay_not_found`, `illegal_transition`, `cleaning_already_requested`, `validation_failed`, etc.
 
 Chaque réponse porte un header `X-Request-Id` (vérifié globalement par la collection).
 
@@ -237,12 +249,14 @@ Legend: **Role** is the effective caller; **Expected** is the primary assertion.
 
 ### 04 — Cleaning requests (student booking)
 
-> Runs while the fresh tenant's stay is `active`. `scheduledDate` must be tomorrow in Africa/Casablanca and the unit may have at most one live request per ISO week.
+> Runs while the fresh tenant's stay is `active`. Creation is only accepted
+> between **20:00 and 23:59** local time; `scheduledDate` must be tomorrow and
+> the unit may have at most one live request (`pending`/`scheduled`) at a time.
 
 | # | Request | Role | Expected |
 |---|---|---|---|
 | CL01 | `POST /housing/cleaning-requests` — Book tomorrow's cleaning (fresh tenant) | student (fresh) | 201 · status=pending · cleaningRequestId stored |
-| CL02 | `POST /housing/cleaning-requests` — Book a second cleaning in the same week — conflict | student (fresh) | 409 · weekly_quota_exceeded |
+| CL02 | `POST /housing/cleaning-requests` — Book a second live request — conflict | student (fresh) | 409 · cleaning_already_requested |
 | CL03 | `GET /housing/me/cleaning-requests` — List my cleaning requests (fresh tenant) | student (fresh) | 200 · array contains cleaningRequestId |
 | CL04 | `GET /housing/me/cleaning-requests` — List my cleaning requests (manager) — forbidden | housing_manager | 403 · forbidden |
 | CL05 | `POST /housing/cleaning-requests` — Book with an invalid slot | student (fresh) | 422 · validation_failed · slot/invalid_slot |
@@ -1326,9 +1340,9 @@ pm.test('year and ISO week are computed', function () {
 }
 ```
 
-#### CL02 — Book a second cleaning in the same week — conflict
+#### CL02 — Book a second live request — conflict
 
-`POST {{baseUrl}}/housing/cleaning-requests` · role: **student (fresh)** · expected: 409 · weekly_quota_exceeded
+`POST {{baseUrl}}/housing/cleaning-requests` · role: **student (fresh)** · expected: 409 · cleaning_already_requested
 
 **Pre-request script**
 
@@ -1347,13 +1361,13 @@ if (missing.length) {
 **Tests**
 
 ```javascript
-pm.test('409 weekly_quota_exceeded — one live request per unit per ISO week', function () {
+pm.test('409 cleaning_already_requested — one live request per unit at a time', function () {
   pm.response.to.have.status(409);
   var body = pm.response.json();
   pm.expect(body.status).to.eql(409);
-  pm.expect(body.code).to.eql('weekly_quota_exceeded');
+  pm.expect(body.code).to.eql('cleaning_already_requested');
 });
-pm.test('409 weekly_quota_exceeded — one live request per unit per ISO week — content-type is problem+json', function () {
+pm.test('409 cleaning_already_requested — one live request per unit at a time — content-type is problem+json', function () {
   pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');
 });
 ```
@@ -4087,15 +4101,15 @@ Les identifiants et dates ci-dessous sont illustratifs ; la collection vérifie 
 }
 ```
 
-### 7.7 `409 weekly_quota_exceeded`
+### 7.7 `409 cleaning_already_requested`
 
 ```json
 {
   "type": "about:blank",
   "title": "Conflict",
   "status": 409,
-  "code": "weekly_quota_exceeded",
-  "detail": "This unit already has a cleaning request for that ISO week",
+  "code": "cleaning_already_requested",
+  "detail": "This unit already has a live cleaning request",
   "instance": "/housing/cleaning-requests",
   "requestId": "6f5e4d3c-2b1a-0987-6543-210fedcba987"
 }
@@ -4298,7 +4312,7 @@ newman run docs/postman/housing.postman_collection.json \
 |---|---|---|
 | `401 invalid_token` partout | tokens absents ou expirés (> 10 min) | relancer `S01`–`S08` |
 | `403 forbidden` sur une requête manager | mauvais token dans la variable (worker à la place de manager) | vérifier `{{managerToken}}` / relancer `S03` et `S11` |
-| `409 weekly_quota_exceeded` sur `CL01` | l'unité tirée a déjà une demande live cette semaine | relancer `IN05`, ou reset 9.1 |
+| `409 cleaning_already_requested` sur `CL01` | l'unité tirée a déjà une requête live | relancer `IN05`, ou reset 9.1 |
 | `409 assignment_exists` sur `AS01` | l'opérateur est déjà assigné | reset 9.2 |
 | `422 not_tomorrow` sur `CL01` | date figée / script prerequest non exécuté | vérifier que `today` et `tomorrow` sont remplies ; ne pas désactiver le script de collection |
 | `422 unit_full` sur `ST01` | l'appartement tiré est complet sur les dates 2027 | relancer `IN05` pour tirer d'autres unités |

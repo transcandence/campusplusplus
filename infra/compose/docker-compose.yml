@@ -139,6 +139,49 @@ services:
     profiles: [seed]
     networks: [app_net]
 
+  housing-seed-assignments:
+    image: campus_housing:local
+    env_file:
+      - ../../services/housing/api/.env.docker
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_housing?sslmode=disable
+      IDENTITY_DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_identity?sslmode=disable
+    depends_on:
+      housing-seed:
+        condition: service_completed_successfully
+      identity-seed:
+        condition: service_completed_successfully
+    command: ["./seed-assignments"]
+    restart: "no"
+    profiles: [seed]
+    networks: [app_net]
+
+  housing-scheduler:
+    image: campus_housing:local
+    env_file:
+      - ../../services/housing/api/.env.docker
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_housing?sslmode=disable
+      SCHEDULER_CAMPUS: ${SCHEDULER_CAMPUS:-rabat}
+      SCHEDULER_TZ: ${SCHEDULER_TZ:-Africa/Casablanca}
+      SCHEDULER_SUPERVISOR_ID: ${SCHEDULER_SUPERVISOR_ID:-0}
+    depends_on:
+      housing-migrate:
+        condition: service_completed_successfully
+    command:
+      - "./scheduler"
+      - "--daemon"
+      - "--write"
+      - "--campus"
+      - "${SCHEDULER_CAMPUS:-rabat}"
+      - "--tz"
+      - "${SCHEDULER_TZ:-Africa/Casablanca}"
+      - "--supervisor"
+      - "${SCHEDULER_SUPERVISOR_ID:-0}"
+    restart: unless-stopped
+    profiles: [scheduler]
+    networks: [app_net]
+
   postgres:
     image: postgres:17
     env_file:

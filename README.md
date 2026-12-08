@@ -3,6 +3,38 @@
 > ft_transcendence — a campus & housing management platform built as
 > microservices (housing, identity, …).
 
+## Cleaning flow at a glance
+
+```text
+20:00–23:59 (campus time)   student books a cleaning for tomorrow
+        │                   status = pending
+        ▼
+07:00 cutoff                scheduler builds and writes the plan
+        │
+        ├── accepted  → status = scheduled, shift + tasks created
+        └── rejected  → status = rejected + rejection reason
+```
+
+- Booking is only open **20:00–23:59**; outside that window the API returns
+  `422 outside_booking_window`.
+- Requests stay `pending` until the cutoff. There is **no live acceptance** and
+  no student cancellation.
+- The 7-day rule is rolling from `dorm_units.last_cleaned_at`.
+- Sunday is **common-only** (no living-unit requests).
+- Rejection reasons: `no_capacity`, `no_shift`, `stay_ended`, `expired`.
+
+Scheduler commands:
+
+```bash
+make scheduler-dry-run
+make scheduler-write SUPERVISOR_ID=<identity-user-id>
+make scheduler-daemon SUPERVISOR_ID=<identity-user-id>
+make seed-assignments
+```
+
+See `docs/housing-cleaning-request.md` for the full API/lifecycle and
+`docs/algo2_vs_doc.md` for the gaps versus the original specification.
+
 ## Modules of Choice
 
 ### Major (2 points) — Cleaning Scheduling & Optimization Engine
@@ -68,5 +100,7 @@ requests pile up and no one is ever assigned anything.
   guarantees; a fairness mechanism across days.
 - **Relevant.** It is the core of the housing service, not a bolt-on feature.
 - **Reproducible.** `python3 tools/algo2_test.py` re-runs the correctness
-  invariants and the cost decomposition.
+  invariants and the cost decomposition. The Go port has its own weekly
+  coverage regression test:
+  `cd services/housing/api && go test ./internal/scheduler -run TestWeeklyCoverage -v`.
 

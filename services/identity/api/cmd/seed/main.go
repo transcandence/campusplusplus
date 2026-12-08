@@ -212,10 +212,48 @@ func run() error {
 		}
 	}
 
+	// 4. Bulk dev housekeeper operators. SEED_OPERATOR_COUNT overrides the
+	// default (113 = the scheduler's N_MAX). One shared hash: hashing 113 times
+	// would slow the seed for no benefit. Phones use the +212710 range so they
+	// never collide with named (+212600) or student (+212700) numbers.
+	operatorCount := envInt("SEED_OPERATOR_COUNT", 113)
+	if operatorCount < 0 {
+		operatorCount = 0
+	}
+
+	if operatorCount > 0 {
+		operatorHash, err := auth.HashPassword("Operator@123456")
+		if err != nil {
+			return fmt.Errorf("hashing operator password: %w", err)
+		}
+
+		log.Printf("Seeding %d housekeeper operators...", operatorCount)
+		for i := 1; i <= operatorCount; i++ {
+			u := seedUser{
+				FirstName:   fmt.Sprintf("operator%d", i),
+				LastName:    fmt.Sprintf("operator%d", i),
+				Email:       fmt.Sprintf("operator%d@campus.ma", i),
+				Phone:       fmt.Sprintf("+212710%06d", i),
+				Affiliation: "um6p",
+				Role:        "worker",
+				WorkerRole:  strPtr("housekeeper_operator"),
+				Gender:      "other",
+				Password:    "Operator@123456",
+			}
+			if _, err := upsert(u, operatorHash); err != nil {
+				return fmt.Errorf("upserting operator %s: %w", u.Email, err)
+			}
+			if i%50 == 0 {
+				log.Printf("  ... %d/%d operators", i, operatorCount)
+			}
+		}
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit seed tx: %w", err)
 	}
 
-	log.Printf("Seeding completed: %d named users, %d students.", len(namedUsers), studentCount)
+	log.Printf("Seeding completed: %d named users, %d students, %d operators.",
+		len(namedUsers), studentCount, operatorCount)
 	return nil
 }

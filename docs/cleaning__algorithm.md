@@ -1,5 +1,23 @@
 # Cleaning scheduling algorithm
 
+> **Implementation status (2026-12-08).**
+> This page is the original specification. The implemented system is a **batch
+> scheduler at the 07:00 cutoff**, not the live Algorithm 1 described below:
+>
+> - students book between **20:00 and 23:59** local time, for **tomorrow**;
+> - requests stay `pending` until **07:00**, then become `scheduled` or
+>   `rejected` (`no_capacity`, `no_shift`, `stay_ended`, `expired`);
+> - there is **no live admission, no separate waiting-list table and no FCFS
+>   operator move**; the `pending` queue is the waiting list;
+> - the 7-day rule is rolling from `dorm_units.last_cleaned_at`;
+> - Sunday is **common-only**;
+> - allocation is done **per half-day** (morning/afternoon) and packing is
+>   travel-aware.
+>
+> For the implemented API contract and lifecycle, see
+> `docs/housing-cleaning-request.md`. For deviations from this spec, see
+> `docs/algo2_vs_doc.md`.
+
 ## Problem statement
 
 Every day, the housing service must clean many spaces spread across several residences. These spaces fall into two categories:

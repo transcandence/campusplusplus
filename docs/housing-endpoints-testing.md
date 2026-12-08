@@ -1,6 +1,24 @@
-# Housing — Procédure de test des 7 endpoints
+# Housing — Procédure de test des endpoints cleaning/assignment
 
-Cette procédure teste les 7 endpoints cleaning/assignment du ticket SCRUM-150 via la stack complète :
+> **Mise à jour 2026-12-08.** Le domaine a évolué depuis la rédaction initiale :
+>
+> - la création d’une demande est ouverte uniquement entre **20:00 et 23:59**
+>   locales ; hors fenêtre → `422 outside_booking_window` ;
+> - la règle est une **fenêtre glissante de 7 jours** (`last_cleaned_at`), plus
+>   une seule requête live par unité ;
+> - les demandes restent `pending` jusqu’au **cutoff 07:00**, puis passent à
+>   `scheduled` ou `rejected` ;
+> - `rejectionReason`, `rejectedAt`, `rejectedBy` sont exposés ;
+> - nouvelles vues : `GET /housing/cleaning-requests`, `GET /housing/shifts`,
+>   `GET /housing/housekeeper-assignments`,
+>   `DELETE /housing/housekeeper-assignments/{id}` ;
+> - nouveau `POST /housing/cleaning-tasks/{taskId}/skip` ;
+> - pas d’annulation de cleaning request côté étudiant.
+>
+> Pour tester `POST /cleaning-requests`, exécutez la procédure entre **20:00 et
+> 23:59**, ou utilisez une horloge simulée dans les tests unitaires.
+
+Cette procédure teste les endpoints cleaning/assignment du ticket SCRUM-150 via la stack complète :
 
 ```text
 curl → nginx (HTTPS) → api-gateway → housing → service → repository → PostgreSQL
@@ -88,7 +106,12 @@ Si `TASK1_ID` est vide, relancer `dev_seed.sh`.
 
 ---
 
-## 3. Les 7 endpoints
+## 3. Les endpoints
+
+> **Fenêtre obligatoire.** `POST /housing/cleaning-requests` n’est accepté
+> qu’entre **20:00 et 23:59** locales. Hors fenêtre : `422
+> outside_booking_window`. Pour tester en dehors de cette plage, utilisez les
+> tests unitaires à horloge injectée.
 
 ### 3.1 `POST /housing/cleaning-requests`
 
@@ -112,6 +135,9 @@ Succès : `201`
   "scheduledDate": "2026-11-30",
   "slot": "morning",
   "status": "pending",
+  "rejectionReason": null,
+  "rejectedAt": null,
+  "rejectedBy": null,
   "year": 2026,
   "isoWeek": 49,
   "createdAt": "2026-11-29T22:58:31Z",
@@ -122,15 +148,23 @@ Succès : `201`
 Notes :
 
 - `dormUnitId` et `stayId` viennent du stay actif, jamais du body.
-- `status=pending`.
-- `year` + `isoWeek` sont calculés depuis `scheduledDate`.
+- `status=pending` jusqu’au cutoff 07:00.
+- `year` + `isoWeek` sont calculés depuis `scheduledDate` (reporting).
 - `scheduledDate` doit être exactement demain.
+- La création doit avoir lieu entre 20:00 et 23:59 locales.
 
 Erreurs :
 
 ```text
-# deuxième demande même unité/semaine
-409 weekly_quota_exceeded
+# hors fenêtre
+422 validation_failed
+errors: [{field: "scheduledDate", code: "outside_booking_window"}]
+
+# l’unité a déjà une requête live (pending/scheduled)
+409 cleaning_already_requested
+
+# unité nettoyée il y a moins de 7 jours
+409 cleaning_too_soon
 
 # slot invalide
 422 validation_failed
@@ -139,6 +173,10 @@ errors: [{field: "slot", code: "invalid_slot"}]
 # date ≠ demain
 422 validation_failed
 errors: [{field: "scheduledDate", code: "not_tomorrow"}]
+
+# dimanche
+422 validation_failed
+errors: [{field: "scheduledDate", code: "sunday_no_living"}]
 
 # pas de stay actif
 422 no_active_stay
@@ -551,7 +589,7 @@ psql_housing "select id,student_id,dorm_unit_id,status
 
 Attendus après la séquence :
 
-- une seule ligne `cleaning_requests` pour l'unité/semaine ;
+- au plus une requête `pending`/`scheduled` live par unité ;
 - `task 1` passe de `pending` à `in_progress` puis `done` avec `completed_at` non nul ;
 - l'assignment n'existe qu'une fois ;
 - sur une erreur, aucune ligne supplémentaire n'est créée.
@@ -569,8 +607,8 @@ Exemple `409` :
   "type": "about:blank",
   "title": "Conflict",
   "status": 409,
-  "code": "weekly_quota_exceeded",
-  "detail": "This unit already has a cleaning request for that ISO week",
+  "code": "cleaning_already_requested",
+  "detail": "This unit already has a live cleaning request",
   "requestId": "..."
 }
 ```
@@ -608,13 +646,18 @@ X-Request-Id: <uuid>
 
 | # | Endpoint | Rôle | Succès | Erreurs principales |
 |---|---|---|---|---|
-| 1 | `POST /cleaning-requests` | student | 201 | 409 quota, 422 slot/date/no stay, 403, 401 |
+| 1 | `POST /cleaning-requests` | student | 201 | 409 live request / too soon, 422 window/slot/date/Sunday/no stay, 403, 401 |
 | 2 | `GET /me/cleaning-requests` | student | 200 | 403, 401 |
-| 3 | `GET /me/shifts` | operator | 200 | 403, 401 |
-| 4 | `GET /cleaning-tasks` | operator/supervisor | 200 | 403, 401, 422 status |
-| 5 | `POST /cleaning-tasks/{id}/start` | operator | 200 | 404, 409, 403 |
-| 6 | `POST /cleaning-tasks/{id}/complete` | operator | 200 | 404, 409, 403 |
-| 7 | `POST /housekeeper-assignments` | manager | 201 | 409, 422, 403 |
+| 3 | `GET /cleaning-requests` | supervisor/manager | 200 | 403, 401 |
+| 4 | `GET /me/shifts` | operator | 200 | 403, 401 |
+| 5 | `GET /shifts` | supervisor/manager | 200 | 403, 401 |
+| 6 | `GET /cleaning-tasks` | operator/supervisor/manager | 200 | 403, 401, 422 status |
+| 7 | `POST /cleaning-tasks/{id}/start` | operator | 200 | 404, 409, 403 |
+| 8 | `POST /cleaning-tasks/{id}/complete` | operator | 200 | 404, 409, 403 |
+| 9 | `POST /cleaning-tasks/{id}/skip` | operator | 200 | 404, 409, 403 |
+| 10 | `GET /housekeeper-assignments` | supervisor/manager | 200 | 403, 401 |
+| 11 | `POST /housekeeper-assignments` | manager | 201 | 409, 422, 403 |
+| 12 | `DELETE /housekeeper-assignments/{id}` | manager | 204 | 404, 403 |
 
 ---
 

@@ -3,6 +3,13 @@
 Ce document liste les grandes lignes des changements effectués sur **Identity** et **Housing**, ainsi que la spécification cible du scheduler.
 Il ne remplace pas les ADR, les contrats OpenAPI ou les migrations : c'est une vue d'ensemble.
 
+> **Mise à jour 2026-12-08.** Les sections cleaning/scheduler ci-dessous décrivent
+> l’état intermédiaire (quota hebdomadaire, scheduler à écrire). Le comportement
+> actuel est documenté dans `docs/housing-cleaning-request.md` :
+> fenêtre 20:00–23:59, cutoff 07:00, règle glissante de 7 jours, rejets
+> `no_capacity`/`no_shift`/`stay_ended`/`expired`, vues superviseur/manager et
+> skip de tâche.
+
 ---
 
 ## 1. Identity
@@ -134,17 +141,17 @@ Il ne remplace pas les ADR, les contrats OpenAPI ou les migrations : c'est une v
 
 | Élément | Décision |
 |---|---|
-| Fenêtre de réservation | **20:00 → 07:00** |
+| Fenêtre de réservation | **20:00 → 23:59** locales |
 | Cutoff | **07:00** |
-| Run | **07:00**, pour les nettoyages du jour |
-| Date cible d'une request | Le jour où la fenêtre se ferme (lundi 22:00 → mardi ; mardi 06:00 → mardi ; mardi 20:00 → mercredi) |
-| Request hors fenêtre | Refusée (`booking_window_closed`, à implémenter) |
+| Run | **07:00**, pour les nettoyages du jour (+ catch-up au démarrage) |
+| Date cible d'une request | **Toujours demain** (lundi 22:00 → mardi ; mardi 20:00 → mercredi) |
+| Request hors fenêtre | Refusée (`422 outside_booking_window`) |
 | Zones communes | **Toutes, quotidiennement** |
 | Shift | **08:00–17:00** |
 | Pause | **12:00–13:00** |
-| Temps productif | **480 min** |
-| Opérateurs | Nombre **dynamique** (source à définir) |
-| Politique de rejet | `no_capacity` / `no_shift` |
+| Temps productif | **480 min**, deux blocs de 240 |
+| Opérateurs | Nombre **dynamique** = opérateurs assignés au campus |
+| Politique de rejet | `no_capacity` / `no_shift` / `stay_ended` / `expired` |
 | Après un rejet | L'étudiant crée une **nouvelle request le lendemain** |
 | Idempotence | **Un run par jour**, re-run safe |
 | Périmètre MVP | **Zones communes + requests étudiantes** |

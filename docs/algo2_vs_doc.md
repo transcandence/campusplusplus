@@ -8,7 +8,7 @@ Références :
 - `docs/cleaning__algorithm.md` — la spec algorithmique (Algo 1 live + Algo 2).
 - `docs/housing_server.md`, `docs/fix.md` §6 — contexte service.
 - `tools/scheduler_compare.py`, `tools/algo2_test.py` — la simulation algo2.
-- `services/housing/api/...` — le microservice (où le scheduler reste à écrire).
+- `services/housing/api/...` — le microservice (scheduler implémenté).
 
 ---
 
@@ -35,7 +35,9 @@ Ce n'est pas l'Algo 1 du doc : c'est **l'Algo 2 (packing) + un bout d'allocation
 | Trajet soustrait de la capacité (`fill + trajet ≤ 240`) | le doc l'ignore dans sa faisabilité (T_tot ≥ T_r sans trajet) |
 | Valid day : `fill + trajet ≥ 210` + fusion des shifts < 210 | règle produit « des journées pleines » |
 | Pairing global matin ⇒ après-midi | absent du doc |
+| Fenêtre de réservation **20:00–23:59** locales, cible = demain | le doc parle d’une fenêtre 20:00 → 07:00 avec admission live ; on garde la simplicité du cutoff batch et on évite le cas “aujourd’hui” après minuit |
 | Dimanche statique (aucune demande living, plan common-only) | absent du doc |
+| Allocation par demi-journée (recherche locale matin/après-midi) | le doc raisonne en n_k opérateurs par résidence ; ici une demi-journée peut être déplacée seule |
 | N_MAX (113), N_jour ≤ N_MAX (headcount dynamique) | le doc prend N en entrée fixe |
 | Common « dans les trous » (choix C) | le doc les admet en premier |
 
@@ -49,43 +51,55 @@ Ce n'est pas l'Algo 1 du doc : c'est **l'Algo 2 (packing) + un bout d'allocation
 | Faisabilité | `T_tot = N×480 ≥ T_r` (durées seules, pas de trajet) | `fill + trajet ≤ 240` par bloc |
 | Déplacement d'opérateur | entier, **FCFS** vers la plus vieille requête | rebalance par charge (`optimize_allocation`) |
 | Waiting list | oui (tampon, abandon à 07:00) | non (décision au cutoff) |
-| 7 jours | glissant depuis le dernier nettoyage | cycle hebdo en simu / semaine ISO en prod |
+| 7 jours | glissant depuis le dernier nettoyage | `last_cleaned_at`, fenêtre glissante de 7 jours |
 
 ---
 
-## 4. Ce qui MANQUE (dans le doc, pas encore fait)
+## 4. Ce qui reste / écarts assumés par rapport au doc
 
-### 4.1 — Algo 1 (live), entièrement absent
+### 4.1 — Algo 1 (live), volontairement absent
 
 ```text
-- [ ] admission 20:00 → 07:00 (flux de requêtes en continu)
-- [ ] waiting list (tampon intra-fenêtre, abandon à 07:00)
-- [ ] FCFS (la plus vieille requête servie en premier)
+- [ ] admission 20:00 → 07:00 en temps réel
+- [ ] waiting list séparée (le batch utilise la file des requêtes "pending")
+- [ ] FCFS
 - [ ] « déplacer un opérateur » FCFS (n_k ← n_k−1, n_j ← n_j+1)
 ```
+
+Le produit retenu est un **batch au cutoff 07:00** : les demandes restent
+`pending` pendant la fenêtre 20:00–23:59, puis sont acceptées/refusées à 07:00.
+Ce n’est pas un oubli : c’est l’écart volontaire principal.
 
 ### 4.2 — Règles métier / algo
 
 ```text
-- [ ] 7 jours glissants « depuis le dernier nettoyage » (completed_at)
-      → aujourd'hui : UNIQUE(dorm_unit_id, year, iso_week) = semaine ISO
+- [x] 7 jours glissants depuis `dorm_units.last_cleaned_at`
 - [ ] fairness (charge égale entre opératrices) — optionnelle, non mesurée
-- [ ] start times réels (08:00…17:00) + règle de bloc stricte (12:00/17:00)
-- [ ] C1 / C2 / C3 explicites (remplacés par la capacité par shift)
+- [x] start times réels (08:00…17:00) calculés au WritePlan
+- [x] C1 / C2 / C3 remplacés par la capacité par shift
 - [ ] C4 (condition de séquencement/trajet) — à écrire
 - [ ] absences (N dynamique < N_MAX, par opératrice)
+- [x] fenêtre de réservation 20:00–23:59, hors fenêtre → 422
+- [x] catch-up du daemon après 07:00
 ```
+
 
 ### 4.3 — Service housing (code Go)
 
 ```text
-- [ ] le scheduler lui-même (Schedule) — n'existe pas, 0 ligne de planning
-- [ ] migration 0010 : residence_id sur shifts, block + planned_start/end_time
-      + travel_seconds sur tasks, durée estimée, quota 7 jours glissants
-- [ ] repository : ListPendingRequestsForDate, CreateShift, CreateTasks,
-      ScheduleRequest (pending → scheduled)
-- [ ] cmd/scheduler + déclencheur (cron)
-- [ ] motif de rejet : réutiliser no_shift (= no_valid_shift)
+- [x] le scheduler lui-même (BuildPlan) — internal/scheduler
+- [x] migration 0010 (residence_id, block, planned_*, travel_seconds,
+      last_cleaned_at) + 0011 (un shift = une demi-journée)
+- [x] repository : LoadPlanInput, WritePlan, CreateShift/CreateTasks,
+      ScheduleRequest (pending → scheduled), rejets par raison
+- [x] cmd/scheduler + daemon 07:00 + cibles Makefile
+- [x] motifs de rejet : no_shift, no_capacity, stay_ended, expired
+- [x] règle 7 jours : last_cleaned_at mis à jour à la complétion et vérifié
+      à la création de requête
+- [x] rejectionReason / rejectedAt / rejectedBy exposés dans l’API
+- [x] vues superviseur/manager : requêtes, shifts, affectations
+- [x] skip de tâche (requête liée → cancelled)
+- [x] fenêtre de réservation 20:00–23:59 + catch-up daemon
 ```
 
 ---
@@ -94,20 +108,24 @@ Ce n'est pas l'Algo 1 du doc : c'est **l'Algo 2 (packing) + un bout d'allocation
 
 ```text
 Bloc A — faisabilité du service (non optionnel)
-  [ ] migration 0010 (quota glissant + block + residence_id + durée)
-  [ ] repository (ListPending, CreateShift, CreateTasks, ScheduleRequest)
-  [ ] service Schedule(date) = portage de pack_algo2 en Go
-  [ ] cmd/scheduler + cron
+  [x] migration 0010 + 0011 (quota glissant, block, residence_id, timings)
+  [x] repository (LoadPlanInput, WritePlan, CreateShift, CreateTasks,
+      ScheduleRequest)
+  [x] service scheduler = portage de pack_algo2 en Go (BuildPlan)
+  [x] cmd/scheduler + daemon/cron + cibles Makefile
 
 Bloc B — fidélité au doc (recommandé)
-  [ ] 7 jours glissants (depuis le dernier nettoyage)
+  [x] 7 jours glissants (last_cleaned_at)
   [ ] C4 explicite
-  [ ] start times + règle de bloc
+  [x] start times + règle de bloc (calculés au WritePlan)
+  [x] dimanche common-only
+  [x] fenêtre 20:00–23:59 + catch-up 07:00
 
 Bloc C — optionnel (pour le « Major » / la soutenance)
   [ ] fairness (variance de charge)
   [ ] admission live 20:00→07:00 + waiting list + FCFS
   [ ] absences (headcount dynamique par opératrice)
+  [ ] POST /scheduler/run + GET /scheduler/plan (si bouton UI exigé)
 ```
 
 ---
@@ -117,9 +135,12 @@ Bloc C — optionnel (pour le « Major » / la soutenance)
 ```text
 algo2 = (Algo 2 du doc, implémenté et rendu plus strict)
         + des règles produit (trajet, valid day, pairing, dimanche, N_MAX)
-        − toute la partie Algo 1 du doc (live, waiting list, FCFS, 7 jours glissants)
+        + allocation par demi-journée + rebalancing
+        + la règle des 7 jours glissants et le cycle de vie complet
+        + fenêtre 20:00–23:59 + cutoff batch à 07:00 + catch-up daemon
+        − toute la partie Algo 1 du doc (live, waiting list, FCFS)
 
-Donc : non, pas 100 % basé sur le doc. ~50 % du doc est couvert (le packing),
-le reste (l'admission live + les règles métier) est à faire ou à assumer
-comme écart volontaire.
+Donc : le packing et les règles métier sont en place ; l'admission live
+(Algo 1) reste un écart volontaire, à assumer dans la soutenance ou à
+implémenter comme lot séparé.
 ```

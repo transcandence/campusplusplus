@@ -3,6 +3,12 @@
 Base: `https://localhost/api/v1` (self-signed, disable SSL verification in
 Postman). Env: `Campus Local`.
 
+> **Cleaning requests (2026-12-08).** `POST /housing/cleaning-requests` is only
+> accepted between **20:00 and 23:59** local time. Outside that window the API
+> returns `422 outside_booking_window`. The 7-day rule is rolling from
+> `last_cleaned_at`, not an ISO-week quota. Requests stay `pending` until the
+> **07:00 cutoff**. `rejectionReason` is exposed on rejected requests.
+
 ## Environment variables
 
   | Var                                                  | Value / source             |
