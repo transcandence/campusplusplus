@@ -9,22 +9,8 @@ import { getApiErrorMessage } from "@/lib/utils/problem-details";
 import AuthHeader from "@/components/auth/login-header/auth-header";
 import AuthFooter from "@/components/auth/page-footer/auth-footer";
 import styles from "./page.module.css";
+import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 
-const MOCK_STAY = {
-  startDate: "2026-12-10",
-  endDate: "2027-06-10",
-  createdAt: "2026-12-01T10:00:00Z",
-  status: "planned",
-};
-
-const MOCK_STUDENT = {
-  email: "sara.benali@campus.ma",
-  firstName: "Sara",
-  lastName: "Benali",
-  gender: "female",
-  role: "student",
-  status: "active",
-};
 
 export default function HousingOperatorPage() {
   const [email, setEmail] = useState("");
@@ -37,21 +23,22 @@ export default function HousingOperatorPage() {
   const [stayLoading, setStayLoading] = useState(false);
   const [actionError, setActionError] = useState("");
 
-  let displayedStudent = MOCK_STUDENT;
-  let displayedStay: Stay | null | typeof MOCK_STAY = MOCK_STAY;
+  const { shouldWait } = useAuthRedirect({
+  requiredWorkerRole: "housing_operator",
+  whenUnauthenticated: "/login?returnTo=%2Fhousingoperator",
+  whenUnauthorized: "/profile",
+  });
 
-  if (student) {
-    displayedStudent = student;
-    displayedStay = stay;
-  }
+  const displayedStudent = student;
+  const displayedStay = stay;
 
   function resetStudentData() {
     setStudent(null);
     setStay(null);
-    setActionError("");
+    setError("");
     setStayError("");
     setActionError("");
-  }
+   }
 
   async function findStudent() {
     resetStudentData();
@@ -94,7 +81,7 @@ export default function HousingOperatorPage() {
         setStay(currentStay ?? null);
         } 
         catch (error) {
-        setActionError(
+        setStayError(
             getApiErrorMessage(error, "Could not retrieve the student's stay."),
         );
         } finally {
@@ -113,9 +100,10 @@ export default function HousingOperatorPage() {
   }
 
   async function handleStayAction() {
-    if (!stay) return;
+    if (!stay) 
+        return;
 
-    setError("");
+    setActionError("");
 
     try {
       setActionLoading(true);
@@ -127,11 +115,15 @@ export default function HousingOperatorPage() {
 
       setStay(updatedStay);
     } catch (error) {
-      setError(getApiErrorMessage(error, "Could not update the stay."));
+      setActionError(getApiErrorMessage(error, "Could not update the stay."));
     } finally {
       setActionLoading(false);
     }
   }
+
+    if (shouldWait) {
+        return null;
+    }
 
   return (
     <section className={styles.layout}>
@@ -182,70 +174,73 @@ export default function HousingOperatorPage() {
 
             <div className={styles.infoRow}>
               <span className={styles.fieldLabel}>First name</span>
-              <strong>{displayedStudent.firstName}</strong>
+              <strong>{displayedStudent?.firstName || "_"}</strong>
             </div>
 
             <div className={styles.infoRow}>
               <span className={styles.fieldLabel}>Last name</span>
-              <strong>{displayedStudent.lastName}</strong>
+              <strong>{displayedStudent?.lastName || "_"}</strong>
+            </div>
+
+             <div className={styles.infoRow}>
+            <span className={styles.fieldLabel}>Email</span>
+                <strong>{displayedStudent?.email || "—"}</strong>
             </div>
 
             <div className={styles.infoRow}>
               <span className={styles.fieldLabel}>Gender</span>
-              <strong>{displayedStudent.gender}</strong>
+              <strong>{displayedStudent?.gender || "_"}</strong>
+            </div>
+
+            <div className={styles.infoRow}>
+            <span className={styles.fieldLabel}>Status</span>
+            <strong>{displayedStudent?.status || "—"}</strong>
             </div>
           </section>
 
           <section className={styles.card}>
             <h2 className={styles.sectionTitle}>Stay information</h2>
 
-            {stayError ? (
+            {stayError && (
             <p className={styles.error} role="alert">
                 {stayError}
             </p>
-            ) : actionError ? (
-            <p className={styles.error} role="alert">
-                {actionError}
-            </p>
-            ) : stayLoading ? (
+            )}
+
+            {stayLoading && (
             <p className={styles.description}>
-                Loading stay information...
-                </p>
-            ): displayedStay ? (
-            <>
+            Loading stay information...
+            </p>
+            )}
                 <div className={styles.infoRow}>
                 <span className={styles.fieldLabel}>Start date</span>
-                <strong>{displayedStay.startDate}</strong>
+                <strong>{displayedStay?.startDate || "_"}</strong>
                 </div>
 
                 <div className={styles.infoRow}>
                 <span className={styles.fieldLabel}>End date</span>
-                <strong>{displayedStay.endDate}</strong>
+                <strong>{displayedStay?.endDate || "_"}</strong>
                 </div>
 
                 <div className={styles.infoRow}>
                 <span className={styles.fieldLabel}>Status</span>
-                <strong>{displayedStay.status}</strong>
+                <strong>{displayedStay?.status || "_"}</strong>
                 </div>
 
                 <div className={styles.infoRow}>
                 <span className={styles.fieldLabel}>Created at</span>
-                <strong>{displayedStay.createdAt}</strong>
+                <strong>{displayedStay?.createdAt || "_"}</strong>
                 </div>
 
-                {stay?.checkedInAt && (
                 <div className={styles.infoRow}>
                     <span className={styles.fieldLabel}>Checked in at</span>
-                    <strong>{stay.checkedInAt}</strong>
+                    <strong>{stay?.checkedInAt || "_"}</strong>
                 </div>
-                )}
 
-                {stay?.checkedOutAt && (
                 <div className={styles.infoRow}>
                     <span className={styles.fieldLabel}>Checked out at</span>
-                    <strong>{stay.checkedOutAt}</strong>
+                    <strong>{stay?.checkedOutAt || "_"}</strong>
                 </div>
-                )}
 
                 {stay?.status === "planned" && (
                 <button
@@ -268,12 +263,12 @@ export default function HousingOperatorPage() {
                     {actionLoading ? "Checking out..." : "Check out"}
                 </button>
                 )}
-            </>
-            ) : (
-            <p className={styles.description}>
-                This student has no planned or active stay.
-            </p>
-            )}          
+            
+                 {actionError && (
+                <p className={styles.error} role="alert">
+                    {actionError}
+                </p>
+                )}                      
         </section>
         </div>
       </main>

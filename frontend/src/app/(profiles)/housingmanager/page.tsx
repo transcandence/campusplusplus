@@ -12,6 +12,7 @@
 
     export default function HousingManagerPage()
     {
+        
     const { shouldWait } = useAuthRedirect({
         whenUnauthenticated: "/login?returnTo=%2Fhousingmanager",
         requiredWorkerRole: "housing_manager",
