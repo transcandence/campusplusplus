@@ -63,12 +63,12 @@ export function createIdentityApi(http: HttpClient) {
           {
             method: "POST",
             credentials: "include",
-        },
-        false,
-      );
-    } finally {
-      http.clearTokens();
-    }
+          },
+          false,
+        );
+      } finally {
+        http.clearTokens();
+      }
     },
 
     async logoutAll(): Promise<void> 
