@@ -12,8 +12,5 @@ import (
 // side so tests can provide a fake without a gRPC connection.
 type StudentDirectory interface {
 	Lookup(ctx context.Context, userID int64) (*model.DirectoryUser, error)
-<<<<<<< HEAD
 	LookupByEmail(ctx context.Context, email string) (*model.DirectoryUserProfile, error)
-=======
->>>>>>> 783aab3 (Stay creation && student validation : fixed (see docs/domain-model.md))
 }

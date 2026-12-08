@@ -383,15 +383,13 @@ type ListDormUnitsParams struct {
 	Occupancy *ListDormUnitsParamsOccupancy `form:"occupancy,omitempty" json:"occupancy,omitempty"`
 }
 
-<<<<<<< HEAD
 // ListDormUnitsParamsOccupancy defines parameters for ListDormUnits.
 type ListDormUnitsParamsOccupancy string
-=======
+
 // ListHousekeeperAssignmentsParams defines parameters for ListHousekeeperAssignments.
 type ListHousekeeperAssignmentsParams struct {
 	ResidenceId *int64 `form:"residenceId,omitempty" json:"residenceId,omitempty"`
 }
->>>>>>> 7e3bcc3 (commit last v algo)
 
 // ListMyShiftsParams defines parameters for ListMyShifts.
 type ListMyShiftsParams struct {

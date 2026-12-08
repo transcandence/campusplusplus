@@ -135,13 +135,8 @@ func (s *Stays) Create(ctx context.Context, acct model.Account, in model.CreateS
 	}
 	// A zero campus disables the campus filters used below; refuse it for
 	// mutations so a malformed token cannot cross campus boundaries.
-<<<<<<< HEAD
 	if err := acct.RequireCampus(); err != nil {
 		return nil, err
-=======
-	if acct.CampusID <= 0 {
-		return nil, model.Forbidden("housing manager has no campus scope")
->>>>>>> 783aab3 (Stay creation && student validation : fixed (see docs/domain-model.md))
 	}
 
 	unit, err := s.stays.FindUnitWithPolicy(ctx, in.DormUnitID)
@@ -266,14 +261,11 @@ func (s *Stays) Cancel(ctx context.Context, acct model.Account, id int64, reason
 }
 
 func (s *Stays) authorizeStay(ctx context.Context, acct model.Account, id int64) (*model.Stay, error) {
-<<<<<<< HEAD
 	// Every mutation requires a real campus; a zero campus would disable the
 	// comparison below and allow cross-campus check-in/out/cancel.
 	if err := acct.RequireCampus(); err != nil {
 		return nil, err
 	}
-=======
->>>>>>> 783aab3 (Stay creation && student validation : fixed (see docs/domain-model.md))
 	stay, campusID, err := s.stays.Get(ctx, id)
 	if err != nil {
 		if errors.Is(err, model.ErrStayNotFound) {
@@ -281,20 +273,9 @@ func (s *Stays) authorizeStay(ctx context.Context, acct model.Account, id int64)
 		}
 		return nil, err
 	}
-<<<<<<< HEAD
 	if campusID != acct.CampusID {
 		return nil, model.NotFound("stay_not_found", "no stay with this id")
 	}
-=======
-	// Every mutation requires a real campus; a zero campus would disable the
-	// comparison below and allow cross-campus check-in/out/cancel.
-	if acct.CampusID <= 0 {
-		return nil, model.Forbidden("housing manager has no campus scope")
-	}
-	if campusID != acct.CampusID {
-		return nil, model.NotFound("stay_not_found", "no stay with this id")
-	}
->>>>>>> 783aab3 (Stay creation && student validation : fixed (see docs/domain-model.md))
 	return stay, nil
 }
 
