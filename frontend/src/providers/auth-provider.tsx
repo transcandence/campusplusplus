@@ -13,7 +13,6 @@ import {
   clearTokens,
   getAccessToken,
 } from "../lib/auth/token-storage";
-import { get } from "http";
 
 type User = Awaited<ReturnType<typeof identityApi.getMe>>;
 
@@ -71,7 +70,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(null);
       } 
       finally {
-          setIsLoading(false);
+         clearTokens();
+        setIsLoading(false);
       }
     }
 

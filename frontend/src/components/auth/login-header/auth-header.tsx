@@ -40,7 +40,7 @@ export default function AuthHeader({
 
   function handleAccountClick() 
   {
-    if (isAuthenticated) 
+    if (!isAuthenticated) 
     {
       router.push("/login");
       return;
