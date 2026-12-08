@@ -319,6 +319,9 @@ volumes:
   postgres_data:
   prometheus_data:
   grafana_data:
+  frontend_root_modules:
+  frontend_modules:
+  frontend_next_cache:
 
 networks:
   app_net:
