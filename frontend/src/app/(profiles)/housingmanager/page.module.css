@@ -133,11 +133,13 @@
 .error {
   color: var(--color-status-error-text);
   background: var(--color-status-error-background);
+  margin-bottom: var(--spacing-4);
 }
 
 .success {
   color: var(--color-status-success-text);
   background: var(--color-status-success-background);
+  margin-bottom: var(--spacing-4);
 }
 
 .actionRow,
@@ -173,4 +175,32 @@
   .title {
     font-size: var(--typography-font-size-xl);
   }
+}
+
+.cancellationInput {
+  display: block;
+  width: 100%;
+  min-height: var(--size-input-height);
+  margin-bottom: var(--spacing-4);
+  padding: 0 var(--spacing-4);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-background-page);
+  color: var(--color-text-primary);
+  font: inherit;
+}
+
+.cancellationInput::placeholder {
+  color: var(--color-text-secondary);
+  opacity: 0.8;
+}
+
+.cancellationInput:focus {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.cancellationInput:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
