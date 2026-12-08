@@ -61,6 +61,7 @@ paths:
       description: |
         Lists stays with optional filters. Managers and supervisors use this
         as the occupancy board; `?status=planned` is the check-in queue.
+        Housing operators may also list/read stays for check-in/check-out.
       security:
         - bearerAuth: []
       parameters:
@@ -150,8 +151,8 @@ paths:
       summary: Lookup a student or guest by email
       description: |
         Returns a student or guest Identity account by exact email match.
-        Used by housing managers when assigning a stay.
-        Requires housing manager role.
+        Used by housing managers/operators when assigning or checking in a stay.
+        Requires housing manager or housing operator role.
       security:
         - bearerAuth: []
       parameters:
@@ -188,8 +189,8 @@ paths:
       operationId: getStay
       summary: Get one stay
       description: |
-        Returns one stay. A student may only read their own stay; managers
-        and supervisors may read any.
+        Returns one stay. A student may only read their own stay; managers,
+        housing operators, and supervisors may read any.
       security:
         - bearerAuth: []
       parameters:
@@ -225,7 +226,8 @@ paths:
         Transitions a stay `planned → active` (the student physically arrived).
         Stamps `checkedInBy` + `checkedInAt`. Re-checks unit capacity, the
         single-active-stay invariant, and that the student is still an active
-        Identity user on the unit's campus. Performed by a housing manager.
+        Identity user on the unit's campus. Performed by a housing manager or
+        housing operator.
       security:
         - bearerAuth: []
       parameters:
@@ -267,7 +269,7 @@ paths:
         Transitions a stay `active → ended` (physical departure). Stamps
         `checkedOutBy` + `checkedOutAt`. A stay does **not** auto-end when
         `endDate` passes — it stays `active` until this is called. Performed
-        by a housing manager.
+        by a housing manager or housing operator.
       security:
         - bearerAuth: []
       parameters:
