@@ -28,6 +28,7 @@ info:
     |---|---|
     | `role: student` | Occupant — views own stay, books cleaning |
     | `worker_role: housing_manager` | Plans stays, checks students in/out, manages assignments |
+    | `worker_role: housing_operator` | Housing operations (operator) |
     | `worker_role: housekeeper_supervisor` | Monitors shifts, resolves exceptions |
     | `worker_role: housekeeper_operator` | Executes cleaning tasks |
   license:
@@ -719,10 +720,10 @@ components:
           - `sub`           — account id (`users.id`)
           - `sid`           — session id
           - `campus_id`     — campus id
-          - `role`          — `student`, `staff`, `admin`, `guest`, `worker`
+          - `role`          — `student`, `admin`, `guest`, `worker`
           - `worker_role`   — worker function (only when `role: worker`):
-                              `housing_manager`, `housekeeper_supervisor`,
-                              `housekeeper_operator`
+                              `housing_manager`, `housing_operator`,
+                              `housekeeper_supervisor`, `housekeeper_operator`
           - `iat` / `exp`   — issued-at / expiry (10 minutes)
           - `iss` / `aud`   — `campus-identity` / `campus-api`
           - `jti`           — unique token id
