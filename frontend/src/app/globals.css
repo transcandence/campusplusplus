@@ -1,9 +1,8 @@
 @import "tailwindcss";
 
 @import "../styles/generated/tokens.css";
-@import "../styles/base.css";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
+/* @import "tw-animate-css"; */
+/* @import "shadcn/tailwind.css"; */
 
 @custom-variant dark (&:where(.dark, .dark *));
 

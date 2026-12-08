@@ -71,7 +71,6 @@ export function createIdentityApi(http: HttpClient) {
       } finally {
         http.clearTokens();
       }
-    }
     },
 
     async logoutAll(): Promise<void> 
