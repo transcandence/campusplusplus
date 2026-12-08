@@ -32,7 +32,7 @@ export default function HousingManagerPage() {
   const [creating, setCreating] = useState(false);
   const [floorId, setFloorId] = useState("");
   const [unitType, setUnitType] = useState<DormUnit["unitType"] | "">("");
-  const [availableFloorIds, setAvailableFloorIds] = useState<number[]>([]);
+  const [availableFloors, setAvailableFloors] = useState<{ id: number; code: string }[]>([]);
   const [unitsLoading, setUnitsLoading] = useState(false);
 
   useEffect(() => {
@@ -64,7 +64,7 @@ export default function HousingManagerPage() {
     setDormUnits([]);
     setFloorId("");
     setUnitType("");
-    setAvailableFloorIds([]);
+    setAvailableFloors([]);
     setStartDate("");
     setEndDate("");
 
@@ -139,14 +139,31 @@ export default function HousingManagerPage() {
         ...filters,
       });
 
+      console.log("Dorm units:", JSON.stringify(data.slice(0, 5), null, 2));
+      
       if (!filters) {
         const floors = [
-          ...new Set(data.map((dormUnit) => dormUnit.floorId)),
-        ];
-        setAvailableFloorIds(floors);
-      }
+            ...new Map(data.map((unit) => [
+            unit.floorId,
+            {
+                id: unit.floorId,
+                code: unit.code.split("-")[0],
+            },
+        ]),).values(),];
 
-      setDormUnits(data);
+        setAvailableFloors(floors);
+        }
+
+        const filteredUnits = data.filter((unit) => {
+        if (filters?.unitType) {
+            return unit.unitType === filters.unitType;
+            }
+        return unit.unitType === "room" || unit.unitType === "apart";
+        });
+
+       
+
+      setDormUnits(filteredUnits);
     } catch {
       setError("Failed to load dorm units.");
       setDormUnits([]);
@@ -204,7 +221,7 @@ export default function HousingManagerPage() {
       setSelectedDormUnit(null);
       setFloorId("");
       setUnitType("");
-      setAvailableFloorIds([]);
+      setAvailableFloors([]);
       setStartDate("");
       setEndDate("");
       
@@ -301,7 +318,7 @@ export default function HousingManagerPage() {
                   setDormUnits([]);
                   setFloorId("");
                   setUnitType("");
-                  setAvailableFloorIds([]);
+                  setAvailableFloors([]);
                   setStartDate("");
                   setEndDate("");
 
@@ -401,9 +418,9 @@ export default function HousingManagerPage() {
               >
                 <option value="">All floors</option>
 
-                {availableFloorIds.map((floor) => (
-                  <option key={floor} value={floor}>
-                    Floor {floor}
+                {availableFloors.map((floor) => (
+                  <option key={floor.id} value={floor.id}>
+                    Floor {floor.code}
                   </option>
                 ))}
               </select>
