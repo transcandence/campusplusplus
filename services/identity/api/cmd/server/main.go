@@ -20,6 +20,7 @@ import (
 	"github.com/transcandence/campusplusplus/platform/go/auth"
 	identityv1 "github.com/transcandence/campusplusplus/platform/go/gen/identity/v1"
 	"github.com/transcandence/campusplusplus/platform/go/grpcx"
+	"github.com/transcandence/campusplusplus/platform/go/httpmw"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/config"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/grpcserver"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/handler"
@@ -97,7 +98,8 @@ func run() error {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	router := gin.New()
-	router.Use(gin.Recovery())
+	router.HandleMethodNotAllowed = true
+	router.Use(httpmw.RecoveryMiddleware())
 	router.Use(gin.Logger())
 	router.Use(handler.RequestIDMiddleware())
 	router.Use(handler.CORSMiddleware())
@@ -114,6 +116,9 @@ func run() error {
 		},
 		ErrorHandler: handler.CustomErrorHandler,
 	})
+
+	router.NoRoute(httpmw.NoRouteHandler())
+	router.NoMethod(httpmw.NoMethodHandler(router))
 
 	httpLis, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {

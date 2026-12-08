@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rsa"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -112,7 +113,7 @@ func UserStatusMiddleware(check UserStatusChecker) gin.HandlerFunc {
 				c.Abort()
 				return
 			}
-			problem.Respond(c, http.StatusUnauthorized, "unauthorized", "Authentication required")
+			problem.Respond(c, http.StatusInternalServerError, "internal_error", "An unexpected error occurred")
 			c.Abort()
 			return
 		}
@@ -122,5 +123,44 @@ func UserStatusMiddleware(check UserStatusChecker) gin.HandlerFunc {
 			return
 		}
 		c.Next()
+	}
+}
+
+func RecoveryMiddleware() gin.HandlerFunc {
+	return gin.CustomRecovery(func(c *gin.Context, recovered any) {
+		slog.Error("panic recovered",
+			"panic", recovered,
+			"request_id", c.GetString(ContextRequestID),
+			"method", c.Request.Method,
+			"path", c.Request.URL.Path,
+		)
+		problem.Respond(c, http.StatusInternalServerError, "internal_error", "An unexpected error occurred")
+		c.Abort()
+	})
+}
+
+func NoRouteHandler() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		problem.Respond(c, http.StatusNotFound, "not_found", "Route not found")
+	}
+}
+
+func NoMethodHandler(router *gin.Engine) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		allow := make([]string, 0, 4)
+		seen := make(map[string]struct{})
+		for _, route := range router.Routes() {
+			if route.Path == c.Request.URL.Path {
+				if _, ok := seen[route.Method]; ok {
+					continue
+				}
+				seen[route.Method] = struct{}{}
+				allow = append(allow, route.Method)
+			}
+		}
+		if len(allow) > 0 {
+			c.Header("Allow", strings.Join(allow, ", "))
+		}
+		problem.Respond(c, http.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed")
 	}
 }

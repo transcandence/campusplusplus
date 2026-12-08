@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/transcandence/campusplusplus/platform/go/auth"
+	"github.com/transcandence/campusplusplus/platform/go/httpmw"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/client"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/config"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/handler"
@@ -87,8 +88,15 @@ func run() error {
 	if cfg.Env == "prod" {
 		gin.SetMode(gin.ReleaseMode)
 	}
+
 	router := gin.New()
-	router.Use(gin.Recovery(), gin.Logger(), handler.RequestIDMiddleware(), handler.CORSMiddleware())
+	router.HandleMethodNotAllowed = true
+	router.Use(
+		httpmw.RecoveryMiddleware(),
+		gin.Logger(),
+		handler.RequestIDMiddleware(),
+		handler.CORSMiddleware(),
+	)
 	router.Use(handler.Metrics())
 	registerHealthRoutes(router, dbPool)
 	router.GET("/metrics", gin.WrapH(promhttp.Handler()))
@@ -99,6 +107,8 @@ func run() error {
 		},
 		ErrorHandler: handler.CustomErrorHandler,
 	})
+	router.NoRoute(httpmw.NoRouteHandler())
+	router.NoMethod(httpmw.NoMethodHandler(router))
 
 	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: router, ReadHeaderTimeout: 5 * time.Second}
 	serverErr := make(chan error, 1)
