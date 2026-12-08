@@ -122,7 +122,6 @@ const (
 const (
 	UserMeRoleAdmin   UserMeRole = "admin"
 	UserMeRoleGuest   UserMeRole = "guest"
-	UserMeRoleStaff   UserMeRole = "staff"
 	UserMeRoleStudent UserMeRole = "student"
 	UserMeRoleWorker  UserMeRole = "worker"
 )
@@ -139,13 +138,13 @@ const (
 	UserMeWorkerRoleHousekeeperOperator   UserMeWorkerRole = "housekeeper_operator"
 	UserMeWorkerRoleHousekeeperSupervisor UserMeWorkerRole = "housekeeper_supervisor"
 	UserMeWorkerRoleHousingManager        UserMeWorkerRole = "housing_manager"
+	UserMeWorkerRoleHousingOperator       UserMeWorkerRole = "housing_operator"
 )
 
 // Defines values for UserRole.
 const (
 	Admin   UserRole = "admin"
 	Guest   UserRole = "guest"
-	Staff   UserRole = "staff"
 	Student UserRole = "student"
 	Worker  UserRole = "worker"
 )
@@ -162,6 +161,7 @@ const (
 	WorkerRoleHousekeeperOperator   WorkerRole = "housekeeper_operator"
 	WorkerRoleHousekeeperSupervisor WorkerRole = "housekeeper_supervisor"
 	WorkerRoleHousingManager        WorkerRole = "housing_manager"
+	WorkerRoleHousingOperator       WorkerRole = "housing_operator"
 )
 
 // Defines values for ListUsersParamsSort.
@@ -287,8 +287,8 @@ type RegisterRequest struct {
 	SubtypeAttributes *map[string]interface{} `json:"subtypeAttributes,omitempty"`
 
 	// UserType Self-registration roles only. Worker accounts (housekeeper
-	// operators, supervisors, housing managers), staff and admin are
-	// provisioned by the platform; `worker`, `staff` and `admin` are
+	// operators, supervisors, housing managers) and admin are
+	// provisioned by the platform; `worker` and `admin` are
 	// rejected with `422 invalid_role`.
 	UserType RegisterRequestUserType `json:"userType"`
 }
@@ -297,8 +297,8 @@ type RegisterRequest struct {
 type RegisterRequestGender string
 
 // RegisterRequestUserType Self-registration roles only. Worker accounts (housekeeper
-// operators, supervisors, housing managers), staff and admin are
-// provisioned by the platform; `worker`, `staff` and `admin` are
+// operators, supervisors, housing managers) and admin are
+// provisioned by the platform; `worker` and `admin` are
 // rejected with `422 invalid_role`.
 type RegisterRequestUserType string
 
