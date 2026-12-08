@@ -185,6 +185,12 @@ services:
       - "3000:3000"
     environment:
       NODE_ENV: development
+    volumes:
+      - ../..:/workspace
+      - ../../frontend:/workspace/frontend
+      - frontend_root_modules:/workspace/node_modules
+      - frontend_modules:/workspace/frontend/node_modules
+      - frontend_next_cache:/workspace/frontend/.next
     profiles:
       - frontend
       - all
@@ -285,6 +291,9 @@ volumes:
   postgres_data:
   prometheus_data:
   grafana_data:
+  frontend_root_modules:
+  frontend_modules:
+  frontend_next_cache:
 
 networks:
   app_net:

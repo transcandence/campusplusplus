@@ -1,7 +1,3 @@
-/* Auth header. Plum in light mode, the dark surface token in dark mode.
-   Media queries use literal px because CSS variables can't be used in them
-   (768px = --breakpoint-md, 1024px = --breakpoint-lg, 480px = small phones). */
-
 .header {
   width: 100%;
   padding: var(--spacing-4) var(--spacing-6);
@@ -15,7 +11,6 @@
   background: var(--core-color-night800);
 }
 
-/* Home page: the header floats over the hero photo instead of sitting above it. */
 .header.overlay,
 :global(.dark) .header.overlay {
   position: absolute;
@@ -24,7 +19,7 @@
   left: 0;
   z-index: 20;
   background: rgb(26 4 36 / 0.55);
-  backdrop-filter: blur(6px);
+  backdrop-filter: blur(2px);
 }
 
 .inner {
@@ -35,8 +30,6 @@
   max-width: 80rem;
   margin: 0 auto;
 }
-
-/* ---------- Brand ---------- */
 
 .brand {
   display: flex;
@@ -76,53 +69,11 @@
   color: var(--core-color-brand-blue);
 }
 
-/* Dark mode only: the exact brand blue is too dark to read on the dark header. */
 :global(.dark) .brandAccent {
   color: var(--core-color-info400);
 }
 
-/* ---------- Section links (desktop only) ---------- */
 
-.nav {
-  display: none;
-  align-items: center;
-  gap: var(--spacing-8);
-}
-
-.navLink {
-  position: relative;
-  padding: var(--spacing-1) 0;
-  color: rgb(255 255 255 / 0.9);
-  font-size: var(--typography-font-size-sm);
-  font-weight: var(--typography-font-weight-medium);
-  text-decoration: none;
-}
-
-.navLink::after {
-  content: "";
-  position: absolute;
-  bottom: -6px;
-  left: 50%;
-  width: 0;
-  height: 2px;
-  border-radius: var(--radius-pill);
-  background: var(--color-navigation-text);
-  transform: translateX(-50%);
-  transition: width var(--motion-duration) var(--motion-easing);
-}
-
-.navLink:hover::after,
-.navLink:focus-visible::after {
-  width: 100%;
-}
-
-.navLink:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 4px;
-  border-radius: var(--radius-sm);
-}
-
-/* ---------- Actions ---------- */
 
 .actions {
   display: flex;
@@ -156,7 +107,7 @@
 }
 
 .accountButton {
-  display: none;
+  display: grid;
   place-items: center;
   width: 2.5rem;
   height: 2.5rem;
@@ -181,31 +132,6 @@
   height: var(--size-icon-md);
 }
 
-/* ---------- Responsive ---------- */
 
-@media (min-width: 480px) {
-  .accountButton {
-    display: grid;
-  }
-}
-
-@media (min-width: 768px) {
-  .nav {
-    display: flex;
-  }
-}
-
-@media (min-width: 1024px) {
-  .header {
-    padding-right: var(--spacing-12);
-    padding-left: var(--spacing-12);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .loginPill:hover,
-  .accountButton:hover,
-  .brand:hover .logo {
-    transform: none;
-  }
+@media (min-width: 369px) {
 }

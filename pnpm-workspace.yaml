@@ -6,3 +6,6 @@ packages:
 allowBuilds:
   sharp: false
   unrs-resolver: false
+
+minimumReleaseAgeExclude:
+  - lucide-react@1.85.0

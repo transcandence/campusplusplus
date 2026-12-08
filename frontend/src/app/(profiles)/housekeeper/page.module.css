@@ -1,0 +1,91 @@
+.container {
+  min-height: 85vh;
+  padding: var(--spacing-8) var(--spacing-6);
+  text-align: center;
+  background: var(--color-background-page);
+  color: var(--color-text-primary);
+}
+
+.container h1 {
+  margin-bottom: var(--spacing-8);
+  font-size: var(--typography-font-size-2xl);
+}
+
+.card {
+  max-width: 400px;
+  margin: 0 auto;
+  padding: var(--component-card-padding);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--component-card-border-radius);
+  background: var(--color-background-elevated);
+}
+
+.card h2 {
+  margin: var(--spacing-4) 0 var(--spacing-2);
+}
+
+.card p {
+  margin: var(--spacing-2) 0;
+  color: var(--color-text-secondary);
+}
+
+.card span {
+  display: block;
+  margin: var(--spacing-6) 0;
+  font-size: var(--typography-font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.nextButton {
+  width: 100%;
+  min-height: var(--component-button-min-height);
+  padding: var(--component-button-padding-y) var(--component-button-padding-x);
+  border: none;
+  border-radius: var(--component-button-border-radius);
+  background: var(--color-action-primary-background);
+  color: var(--color-action-primary-text);
+  font-size: var(--component-button-font-size);
+  font-weight: var(--component-button-font-weight);
+  cursor: pointer;
+  transition: background var(--motion-duration) var(--motion-easing);
+}
+
+.nextButton:hover {
+  background: var(--color-action-primary-background-hover);
+}
+
+.message {
+  margin-top: var(--spacing-16);
+  color: var(--color-text-secondary);
+}
+
+.footer {
+  padding: var(--spacing-4) var(--spacing-6);
+}
+
+.actions {
+  display: flex;
+  gap: var(--spacing-3);
+  max-width: 400px;
+  margin: var(--spacing-4) auto 0;
+}
+
+.skipButton,
+.nextButton {
+  flex: 1;
+  min-height: var(--component-button-min-height);
+  padding: var(--component-button-padding-y) var(--component-button-padding-x);
+  border: none;
+  border-radius: var(--component-button-border-radius);
+  background: var(--color-action-primary-background);
+  color: var(--color-action-primary-text);
+  font-size: var(--component-button-font-size);
+  font-weight: var(--component-button-font-weight);
+  cursor: pointer;
+  transition: background var(--motion-duration) var(--motion-easing);
+}
+
+.skipButton:hover,
+.nextButton:hover {
+  background: var(--color-action-primary-background-hover);
+}

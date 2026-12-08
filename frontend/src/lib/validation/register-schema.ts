@@ -1,3 +1,4 @@
+
 import { z } from "zod";
 
 export const registerSchema = z
@@ -11,16 +12,17 @@ export const registerSchema = z
     email: z
       .string()
       .trim()
+      .min(1, "Email is required")
       .email("Enter a valid email address")
-      .max(254, "Email must be at most 254 characters")
-      .or(z.literal(""))
-      .optional(),
+      .max(254, "Email must be at most 254 characters"),
 
-    phone: z
-      .string()
-      .trim()
-      .max(30, "Phone number must be at most 30 characters")
-      .optional(),
+    phone: z.preprocess(
+      (value) =>
+        typeof value === "string" && value.trim() === ""
+          ? undefined
+          : value,
+      z.string().trim().max(20, "Phone number must be at most 20 characters").optional(),
+    ),
 
     password: z
       .string()
@@ -29,19 +31,27 @@ export const registerSchema = z
 
     confirmPassword: z.string(),
 
-    userType: z.enum(["student", "worker", "guest"]),
+    userType: z.enum(["student", "worker"]),
 
-    gender: z.enum(["male", "female", "other"]).optional(),
+    gender: z.preprocess(
+      (value) => value === "" ? undefined : value,
+      z.enum(["male", "female", "other"]).optional(),
+    ),
 
-    subtypeAttributes: z.record(z.string(), z.unknown()).optional(),
+    affiliation: z.preprocess(
+      (value) => value === "" ? undefined : value,
+      z.enum([
+        "1337",
+        "ABS",
+        "FGSES",
+        "SHBM",
+        "SAS",
+        "CC",
+        "AEM",
+        "um6p",
+      ]).optional(),
+    ),
   })
-  .refine(
-    (data) => Boolean(data.email) || Boolean(data.phone?.trim()),
-    {
-      message: "Provide at least an email address or phone number",
-      path: ["email"],
-    },
-  )
   .refine((data) => data.password === data.confirmPassword, {
     message: "Passwords do not match",
     path: ["confirmPassword"],

@@ -1,11 +1,11 @@
-import AuthHeader from "@/components/auth/auth-header";
-import AuthFooter from "@/components/auth/auth-footer";
+import AuthFooter from "@/components/auth/page-footer/auth-footer";
+import AuthHeader from "@/components/auth/login-header/auth-header";
 
 export default function AuthLayout({
   children,
-}: Readonly<{
+}: {
   children: React.ReactNode;
-}>) {
+}) {
   return (
     <section className="flex min-h-screen flex-col">
       <AuthHeader />

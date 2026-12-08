@@ -1,10 +1,10 @@
 .main {
   display: flex;
-  flex: 1; /* fills the space between the header and footer (see (auth)/layout.tsx) */
+  flex: 1;
   align-items: center;
   justify-content: center;
   padding: 3rem 1rem;
-  background: var(--color-background-surface); /* light: #FFF4FF tint behind the white card */
+  background: var(--color-background-surface);
 }
 
 .card {

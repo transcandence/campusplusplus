@@ -1,7 +1,6 @@
 @import "tailwindcss";
 
 @import "../styles/generated/tokens.css";
-@import "../styles/base.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

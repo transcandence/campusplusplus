@@ -21,11 +21,37 @@ export interface paths {
         /**
          * Assign a student to a unit
          * @description Creates a `planned` stay. Enforces: the target unit is a living unit
-         *     (room/apart), active occupants are below capacity, the student's
-         *     gender matches the residence's gender policy, and the student has no
-         *     other `active` stay.
+         *     (room/apart), active occupants are below capacity, the student exists
+         *     in Identity with `role=student` and `status=active`, the student and
+         *     unit belong to the same campus as the caller, the student's gender
+         *     matches the residence's gender policy, and the student has no other
+         *     `active` stay. The date range is half-open `[startDate, endDate)`: a
+         *     student cannot hold two `planned`/`active` stays with overlapping
+         *     ranges, but a same-day handover is allowed.
          */
         post: operations["createStay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/housing/users/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lookup a student or guest by email
+         * @description Returns a student or guest Identity account by exact email match.
+         *     Used by housing managers when assigning a stay.
+         *     Requires housing manager role.
+         */
+        get: operations["lookupHousingUser"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -65,8 +91,9 @@ export interface paths {
         /**
          * Check a student in
          * @description Transitions a stay `planned → active` (the student physically arrived).
-         *     Stamps `checkedInBy` + `checkedInAt`. Re-checks unit capacity and the
-         *     single-active-stay invariant. Performed by a housing manager.
+         *     Stamps `checkedInBy` + `checkedInAt`. Re-checks unit capacity, the
+         *     single-active-stay invariant, and that the student is still an active
+         *     Identity user on the unit's campus. Performed by a housing manager.
          */
         post: operations["checkInStay"];
         delete?: never;
@@ -296,7 +323,7 @@ export interface paths {
         };
         /**
          * List dorm units
-         * @description Lists dorm units, optionally filtered by residence, floor, or type.
+         * @description Lists dorm units, optionally filtered by residence, floor, type, or occupancy.
          *     Used to pick a unit when assigning a stay.
          *     Requires housing manager or housekeeper supervisor role.
          */
@@ -322,7 +349,10 @@ export interface paths {
          * Assign an operator to a residence
          * @description Binds an operator (`userId` from Identity) to a residence. Enforces one
          *     residence per operator — the scheduling rule "an operator never leaves
-         *     their residence".
+         *     their residence". The target must exist in Identity, be an active
+         *     `worker` with `worker_role=housekeeper_operator`, and belong to the same
+         *     campus as the residence. The caller may only assign inside their own
+         *     campus.
          */
         post: operations["assignHousekeeper"];
         delete?: never;
@@ -379,7 +409,7 @@ export interface components {
         /** @enum {string} */
         StayStatus: "planned" | "active" | "ended" | "cancelled";
         /** @enum {string} */
-        CleaningRequestStatus: "pending" | "scheduled" | "completed" | "cancelled";
+        CleaningRequestStatus: "pending" | "scheduled" | "completed" | "cancelled" | "rejected";
         /**
          * @description Half-day booking bucket chosen by the student. The concrete working
          *     hours are carried by the operator's shift, not by this field.
@@ -394,6 +424,21 @@ export interface components {
         DormUnitType: "room" | "apart" | "corridor" | "kitchen" | "laundry";
         /** @enum {string} */
         ResidenceGenderPolicy: "male_only" | "female_only";
+        HousingUserLookup: {
+            /** Format: int64 */
+            id: number;
+            /** Format: email */
+            email: string;
+            firstName: string;
+            lastName: string;
+            /** @enum {string} */
+            role: "student" | "guest";
+            /** Format: int64 */
+            campusId: number;
+            status: string;
+            /** @description Empty string when not set. */
+            gender: string;
+        };
         Residence: {
             /** Format: int64 */
             id: number;
@@ -546,8 +591,15 @@ export interface components {
             cleaningRequestId?: number | null;
             taskOrder: number;
             status: components["schemas"]["CleaningTaskStatus"];
+            /**
+             * Format: date-time
+             * @description When the operator moved the task to `in_progress`.
+             */
+            startedAt?: string | null;
             /** Format: date-time */
             completedAt?: string | null;
+            /** @description Seconds between `startedAt` and `completedAt`; null when unknown. */
+            actualDurationSeconds?: number | null;
             notes?: string | null;
             /** Format: date-time */
             createdAt: string;
@@ -619,6 +671,16 @@ export interface components {
         };
         /** @description The request could not be understood (e.g. malformed JSON). */
         BadRequest: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description A dependency required to process the request is unavailable. */
+        ServiceUnavailable: {
             headers: {
                 "X-Request-Id": components["headers"]["RequestId"];
                 [name: string]: unknown;
@@ -704,6 +766,35 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    lookupHousingUser: {
+        parameters: {
+            query: {
+                email: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matching user. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HousingUserLookup"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     getStay: {
@@ -757,6 +848,8 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     checkOutStay: {
@@ -1030,6 +1123,8 @@ export interface operations {
                 residenceId?: number;
                 floorId?: number;
                 unitType?: components["schemas"]["DormUnitType"];
+                /** @description Filter by occupancy. `free` returns living units with no planned or active stays; `occupied` returns living units with at least one planned or active stay. */
+                occupancy?: "free" | "occupied";
             };
             header?: never;
             path?: never;
@@ -1078,6 +1173,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     healthz: {

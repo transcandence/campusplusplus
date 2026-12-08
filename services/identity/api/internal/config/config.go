@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"time"
+	"strconv"
 
 	platformconfig "github.com/transcandence/campusplusplus/platform/go/config"
 )
@@ -22,6 +23,7 @@ type Config struct {
 	JWTPublicKeyPath       string
 	JWTAccessTTL           time.Duration
 	JWTRefreshTTL          time.Duration
+	CookieSecure           bool
 	JWTIssuer              string
 	JWTAudience            string
 	RateLimitLoginPerMin   int
@@ -31,6 +33,21 @@ type Config struct {
 	SessionRetention       time.Duration
 	SessionCleanupInterval time.Duration
 	LogLevel               string
+}
+
+func getenvBool(key string, fallback bool) bool {
+    value := platformconfig.Getenv(key, "")
+
+    if value == "" {
+        return fallback
+    }
+
+    parsed, err := strconv.ParseBool(value)
+    if err != nil {
+        return fallback
+    }
+
+    return parsed
 }
 
 func Load() (*Config, error) {
@@ -49,6 +66,7 @@ func Load() (*Config, error) {
 		GRPCAddr:          platformconfig.Getenv("GRPC_ADDR", ":9090"),
 		JWTAudience:       platformconfig.Getenv("JWT_AUDIENCE", "campus-api"),
 		LogLevel:          platformconfig.Getenv("LOG_LEVEL", "info"),
+		CookieSecure: 		getenvBool("COOKIE_SECURE", true),
 	}
 
 	var err error
