@@ -94,6 +94,9 @@ services:
       - ../../services/identity/api/.env.docker
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_identity?sslmode=disable
+      INTERNAL_API_TOKEN_PATH: /run/secrets/internal_api_token
+    secrets:
+      - internal_api_token
     depends_on:
       identity-migrate:
         condition: service_completed_successfully
@@ -159,6 +162,7 @@ services:
       - ../../services/housing/api/.env.docker
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_housing?sslmode=disable
+      IDENTITY_DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_identity?sslmode=disable
     depends_on:
       housing-migrate:
         condition: service_completed_successfully
