@@ -1,5 +1,12 @@
 # Cleaning scheduling algorithm
 
+> **Implementation note (2026-12-08).** The implemented scheduler is a **batch**
+> at the **07:00 cutoff**, not the live Algorithm 1 described in this document.
+> Students can create requests only between **20:00 and 23:59** local time, for
+> tomorrow. Requests stay `pending` until 07:00, then become `scheduled` or
+> `rejected`. Sunday is common-only. See `docs/housing-cleaning-request.md` for
+> the current API behavior.
+
 ### Problem statement:
 
 Every day, the housing service must clean many spaces spread over several

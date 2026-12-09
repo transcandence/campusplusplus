@@ -25,6 +25,11 @@ DOCS_TITLE            ?= Campus++ API Reference
 DOCS_INCLUDE_INTERNAL ?= 1
 DOCS_BUILDER          ?= tools/docs/build-docs.sh
 
+CAMPUS          ?= rabat
+SUPERVISOR_ID   ?= 0
+SCHEDULER_TZ    ?= Africa/Casablanca
+NMAX            ?= 0
+
 # --- Tools & Binaries ---
 DOCKER_COMPOSE ?= docker compose
 PNPM           ?= pnpm
@@ -45,7 +50,8 @@ BUF            ?= buf
         build up up-identity down \
         test test-gateway test-platform \
         logs \
-        seed-identity-docker seed-housing seed-housing-docker \
+        seed-identity-docker seed-housing seed-housing-docker seed-assignments \
+        scheduler-dry-run scheduler-write scheduler-daemon e2e-housing \
         gen gen-go check-gen \
         proto-gen proto-lint proto-breaking check-proto \
         lint \
@@ -144,6 +150,9 @@ test-platform:
 $(addprefix test-service-,$(SERVICES)): test-service-%:
 	cd $(SERVICES_DIR)/$*/api && $(GO) test ./...
 
+e2e-housing: ## Run the real HTTP cleaning flow against the running stack
+	@bash tools/e2e/cleaning.sh
+
 ##@ Code generation
 gen: gen-go gen-ts
 
@@ -209,3 +218,23 @@ seed-housing: ## Seed housing inventory (R1-R4 apartments, R5-R20 rooms)
 seed-housing-docker: ## Run the housing inventory seed inside Docker
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile housing --profile seed build housing
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile housing --profile seed run --rm housing-seed
+
+seed-assignments: ## Link seeded operators to residences (needs DATABASE_URL + IDENTITY_DATABASE_URL)
+	cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && $(GO) run ./cmd/seed-assignments
+
+##@ Scheduler
+scheduler-dry-run: ## Print tomorrow's cleaning plan (CAMPUS=rabat NMAX=0)
+	cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && \
+		$(GO) run ./cmd/scheduler --campus $(CAMPUS) --nmax $(NMAX) --tz $(SCHEDULER_TZ)
+
+scheduler-write: ## Write tomorrow's plan (requires SUPERVISOR_ID=<identity user id>)
+	@test "$(SUPERVISOR_ID)" != "0" || (echo "SUPERVISOR_ID is required"; exit 1)
+	cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && \
+		$(GO) run ./cmd/scheduler --campus $(CAMPUS) --nmax $(NMAX) --tz $(SCHEDULER_TZ) \
+			--write --supervisor $(SUPERVISOR_ID)
+
+scheduler-daemon: ## Run the daily 07:00 scheduler daemon (requires SUPERVISOR_ID)
+	@test "$(SUPERVISOR_ID)" != "0" || (echo "SUPERVISOR_ID is required"; exit 1)
+	cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && \
+		$(GO) run ./cmd/scheduler --campus $(CAMPUS) --nmax $(NMAX) --tz $(SCHEDULER_TZ) \
+			--daemon --write --supervisor $(SUPERVISOR_ID)

@@ -7,17 +7,18 @@ node_modules/
 *.log
 dist/
 bin/
+__pycache__
 go.work.sum
 platform/go/tests/
 infra/compose/secrets/
-
+__pycache__
 secrets/*
 infra/compose/secrets/
 *.pem
 
 # Keys & Secrets
 *.pem
-
+__pycache__
 
 secrets/*
 infra/compose/secrets/
