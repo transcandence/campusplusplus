@@ -3,6 +3,7 @@ package proxy
 import (
 	"net"
 	"net/http"
+	"log/slog"
 	"strings"
 
 	"github.com/google/uuid"
@@ -62,9 +63,12 @@ func removeHopByHeaders(header http.Header) {
 
 func ensureRequestID(req *http.Request) {
 	id := req.Header.Get("X-Request-Id")
+	slog.Debug("Ensuring request ID", "request_id", id)
 	if _, err := uuid.Parse(id); err == nil {
+		slog.Debug("Valid request ID found, preserving", "request_id", id)
 		return
 	}
+	slog.Debug("Invalid request ID found, generating new", "request_id", id)
 	req.Header.Set("X-Request-Id", uuid.NewString())
 }
 
