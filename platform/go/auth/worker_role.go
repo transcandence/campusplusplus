@@ -7,6 +7,7 @@ const (
 	WorkerRoleHousingManager        WorkerRole = "housing_manager"
 	WorkerRoleHousekeeperSupervisor WorkerRole = "housekeeper_supervisor"
 	WorkerRoleHousekeeperOperator   WorkerRole = "housekeeper_operator"
+	WorkerRoleHousingOperator       WorkerRole = "housing_operator"
 )
 
 type WorkerLevel string
@@ -23,7 +24,7 @@ func (r WorkerRole) Level() WorkerLevel {
 		return WorkerLevelManager
 	case WorkerRoleHousekeeperSupervisor:
 		return WorkerLevelSupervisor
-	case WorkerRoleHousekeeperOperator:
+	case WorkerRoleHousekeeperOperator, WorkerRoleHousingOperator:
 		return WorkerLevelOperator
 	default:
 		return ""
@@ -41,7 +42,7 @@ func (r WorkerRole) IsOperator() bool {
 
 func (r WorkerRole) Valid() bool {
 	switch r {
-	case WorkerRoleHousingManager, WorkerRoleHousekeeperSupervisor, WorkerRoleHousekeeperOperator:
+	case WorkerRoleHousingManager, WorkerRoleHousekeeperSupervisor, WorkerRoleHousekeeperOperator, WorkerRoleHousingOperator:
 		return true
 	default:
 		return false

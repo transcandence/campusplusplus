@@ -1,4 +1,3 @@
-
 import type { HttpClient } from "../client/types";
 
 import type {
@@ -7,6 +6,7 @@ import type {
   UserMe,
   RegisterRequest,
   RegisterResponse,
+  UpdateMeRequest
 } from "./identity.types";
 
 export function createIdentityApi(http: HttpClient) {
@@ -38,36 +38,39 @@ export function createIdentityApi(http: HttpClient) {
       http.setTokens(tokens);
       return tokens;
     },
+    
+    refresh(): Promise<TokenResponse> {
+      return http.refresh();
+    },
 
     getMe(): Promise<UserMe> 
     {
       return http.request<UserMe>("/identity/me");
     },
 
-    async logout(): Promise<void> 
-    {
-      const refreshToken = http.getRefreshToken?.() ?? null;
-
-      try 
-      {
-        // Logout requires the refresh token in the body so the server can
-        // revoke the session; without one there is nothing to revoke.
-        if (refreshToken)
+    updateMe(data: UpdateMeRequest): Promise<UserMe> {
+        return http.request<UserMe>(
+        "/identity/me",
         {
-          await http.request<void>(
-            "/identity/auth/logout",
-            {
-              method: "POST",
-              body: JSON.stringify({ refreshToken }),
-            },
-            false,
-          );
-        }
-      } 
-      finally 
-      {
-        http.clearTokens();
-      }
+          method: "PUT",
+          body: JSON.stringify(data),
+        },
+      );
+    },
+
+    async logout(): Promise<void> {
+    try {
+        await http.request<void>(
+          "/identity/auth/logout",
+        {
+            method: "POST",
+            credentials: "include",
+        },
+        false,
+      );
+    } finally {
+    http.clearTokens();
+    }
     },
 
     async logoutAll(): Promise<void> 

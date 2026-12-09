@@ -4,6 +4,7 @@ package handler
 import (
 	"context"
 	"crypto/rsa"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/transcandence/campusplusplus/platform/go/httpmw"
@@ -37,7 +38,11 @@ func UserStatusMiddleware(authService *service.AuthService) MiddlewareFunc {
 }
 
 func CustomErrorHandler(c *gin.Context, err error, statusCode int) {
-	problem.Respond(c, statusCode, "validation_failed", err.Error())
+	code := "validation_failed"
+	if statusCode == http.StatusBadRequest {
+		code = "bad_request"
+	}
+	problem.Respond(c, statusCode, code, err.Error())
 }
 
 func respondProblem(c *gin.Context, status int, code, detail string) {

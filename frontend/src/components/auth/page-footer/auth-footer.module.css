@@ -1,7 +1,3 @@
-/* Footer: white in light mode (as in the original design), elevated dark
-   surface in dark mode. 640px = --breakpoint-sm, 1024px = --breakpoint-lg
-   (CSS variables can't be used inside media queries). */
-
 .footer {
   width: 100%;
   padding: var(--spacing-6) var(--spacing-6);

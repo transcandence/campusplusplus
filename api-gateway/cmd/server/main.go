@@ -38,6 +38,7 @@ func main() {
 	protectedProxy := middleware.JwtAuth(publicKey, rateLimitedProxy)
 	metricsProxy := middleware.Metrics(protectedProxy)
 	mux := http.NewServeMux()
+	registerHealthRoutes(mux)
 	mux.Handle("GET /metrics", promhttp.Handler())
 	mux.Handle("/", metricsProxy)
 

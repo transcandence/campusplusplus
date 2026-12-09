@@ -1,14 +1,8 @@
-/* Form-level styles only. Page layout (centering, card) lives in
-   src/app/(auth)/register/page.module.css. Values come from the generated
-   tokens (src/styles/generated/tokens.css); light/dark switches via .dark. */
-
 .form {
   width: 100%;
   min-width: 0;
   font-family: var(--typography-font-family-primary);
 }
-
-/* ---------- Heading ---------- */
 
 .heading {
   margin-bottom: var(--spacing-8);
@@ -31,12 +25,10 @@
   line-height: var(--typography-line-height-normal);
 }
 
-/* ---------- Layout of fields ---------- */
-
 .fields {
   display: flex;
   flex-direction: column;
-  gap: calc(var(--spacing-4) + var(--spacing-1)); /* 20px between groups */
+  gap: calc(var(--spacing-4) + var(--spacing-1));
   width: 100%;
   min-width: 0;
   margin: 0;
@@ -64,8 +56,6 @@
   font-size: var(--typography-font-size-xs);
   line-height: var(--typography-line-height-normal);
 }
-
-/* ---------- Text / password fields ---------- */
 
 .field,
 .selectButton {
@@ -111,7 +101,7 @@
   background: transparent;
   color: var(--color-text-primary);
   font: inherit;
-  font-size: var(--component-input-font-size); /* 16px: no iOS zoom on focus */
+  font-size: var(--component-input-font-size);
   line-height: var(--typography-line-height-normal);
 }
 
@@ -150,7 +140,6 @@
   height: var(--size-icon-md);
 }
 
-/* ---------- Password rules and match feedback ---------- */
 
 .passwordRules {
   display: flex;
@@ -194,8 +183,6 @@
 .feedbackInvalid {
   color: var(--color-status-error-text);
 }
-
-/* ---------- Custom dropdown ---------- */
 
 .selectWrapper {
   position: relative;
@@ -280,8 +267,6 @@
   height: var(--size-icon-sm);
 }
 
-/* ---------- Status messages ---------- */
-
 .errorMessage,
 .successMessage {
   display: flex;
@@ -309,8 +294,6 @@
   width: var(--size-icon-md);
   height: var(--size-icon-md);
 }
-
-/* ---------- Submit ---------- */
 
 .submitButton {
   display: flex;
@@ -345,14 +328,12 @@
   outline-offset: 2px;
 }
 
-/* Stay clearly visible while disabled (the disabled background token equals
-   the card color in dark mode); just dim it like the original design. */
 .submitButton:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.submitButton[aria-busy="true"] {
+.submitButtonLoading {
   cursor: progress;
   opacity: 0.8;
 }
@@ -379,8 +360,6 @@
   }
 }
 
-/* ---------- Footer prompt ---------- */
-
 .loginPrompt {
   margin: var(--spacing-2) 0 0;
   color: var(--color-text-secondary);
@@ -404,25 +383,12 @@
   border-radius: var(--radius-sm);
 }
 
-/* ---------- Responsive / motion ---------- */
-
 @media (max-width: 640px) {
-  .title {
+  /* .title {
     font-size: var(--typography-font-size-xl);
-  }
+  } */
 
   .heading {
     margin-bottom: var(--spacing-6);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .submitButton:hover:not(:disabled),
-  .submitButton:hover:not(:disabled) .submitArrow {
-    transform: none;
-  }
-
-  .spinner {
-    animation-duration: 2s;
   }
 }

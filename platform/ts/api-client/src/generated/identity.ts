@@ -25,7 +25,7 @@ export interface paths {
          *
          *     **Self-service registration is limited to `student` and `guest`.**
          *     Worker accounts — including `housekeeper_operator`, and the other
-         *     staffed roles (`worker`, `staff`, `admin`) — cannot be created here.
+         *     privileged roles (`worker`, `admin`) — cannot be created here.
          *     Cleaning-company operators are provisioned exclusively through the
          *     partner Operators API (`contracts/openapi.public.yaml`). Any other
          *     `userType` returns `422` with code `invalid_role`.
@@ -49,7 +49,8 @@ export interface paths {
         /**
          * Log in with email and password
          * @description Verifies credentials and opens a session. Returns a short-lived access
-         *     token and a long-lived refresh token.
+         *     token in the JSON response and sets a long-lived refresh token in an
+         *     HTTP-only cookie.
          *
          *     Email matching is **case-insensitive** (`Sara@campus.ma` and
          *     `sara@campus.ma` reach the same account).
@@ -75,9 +76,14 @@ export interface paths {
         put?: never;
         /**
          * Exchange a refresh token for new tokens
-         * @description Rotates the refresh token and issues a new access token. The old
-         *     refresh token is invalidated on success; the new refresh token is
-         *     returned in the body and must replace the old one client-side.
+         * @description Rotates the refresh token and issues a new access token.
+         *
+         *     The refresh token is read from an HTTP-only cookie and rotated on
+         *     success. The new refresh token is sent through the `Set-Cookie`
+         *     response header. The old refresh token is invalidated immediately.
+         *
+         *     The client must send requests with credentials enabled so the browser
+         *     includes the refresh cookie.
          *
          *     Failures are intentionally generic: an unknown, expired, revoked, or
          *     reused refresh token, and a refresh for a `pending_verification` or
@@ -152,8 +158,8 @@ export interface paths {
          * Get the current user
          * @description Returns the identity of the user the bearer token belongs to. This is
          *     the endpoint clients call right after login to render the current
-         *     user; it exposes a safe subset of the `users` table (no phone number,
-         *     birthday, gender, nationality, or profile fields).
+         *     user; it exposes a safe subset of the `users` table (no birthday,
+         *     nationality, or password hash).
          */
         get: operations["getMe"];
         /**
@@ -299,12 +305,12 @@ export interface components {
             password: string;
             /**
              * @description Self-registration roles only. Worker accounts (housekeeper
-             *     operators, supervisors, housing managers), staff and admin are
-             *     provisioned by the platform; `worker`, `staff` and `admin` are
+             *     operators, supervisors, housing managers) and admin are
+             *     provisioned by the platform; `worker` and `admin` are
              *     rejected with `422 invalid_role`.
              * @enum {string}
              */
-            userType: "student" | "guest";
+            userType: "student" | "worker";
             /** @description Optional attributes specific to the userType (e.g. affiliation for students). */
             subtypeAttributes?: {
                 [key: string]: unknown;
@@ -346,15 +352,6 @@ export interface components {
              * @example 600
              */
             expiresIn: number;
-            /**
-             * @description Long-lived opaque refresh token (30 days). Rotated on every
-             *     successful `/auth/refresh`; the old token is invalidated
-             *     immediately. The current deployment returns it in the response
-             *     body. Store it in the most restrictive storage available (in a
-             *     browser: `sessionStorage` at most, never `localStorage`; on
-             *     mobile: the OS keychain). Do not log it.
-             */
-            refreshToken: string;
         };
         UserMe: {
             /**
@@ -366,15 +363,22 @@ export interface components {
             email: string;
             firstName: string;
             lastName: string;
+            /** @description Phone number, if set. */
+            phone?: string | null;
+            /**
+             * @description Gender, if set.
+             * @enum {string|null}
+             */
+            gender?: "male" | "female" | "other" | null;
             /** @enum {string} */
             affiliation: "1337" | "ABS" | "FGSES" | "SHBM" | "SAS" | "CC" | "AEM" | "um6p";
             /** @enum {string} */
-            role: "student" | "staff" | "admin" | "guest" | "worker";
+            role: "student" | "admin" | "guest" | "worker";
             /**
              * @description Worker function; present only when `role` is `worker`, null otherwise.
              * @enum {string}
              */
-            workerRole?: "housing_manager" | "housekeeper_supervisor" | "housekeeper_operator";
+            workerRole?: "housing_manager" | "housing_operator" | "housekeeper_supervisor" | "housekeeper_operator";
             /** @enum {string} */
             status: "pending_verification" | "active" | "suspended";
             /**
@@ -399,11 +403,11 @@ export interface components {
             current: boolean;
         };
         /** @enum {string} */
-        UserRole: "student" | "staff" | "admin" | "guest" | "worker";
+        UserRole: "student" | "admin" | "guest" | "worker";
         /** @enum {string} */
         UserStatus: "pending_verification" | "active" | "suspended";
         /** @enum {string} */
-        WorkerRole: "housing_manager" | "housekeeper_supervisor" | "housekeeper_operator";
+        WorkerRole: "housing_manager" | "housing_operator" | "housekeeper_supervisor" | "housekeeper_operator";
         PageMeta: {
             page: number;
             pageSize: number;

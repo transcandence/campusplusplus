@@ -1,0 +1,42 @@
+.about {
+  width: 100%;
+  padding: 6rem var(--spacing-6);
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+}
+
+.content {
+  max-width: 52rem;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.eyebrow {
+  color: var(--core-color-amethyst);
+  font-size: var(--typography-font-size-xs);
+  font-weight: var(--typography-font-weight-bold);
+  letter-spacing: 2px;
+}
+
+.title {
+  margin: var(--spacing-4) 0;
+  font-size: 50px;
+  font-weight: var(--typography-font-weight-bold);
+}
+
+.title span {
+  color: var(--core-color-amethyst);
+}
+
+.description {
+  color: var(--color-text-secondary);
+  font-size: var(--typography-font-size-lg);
+  line-height: var(--typography-line-height-relaxed);
+}
+
+.quote {
+  margin-top: var(--spacing-8);
+  color: var(--core-color-amethyst);
+  font-size: var(--typography-font-size-lg);
+  font-weight: var(--typography-font-weight-semibold);
+}

@@ -1,0 +1,171 @@
+
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { CheckCircle2, LoaderCircle, ArrowRight } from "lucide-react";
+
+import AuthHeader from "@/components/auth/login-header/auth-header";
+import AuthFooter from "@/components/auth/page-footer/auth-footer";
+import { useAuthRedirect } from "@/hooks/use-auth-redirect";
+
+import { housingApi } from "@/lib/auth/api";
+import { ApiError } from "@platform/api-client";
+
+
+import styles from "./page.module.css";
+
+type CleaningSlot = "morning" | "afternoon";
+
+export default function CleaningRequestPage() {
+
+  const [slot, setSlot] = useState<CleaningSlot>("morning");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSubmitted, setIsSubmitted] = useState(false);
+  const [error, setError] = useState("");
+
+  const router = useRouter();
+
+  const { shouldWait } = useAuthRedirect({
+        whenUnauthenticated: "/login",
+    });
+
+  async function handleSubmit() {
+    if (isSubmitting) 
+        return
+    setIsSubmitting(true);
+    setError("");
+
+    try {
+      await housingApi.createCleaningRequest({ slot });
+
+      setIsSubmitted(true);
+      
+    }catch (err) {
+        if (err instanceof ApiError) {
+        switch (err.status) {
+            case 401:
+                setError("Your session has expired. Please log in again.");
+                break;
+
+            case 403:
+                setError("You don't have permission to submit this request.");
+                break;
+
+            case 409:
+                setError(
+                    "You already have a cleaning request for your unit this week, or your stay doesn't allow a new booking."
+                );
+                break;
+
+            case 422:
+                 setError("You need an active stay to book a cleaning request. Please contact the administration.");
+                break;
+            default:
+                setError("Unable to submit your cleaning request. Please try again.");
+                break;
+        }
+        } else {
+        setError("Unable to connect to the server. Please try again.");
+        }
+    }
+    finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  if (shouldWait) {
+    return <main className={styles.container}>Loading...</main>;
+  }
+
+  return (
+    <>
+      <AuthHeader variant="solid" />
+
+      <main className={styles.container}>
+        <div className={styles.header}>
+          <h1>Request Cleaning</h1>
+          <p>Choose your preferred cleaning time for tomorrow.</p>
+        </div>
+
+        <section className={styles.card}>
+          {isSubmitted ? (
+            <div className={styles.successState}>
+              <CheckCircle2 size={48} />
+
+              <h2>Request Submitted!</h2>
+
+              <p>
+                Your cleaning request has been successfully submitted.
+                You can now view its status in your cleaning requests.
+              </p>
+
+              <button
+                type="button"
+                className={styles.submitButton}
+                onClick={() => router.push("/cleaning/requests")}
+              >
+                View My Requests
+                <ArrowRight size={18} />
+              </button>
+            </div>
+          ) : (
+            <>
+              <h2>Select a cleaning slot</h2>
+
+              <div className={styles.slots}>
+                <button
+                  type="button"
+                  className={`${styles.slot} ${
+                    slot === "morning" ? styles.selected : ""
+                  }`}
+                  onClick={() => setSlot("morning")}
+                  disabled={isSubmitting}
+                >
+                  <span>Morning</span>
+                  <small>Morning cleaning slot</small>
+                </button>
+
+                <button
+                  type="button"
+                  className={`${styles.slot} ${
+                    slot === "afternoon" ? styles.selected : ""
+                  }`}
+                  onClick={() => setSlot("afternoon")}
+                  disabled={isSubmitting}
+                >
+                  <span>Afternoon</span>
+                  <small>Afternoon cleaning slot</small>
+                </button>
+              </div>
+
+              {error && (
+                <p role="alert" className={styles.error}>
+                  {error}
+                </p>
+              )}
+
+              <button
+                type="button"
+                className={styles.submitButton}
+                onClick={handleSubmit}
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? (
+                  <>
+                    <LoaderCircle size={18} className={styles.spinner} />
+                    Submitting...
+                  </>
+                ) : (
+                  "Submit Request"
+                )}
+              </button>
+            </>
+          )}
+        </section>
+      </main>
+
+      <AuthFooter />
+    </>
+  );
+}

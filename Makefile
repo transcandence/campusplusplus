@@ -14,6 +14,10 @@ JWT_PUB        := $(SECRETS_DIR)/jwt_public_key.pem
 INTERNAL_TOKEN := $(SECRETS_DIR)/internal_token
 JWT_BITS       ?= 2048
 
+NGINX_CERTS_DIR ?= infra/compose/nginx/certs
+NGINX_CERT      := $(NGINX_CERTS_DIR)/cert.pem
+NGINX_KEY       := $(NGINX_CERTS_DIR)/key.pem
+
 ##@ Documentation
 DOCS_DIR              ?= docs
 DOCS_PORT             ?= 8080
@@ -80,7 +84,7 @@ help:
 	@printf '  make test-service-identity\n'
 	@printf '  make migrate-up-housing\n\n'
 
-secrets: $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN)
+secrets: $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN) $(NGINX_CERT) $(NGINX_KEY)
 
 $(JWT_PRIV):
 	@mkdir -p $(SECRETS_DIR)
@@ -99,8 +103,20 @@ $(INTERNAL_TOKEN):
 	@openssl rand -hex 32 | tr -d '\n' > $@
 	@chmod 600 $@
 
+$(NGINX_KEY):
+	@mkdir -p $(NGINX_CERTS_DIR)
+	@echo "Generating self-signed nginx cert -> $(NGINX_CERTS_DIR)"
+	@openssl req -x509 -newkey rsa:2048 -sha256 -days 365 -nodes \
+		-keyout $(NGINX_KEY) \
+		-out $(NGINX_CERT) \
+		-subj "/CN=localhost"
+	@chmod 644 $(NGINX_CERT)
+	@chmod 600 $(NGINX_KEY)
+
+$(NGINX_CERT): $(NGINX_KEY)
+
 secrets-clean: ## Delete dev keys and the internal token (invalidates issued tokens)
-	rm -f $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN)
+	rm -f $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN) $(NGINX_CERT) $(NGINX_KEY)
 
 ##@ Lifecycle
 build: secrets ## Ensure secrets exist, then build images
