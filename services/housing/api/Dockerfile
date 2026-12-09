@@ -1,5 +1,5 @@
 
-FROM golang:1.25.11-alpine AS builder
+FROM golang:1.26.11-alpine AS builder
 
 ENV GOWORK=off \
     GOTOOLCHAIN=local \
@@ -24,7 +24,11 @@ RUN go build -trimpath -ldflags="-s -w" \
     && go build -trimpath -ldflags="-s -w" \
     -o /out/migrate ./cmd/migrate/main.go \
     && go build -trimpath -ldflags="-s -w" \
-    -o /out/seed ./cmd/seed/
+    -o /out/seed ./cmd/seed/ \
+    && go build -trimpath -ldflags="-s -w" \
+    -o /out/seed-assignments ./cmd/seed-assignments/ \
+    && go build -trimpath -ldflags="-s -w" \
+    -o /out/scheduler ./cmd/scheduler/
 
 
 FROM alpine:3.22 AS runtime

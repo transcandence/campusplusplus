@@ -18,12 +18,17 @@ type CleaningService interface {
 		slot model.CleaningSlot,
 	) (*model.CleaningRequest, error)
 	ListCleaningRequests(ctx context.Context, studentID int64) ([]model.CleaningRequest, error)
+	ListCleaningRequestsForCampus(ctx context.Context, acct model.Account, filter model.CleaningRequestFilter) ([]model.CleaningRequest, error)
 	ListShiftsForOperator(ctx context.Context, operatorID int64, date *time.Time) ([]model.CleaningShift, error)
+	ListShiftsForCampus(ctx context.Context, acct model.Account, filter model.CleaningShiftFilter) ([]model.CleaningShift, error)
 	ListTasksForOperator(ctx context.Context, operatorID int64, filter model.TaskFilter) ([]model.CleaningTask, error)
 	ListTasksForSupervisor(ctx context.Context, acct model.Account, filter model.TaskFilter) ([]model.CleaningTask, error)
 	StartTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
 	CompleteTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
+	SkipTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
 	AssignHousekeeper(ctx context.Context, acct model.Account, userID, residenceID int64) (*model.HousekeeperAssignment, error)
+	ListHousekeeperAssignments(ctx context.Context, acct model.Account, residenceID *int64) ([]model.HousekeeperAssignment, error)
+	DeleteHousekeeperAssignment(ctx context.Context, acct model.Account, assignmentID int64) error
 }
 
 type StayService interface {

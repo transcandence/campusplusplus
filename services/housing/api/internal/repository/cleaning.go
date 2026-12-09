@@ -29,6 +29,33 @@ func (r *CleaningRepository) CreateFromActiveStay(
 	slot model.CleaningSlot,
 	isoYear, isoWeek int,
 ) (*model.CleaningRequest, error) {
+	// The rolling 7-day rule is checked before inserting: a unit cleaned less
+	// than seven days ago stays out of the waiting list entirely.
+	const activeUnitQuery = `
+		SELECT s.dorm_unit_id,
+		       (du.last_cleaned_at IS NOT NULL
+		        AND du.last_cleaned_at > now() - interval '7 days') AS too_soon
+		FROM stays s
+		JOIN dorm_units du ON du.id = s.dorm_unit_id
+		WHERE s.student_id = $1
+		  AND s.status = 'active'
+		LIMIT 1;
+	`
+	var (
+		unitID  int64
+		tooSoon bool
+	)
+	err := r.pool.QueryRow(ctx, activeUnitQuery, studentID).Scan(&unitID, &tooSoon)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, model.ErrNoActiveStay
+		}
+		return nil, fmt.Errorf("load active stay unit: %w", err)
+	}
+	if tooSoon {
+		return nil, model.ErrUnitCleanedRecently
+	}
+
 	const createCleaningRequestQuery = `
 		INSERT INTO cleaning_requests (
 		    dorm_unit_id, student_id, stay_id, scheduled_date, slot, status, year, iso_week
@@ -39,7 +66,8 @@ func (r *CleaningRepository) CreateFromActiveStay(
 		  AND s.status = 'active'
 		LIMIT 1
 		RETURNING id, dorm_unit_id, student_id, stay_id, scheduled_date, slot,
-		          status, year, iso_week, created_at, updated_at;
+		          status, rejection_reason, rejected_at, rejected_by,
+		          year, iso_week, created_at, updated_at;
 	`
 
 	req, err := scanCleaningRequest(r.pool.QueryRow(ctx, createCleaningRequestQuery,
@@ -73,7 +101,8 @@ func (r *CleaningRepository) RejectRequest(
 		 WHERE id = $1
 		   AND status = 'pending'
 		RETURNING id, dorm_unit_id, student_id, stay_id, scheduled_date, slot,
-		          status, year, iso_week, created_at, updated_at;
+		          status, rejection_reason, rejected_at, rejected_by,
+		          year, iso_week, created_at, updated_at;
 	`
 
 	req, err := scanCleaningRequest(r.pool.QueryRow(ctx, rejectQuery, requestID, rejectedBy, reason))
@@ -98,13 +127,101 @@ func (r *CleaningRepository) RejectRequest(
 	return req, nil
 }
 
+// ListRequestsForCampus is the supervisor/manager request view.
+func (r *CleaningRepository) ListRequestsForCampus(
+	ctx context.Context,
+	campusID int64,
+	filter model.CleaningRequestFilter,
+) ([]model.CleaningRequest, error) {
+	const query = `
+		SELECT cr.id, cr.dorm_unit_id, cr.student_id, cr.stay_id,
+		       cr.scheduled_date, cr.slot, cr.status,
+		       cr.rejection_reason, cr.rejected_at, cr.rejected_by,
+		       cr.year, cr.iso_week, cr.created_at, cr.updated_at
+		FROM cleaning_requests cr
+		JOIN dorm_units du ON du.id = cr.dorm_unit_id
+		JOIN floors fl   ON fl.id = du.floor_id
+		JOIN buildings b ON b.id = fl.building_id
+		JOIN residences r ON r.id = b.residence_id
+		WHERE r.campus_id = $1
+		  AND ($2::date IS NULL OR cr.scheduled_date = $2::date)
+		  AND ($3::text IS NULL OR cr.status::text = $3)
+		  AND ($4::bigint IS NULL OR r.id = $4)
+		ORDER BY cr.scheduled_date DESC, cr.id DESC;
+	`
+	rows, err := r.pool.Query(ctx, query, campusID, filter.Date, filter.Status, filter.ResidenceID)
+	if err != nil {
+		return nil, fmt.Errorf("list campus cleaning requests: %w", err)
+	}
+	defer rows.Close()
+
+	requests := make([]model.CleaningRequest, 0)
+	for rows.Next() {
+		var req model.CleaningRequest
+		if err := rows.Scan(
+			&req.ID, &req.DormUnitID, &req.StudentID, &req.StayID,
+			&req.ScheduledDate, &req.Slot, &req.Status,
+			&req.RejectionReason, &req.RejectedAt, &req.RejectedBy,
+			&req.Year, &req.ISOWeek, &req.CreatedAt, &req.UpdatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan campus cleaning request: %w", err)
+		}
+		requests = append(requests, req)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate campus cleaning requests: %w", err)
+	}
+	return requests, nil
+}
+
+// ListShiftsForCampus is the supervisor/manager shift view.
+func (r *CleaningRepository) ListShiftsForCampus(
+	ctx context.Context,
+	campusID int64,
+	filter model.CleaningShiftFilter,
+) ([]model.CleaningShift, error) {
+	const query = `
+		SELECT id, operator_id, supervisor_id, campus_id, residence_id,
+		       shift_date, block::text, start_time::text, end_time::text,
+		       status, created_at, updated_at
+		FROM cleaning_shifts
+		WHERE campus_id = $1
+		  AND ($2::date IS NULL OR shift_date = $2::date)
+		  AND ($3::bigint IS NULL OR residence_id = $3)
+		ORDER BY shift_date DESC, start_time, id;
+	`
+	rows, err := r.pool.Query(ctx, query, campusID, filter.Date, filter.ResidenceID)
+	if err != nil {
+		return nil, fmt.Errorf("list campus cleaning shifts: %w", err)
+	}
+	defer rows.Close()
+
+	shifts := make([]model.CleaningShift, 0)
+	for rows.Next() {
+		var s model.CleaningShift
+		if err := rows.Scan(
+			&s.ID, &s.OperatorID, &s.SupervisorID, &s.CampusID, &s.ResidenceID,
+			&s.ShiftDate, &s.Block, &s.StartTime, &s.EndTime, &s.Status,
+			&s.CreatedAt, &s.UpdatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan campus cleaning shift: %w", err)
+		}
+		shifts = append(shifts, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate campus cleaning shifts: %w", err)
+	}
+	return shifts, nil
+}
+
 func (r *CleaningRepository) ListRequestsByStudent(
 	ctx context.Context,
 	studentID int64,
 ) ([]model.CleaningRequest, error) {
 	const listRequestsByStudentQuery = `
 		SELECT id, dorm_unit_id, student_id, stay_id, scheduled_date, slot,
-		       status, year, iso_week, created_at, updated_at
+		       status, rejection_reason, rejected_at, rejected_by,
+		       year, iso_week, created_at, updated_at
 		FROM cleaning_requests
 		WHERE student_id = $1
 		ORDER BY created_at DESC, id DESC;
@@ -120,8 +237,9 @@ func (r *CleaningRepository) ListRequestsByStudent(
 		var req model.CleaningRequest
 		if err := rows.Scan(
 			&req.ID, &req.DormUnitID, &req.StudentID, &req.StayID,
-			&req.ScheduledDate, &req.Slot, &req.Status, &req.Year, &req.ISOWeek,
-			&req.CreatedAt, &req.UpdatedAt,
+			&req.ScheduledDate, &req.Slot, &req.Status,
+			&req.RejectionReason, &req.RejectedAt, &req.RejectedBy,
+			&req.Year, &req.ISOWeek, &req.CreatedAt, &req.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan cleaning request: %w", err)
 		}
@@ -139,8 +257,8 @@ func (r *CleaningRepository) ListShiftsByOperator(
 	shiftDate time.Time,
 ) ([]model.CleaningShift, error) {
 	const listShiftsByOperatorQuery = `
-		SELECT id, operator_id, supervisor_id, campus_id, shift_date,
-		       start_time::text, end_time::text, status, created_at, updated_at
+		SELECT id, operator_id, supervisor_id, campus_id, residence_id, shift_date,
+		       block::text, start_time::text, end_time::text, status, created_at, updated_at
 		FROM cleaning_shifts
 		WHERE operator_id = $1
 		  AND shift_date = $2::date
@@ -157,8 +275,8 @@ func (r *CleaningRepository) ListShiftsByOperator(
 	for rows.Next() {
 		var s model.CleaningShift
 		if err := rows.Scan(
-			&s.ID, &s.OperatorID, &s.SupervisorID, &s.CampusID,
-			&s.ShiftDate, &s.StartTime, &s.EndTime, &s.Status,
+			&s.ID, &s.OperatorID, &s.SupervisorID, &s.CampusID, &s.ResidenceID,
+			&s.ShiftDate, &s.Block, &s.StartTime, &s.EndTime, &s.Status,
 			&s.CreatedAt, &s.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan cleaning shift: %w", err)
@@ -178,7 +296,10 @@ func (r *CleaningRepository) ListTasksForOperator(
 ) ([]model.CleaningTask, error) {
 	const listTasksForOperatorQuery = `
 		SELECT t.id, t.shift_id, t.dorm_unit_id, t.cleaning_request_id,
-		       t.task_order, t.status, t.started_at, t.completed_at,
+		       t.block::text, t.task_order, t.status,
+		       to_char(t.planned_start_time, 'HH24:MI:SS'),
+		       to_char(t.planned_end_time, 'HH24:MI:SS'),
+		       t.travel_seconds, t.started_at, t.completed_at,
 		       t.actual_duration_seconds, t.notes,
 		       t.created_at, t.updated_at
 		FROM cleaning_tasks t
@@ -202,7 +323,10 @@ func (r *CleaningRepository) ListTasksForSupervisor(
 ) ([]model.CleaningTask, error) {
 	const listTasksForSupervisorQuery = `
 		SELECT t.id, t.shift_id, t.dorm_unit_id, t.cleaning_request_id,
-		       t.task_order, t.status, t.started_at, t.completed_at,
+		       t.block::text, t.task_order, t.status,
+		       to_char(t.planned_start_time, 'HH24:MI:SS'),
+		       to_char(t.planned_end_time, 'HH24:MI:SS'),
+		       t.travel_seconds, t.started_at, t.completed_at,
 		       t.actual_duration_seconds, t.notes,
 		       t.created_at, t.updated_at
 		FROM cleaning_tasks t
@@ -237,7 +361,10 @@ func (r *CleaningRepository) listTasks(
 		var t model.CleaningTask
 		if err := rows.Scan(
 			&t.ID, &t.ShiftID, &t.DormUnitID, &t.CleaningRequestID,
-			&t.TaskOrder, &t.Status, &t.CompletedAt, &t.Notes,
+			&t.Block, &t.TaskOrder, &t.Status,
+			&t.PlannedStartTime, &t.PlannedEndTime, &t.TravelSeconds,
+			&t.StartedAt, &t.CompletedAt,
+			&t.ActualDurationSeconds, &t.Notes,
 			&t.CreatedAt, &t.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan cleaning task: %w", err)
@@ -260,7 +387,10 @@ func (r *CleaningRepository) StartTask(
 		       started_at = now()
 		 WHERE id = $1
 		RETURNING id, shift_id, dorm_unit_id, cleaning_request_id,
-		          task_order, status, started_at, completed_at,
+		          block::text, task_order, status,
+		          to_char(planned_start_time, 'HH24:MI:SS'),
+		          to_char(planned_end_time, 'HH24:MI:SS'),
+		          travel_seconds, started_at, completed_at,
 		          actual_duration_seconds, notes, created_at, updated_at;
 	`
 
@@ -273,7 +403,40 @@ func (r *CleaningRepository) CompleteTask(
 	ctx context.Context,
 	taskID, operatorID int64,
 ) (*model.CleaningTask, error) {
-	const completeTaskUpdateQuery = `
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin task completion: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	task, err := r.loadTaskForUpdate(ctx, tx, taskID, operatorID)
+	if err != nil {
+		return nil, err
+	}
+	if task.Status != model.CleaningTaskStatusInProgress {
+		return nil, model.ErrInvalidTaskTransition
+	}
+
+	updated, err := r.markTaskDone(ctx, tx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.completeCleaning(ctx, tx, task); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit task completion: %w", err)
+	}
+	return updated, nil
+}
+
+// markTaskDone stamps the terminal task columns and returns the updated row.
+func (r *CleaningRepository) markTaskDone(
+	ctx context.Context,
+	tx pgx.Tx,
+	taskID int64,
+) (*model.CleaningTask, error) {
+	const query = `
 		UPDATE cleaning_tasks
 		   SET status = 'done',
 		       completed_at = now(),
@@ -283,12 +446,117 @@ func (r *CleaningRepository) CompleteTask(
 		       END
 		 WHERE id = $1
 		RETURNING id, shift_id, dorm_unit_id, cleaning_request_id,
-		          task_order, status, started_at, completed_at,
+		          block::text, task_order, status,
+		          to_char(planned_start_time, 'HH24:MI:SS'),
+		          to_char(planned_end_time, 'HH24:MI:SS'),
+		          travel_seconds, started_at, completed_at,
 		          actual_duration_seconds, notes, created_at, updated_at;
 	`
-	return r.transitionTask(ctx, taskID, operatorID,
-		model.CleaningTaskStatusInProgress, completeTaskUpdateQuery,
-	)
+	updated, err := scanTask(tx.QueryRow(ctx, query, taskID))
+	if err != nil {
+		return nil, fmt.Errorf("update task status: %w", err)
+	}
+	return updated, nil
+}
+
+// completeCleaning propagates a finished task to its request, unit and shift.
+// A living request becomes completed and the unit remembers when it was last
+// cleaned, which is what drives the rolling 7-day rule and the alpha backlog.
+// A shift becomes completed once it no longer has pending work.
+func (r *CleaningRepository) completeCleaning(
+	ctx context.Context,
+	tx pgx.Tx,
+	task *model.CleaningTask,
+) error {
+	if task.CleaningRequestID != nil {
+		if _, err := tx.Exec(ctx,
+			`UPDATE cleaning_requests
+			    SET status = 'completed'
+			  WHERE id = $1
+			    AND status IN ('pending', 'scheduled')`,
+			*task.CleaningRequestID,
+		); err != nil {
+			return fmt.Errorf("complete cleaning request %d: %w", *task.CleaningRequestID, err)
+		}
+	}
+
+	if _, err := tx.Exec(ctx,
+		`UPDATE dorm_units SET last_cleaned_at = now() WHERE id = $1`,
+		task.DormUnitID,
+	); err != nil {
+		return fmt.Errorf("stamp last cleaned unit %d: %w", task.DormUnitID, err)
+	}
+
+	if _, err := tx.Exec(ctx,
+		`UPDATE cleaning_shifts
+		    SET status = 'completed'
+		  WHERE id = $1
+		    AND NOT EXISTS (
+		        SELECT 1
+		          FROM cleaning_tasks
+		         WHERE shift_id = $1
+		           AND status IN ('pending', 'in_progress')
+		    )`,
+		task.ShiftID,
+	); err != nil {
+		return fmt.Errorf("complete cleaning shift %d: %w", task.ShiftID, err)
+	}
+
+	return nil
+}
+
+// SkipTask marks a task skipped. If the task came from a living request, the
+// request is cancelled so the unit is released for a later booking; the unit is
+// intentionally not stamped as cleaned.
+func (r *CleaningRepository) SkipTask(
+	ctx context.Context,
+	taskID, operatorID int64,
+) (*model.CleaningTask, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin task skip: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	task, err := r.loadTaskForUpdate(ctx, tx, taskID, operatorID)
+	if err != nil {
+		return nil, err
+	}
+	if task.Status != model.CleaningTaskStatusPending &&
+		task.Status != model.CleaningTaskStatusInProgress {
+		return nil, model.ErrInvalidTaskTransition
+	}
+
+	const skipQuery = `
+		UPDATE cleaning_tasks
+		   SET status = 'skipped'
+		 WHERE id = $1
+		RETURNING id, shift_id, dorm_unit_id, cleaning_request_id,
+		          block::text, task_order, status,
+		          to_char(planned_start_time, 'HH24:MI:SS'),
+		          to_char(planned_end_time, 'HH24:MI:SS'),
+		          travel_seconds, started_at, completed_at,
+		          actual_duration_seconds, notes, created_at, updated_at;
+	`
+	updated, err := scanTask(tx.QueryRow(ctx, skipQuery, taskID))
+	if err != nil {
+		return nil, fmt.Errorf("skip task %d: %w", taskID, err)
+	}
+	if task.CleaningRequestID != nil {
+		if _, err := tx.Exec(ctx,
+			`UPDATE cleaning_requests
+			    SET status = 'cancelled'
+			  WHERE id = $1
+			    AND status IN ('pending', 'scheduled')`,
+			*task.CleaningRequestID,
+		); err != nil {
+			return nil, fmt.Errorf("cancel skipped request %d: %w", *task.CleaningRequestID, err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit task skip: %w", err)
+	}
+	return updated, nil
 }
 
 func (r *CleaningRepository) transitionTask(
@@ -302,24 +570,9 @@ func (r *CleaningRepository) transitionTask(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	const getTaskForUpdateQuery = `
-		SELECT t.id, t.shift_id, t.dorm_unit_id, t.cleaning_request_id,
-		       t.task_order, t.status, t.started_at, t.completed_at,
-		       t.actual_duration_seconds, t.notes,
-		       t.created_at, t.updated_at
-		FROM cleaning_tasks t
-		JOIN cleaning_shifts s ON s.id = t.shift_id
-		WHERE t.id = $1
-		  AND s.operator_id = $2
-		FOR UPDATE OF t;
-	`
-
-	task, err := scanTask(tx.QueryRow(ctx, getTaskForUpdateQuery, taskID, operatorID))
+	task, err := r.loadTaskForUpdate(ctx, tx, taskID, operatorID)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, model.ErrTaskNotFound
-		}
-		return nil, fmt.Errorf("load task for transition: %w", err)
+		return nil, err
 	}
 	if task.Status != expectedStatus {
 		return nil, model.ErrInvalidTaskTransition
@@ -333,6 +586,38 @@ func (r *CleaningRepository) transitionTask(
 		return nil, fmt.Errorf("commit task transition: %w", err)
 	}
 	return updated, nil
+}
+
+// loadTaskForUpdate locks one task owned by the operator and returns it with
+// its unit and request identifiers, which the completion path needs.
+func (r *CleaningRepository) loadTaskForUpdate(
+	ctx context.Context,
+	tx pgx.Tx,
+	taskID, operatorID int64,
+) (*model.CleaningTask, error) {
+	const query = `
+		SELECT t.id, t.shift_id, t.dorm_unit_id, t.cleaning_request_id,
+		       t.block::text, t.task_order, t.status,
+		       to_char(t.planned_start_time, 'HH24:MI:SS'),
+		       to_char(t.planned_end_time, 'HH24:MI:SS'),
+		       t.travel_seconds, t.started_at, t.completed_at,
+		       t.actual_duration_seconds, t.notes,
+		       t.created_at, t.updated_at
+		FROM cleaning_tasks t
+		JOIN cleaning_shifts s ON s.id = t.shift_id
+		WHERE t.id = $1
+		  AND s.operator_id = $2
+		FOR UPDATE OF t;
+	`
+
+	task, err := scanTask(tx.QueryRow(ctx, query, taskID, operatorID))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, model.ErrTaskNotFound
+		}
+		return nil, fmt.Errorf("load task for transition: %w", err)
+	}
+	return task, nil
 }
 
 // NOTE: user_id is an Identity user id. CleaningService validates the target
@@ -375,12 +660,70 @@ func (r *CleaningRepository) AssignHousekeeper(
 	return &a, nil
 }
 
+// ListHousekeeperAssignments lists operator assignments for one campus.
+func (r *CleaningRepository) ListHousekeeperAssignments(
+	ctx context.Context,
+	campusID int64,
+	residenceID *int64,
+) ([]model.HousekeeperAssignment, error) {
+	const query = `
+		SELECT ha.id, ha.user_id, ha.residence_id, ha.created_at
+		FROM housekeeper_assignments ha
+		JOIN residences res ON res.id = ha.residence_id
+		WHERE res.campus_id = $1
+		  AND ($2::bigint IS NULL OR ha.residence_id = $2)
+		ORDER BY ha.residence_id, ha.user_id;
+	`
+	rows, err := r.pool.Query(ctx, query, campusID, residenceID)
+	if err != nil {
+		return nil, fmt.Errorf("list housekeeper assignments: %w", err)
+	}
+	defer rows.Close()
+
+	assignments := make([]model.HousekeeperAssignment, 0)
+	for rows.Next() {
+		var a model.HousekeeperAssignment
+		if err := rows.Scan(&a.ID, &a.UserID, &a.ResidenceID, &a.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan housekeeper assignment: %w", err)
+		}
+		assignments = append(assignments, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate housekeeper assignments: %w", err)
+	}
+	return assignments, nil
+}
+
+// DeleteHousekeeperAssignment removes an assignment scoped to the campus.
+func (r *CleaningRepository) DeleteHousekeeperAssignment(
+	ctx context.Context,
+	assignmentID, campusID int64,
+) error {
+	const query = `
+		DELETE FROM housekeeper_assignments ha
+		USING residences res
+		WHERE ha.id = $1
+		  AND res.id = ha.residence_id
+		  AND res.campus_id = $2
+		RETURNING ha.id;
+	`
+	var deleted int64
+	if err := r.pool.QueryRow(ctx, query, assignmentID, campusID).Scan(&deleted); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return model.ErrAssignmentNotFound
+		}
+		return fmt.Errorf("delete housekeeper assignment %d: %w", assignmentID, err)
+	}
+	return nil
+}
+
 func scanCleaningRequest(row pgx.Row) (*model.CleaningRequest, error) {
 	var req model.CleaningRequest
 	err := row.Scan(
 		&req.ID, &req.DormUnitID, &req.StudentID, &req.StayID,
-		&req.ScheduledDate, &req.Slot, &req.Status, &req.Year, &req.ISOWeek,
-		&req.CreatedAt, &req.UpdatedAt,
+		&req.ScheduledDate, &req.Slot, &req.Status,
+		&req.RejectionReason, &req.RejectedAt, &req.RejectedBy,
+		&req.Year, &req.ISOWeek, &req.CreatedAt, &req.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err
@@ -392,7 +735,9 @@ func scanTask(row pgx.Row) (*model.CleaningTask, error) {
 	var t model.CleaningTask
 	err := row.Scan(
 		&t.ID, &t.ShiftID, &t.DormUnitID, &t.CleaningRequestID,
-		&t.TaskOrder, &t.Status, &t.StartedAt, &t.CompletedAt,
+		&t.Block, &t.TaskOrder, &t.Status,
+		&t.PlannedStartTime, &t.PlannedEndTime, &t.TravelSeconds,
+		&t.StartedAt, &t.CompletedAt,
 		&t.ActualDurationSeconds, &t.Notes,
 		&t.CreatedAt, &t.UpdatedAt,
 	)
@@ -406,7 +751,9 @@ func mapCleaningRequestError(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
 		switch {
-		case pgErr.Code == "23505" && pgErr.ConstraintName == "uq_unit_weekly_cleaning_quota":
+		case pgErr.Code == "23505" &&
+			(pgErr.ConstraintName == "uq_unit_one_live_request" ||
+				pgErr.ConstraintName == "uq_unit_weekly_cleaning_quota"):
 			return model.ErrWeeklyQuotaExceeded
 		case pgErr.Code == "23514" || strings.HasPrefix(pgErr.Code, "22"):
 			return model.ErrInvalidInput

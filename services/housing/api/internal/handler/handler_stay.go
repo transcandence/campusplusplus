@@ -110,14 +110,15 @@ func (h *HousingHandler) LookupHousingUser(c *gin.Context, params LookupHousingU
 	}
 
 	c.JSON(http.StatusOK, HousingUserLookup{
-		Id:        user.ID,
-		Email:     openapi_types.Email(user.Email),
-		FirstName: user.FirstName,
-		LastName:  user.LastName,
-		Role:      HousingUserLookupRole(user.Role),
-		CampusId:  user.CampusID,
-		Status:    user.Status,
-		Gender:    user.Gender,
+		Id:         user.ID,
+		Email:      openapi_types.Email(user.Email),
+		FirstName:  user.FirstName,
+		LastName:   user.LastName,
+		Role:       HousingUserLookupRole(user.Role),
+		WorkerRole: user.WorkerRole,
+		CampusId:   user.CampusID,
+		Status:     user.Status,
+		Gender:     user.Gender,
 	})
 }
 

@@ -1,0 +1,7 @@
+package: handler
+generate:
+  - types
+  - gin-server
+
+compatibility:
+  enable-auth-scopes-on-context: true
