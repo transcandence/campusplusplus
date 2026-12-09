@@ -35,15 +35,13 @@ func (a Account) CanReadInventory() bool {
 func (a Account) CanManageStays() bool { return a.IsHousingManager() }
 
 func (a Account) CanLookupHousingUsers() bool {
-	return a.IsHousingManager() || a.IsHousingOperator()
+	return a.IsHousingManager() || a.IsHousingOperator() || a.IsHousekeeperSupervisor()
 }
 
 func (a Account) CanCheckInOut() bool {
 	return a.IsHousingManager() || a.IsHousingOperator()
 }
 
-// RequireCampus rejects accounts that have no campus scope. A zero campus
-// must never be interpreted as "all campuses".
 func (a Account) RequireCampus() error {
 	if a.CampusID <= 0 {
 		return Forbidden("account has no campus scope")

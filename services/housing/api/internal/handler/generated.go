@@ -138,6 +138,7 @@ func (e DormUnitType) Valid() bool {
 const (
 	Guest   HousingUserLookupRole = "guest"
 	Student HousingUserLookupRole = "student"
+	Worker  HousingUserLookupRole = "worker"
 )
 
 // Valid indicates whether the value is a known member of the HousingUserLookupRole enum.
@@ -146,6 +147,8 @@ func (e HousingUserLookupRole) Valid() bool {
 	case Guest:
 		return true
 	case Student:
+		return true
+	case Worker:
 		return true
 	default:
 		return false
@@ -384,6 +387,9 @@ type HousingUserLookup struct {
 	LastName string                `json:"lastName"`
 	Role     HousingUserLookupRole `json:"role"`
 	Status   string                `json:"status"`
+
+	// WorkerRole Worker role when role=worker; empty string otherwise.
+	WorkerRole string `json:"workerRole"`
 }
 
 // HousingUserLookupRole defines model for HousingUserLookup.Role.
@@ -643,7 +649,7 @@ type ServerInterface interface {
 	// CheckOutStay Check a student out
 	// (POST /housing/stays/{stayId}/check-out)
 	CheckOutStay(c *gin.Context, stayId int64)
-	// LookupHousingUser Lookup a student or guest by email
+	// LookupHousingUser Lookup a user by email
 	// (GET /housing/users/lookup)
 	LookupHousingUser(c *gin.Context, params LookupHousingUserParams)
 }

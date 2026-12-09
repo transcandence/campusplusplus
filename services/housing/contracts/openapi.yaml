@@ -148,11 +148,12 @@ paths:
     get:
       tags: [Stays]
       operationId: lookupHousingUser
-      summary: Lookup a student or guest by email
+      summary: Lookup a user by email
       description: |
-        Returns a student or guest Identity account by exact email match.
-        Used by housing managers/operators when assigning or checking in a stay.
-        Requires housing manager or housing operator role.
+        Returns an Identity account by exact email match.
+
+        - Housing manager/operator: can lookup `student` or `guest` (same campus).
+        - Housekeeper supervisor: can lookup active `housekeeper_operator` workers (same campus).
       security:
         - bearerAuth: []
       parameters:
@@ -1060,7 +1061,18 @@ components:
 
     HousingUserLookup:
       type: object
-      required: [id, email, firstName, lastName, role, campusId, status, gender]
+      required:
+        [
+          id,
+          email,
+          firstName,
+          lastName,
+          role,
+          workerRole,
+          campusId,
+          status,
+          gender,
+        ]
       properties:
         id:
           type: integer
@@ -1074,7 +1086,10 @@ components:
           type: string
         role:
           type: string
-          enum: [student, guest]
+          enum: [student, guest, worker]
+        workerRole:
+          type: string
+          description: Worker role when role=worker; empty string otherwise.
         campusId:
           type: integer
           format: int64
