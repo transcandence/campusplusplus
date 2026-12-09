@@ -234,16 +234,25 @@ main() {
   fi
 }
 
-# Redirect the whole script through tee once. Process substitution (not a
-# pipe) keeps main in this shell so HARD/SOFT survive; the trailing `wait`
-# stops the "Output saved" line from racing ahead of tee's own writes.
-exec > >(tee "$OUT") 2>&1
-TEE_PID=$!
+# Stream through tee, with main in a subshell so the counters have to be handed
+# back out of band. Waiting on a process substitution would deadlock: tee reads
+# until this shell closes stdout, which it never does while waiting for tee.
+STATS=$(mktemp)
+trap 'rm -f "$STATS"' EXIT
 
-main
+( main; printf '%s %s\n' "$HARD" "$SOFT" > "$STATS" ) 2>&1 | tee "$OUT"
 
 echo "Output saved to $OUT"
-wait "$TEE_PID" 2>/dev/null || true
+
+# Empty STATS means main exited early (die / preflight failure): treat it as a
+# setup error rather than a clean pass.
+if [ -s "$STATS" ]; then
+  read -r HARD SOFT < "$STATS"
+else
+  echo "RESULT: ERROR (audit did not complete)"
+  exit 2
+fi
+rm -f "$STATS"
 
 if [ "$HARD" -gt 0 ]; then exit 1; fi
 if [ "$STRICT" = 1 ] && [ "$SOFT" -gt 0 ]; then exit 1; fi
