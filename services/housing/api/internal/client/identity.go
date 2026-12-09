@@ -87,14 +87,15 @@ func (c *Identity) LookupByEmail(ctx context.Context, email string) (*model.Dire
 		return nil, model.ErrStudentNotFound
 	}
 	return &model.DirectoryUserProfile{
-		ID:        resp.GetId(),
-		Email:     resp.GetEmail(),
-		FirstName: resp.GetFirstName(),
-		LastName:  resp.GetLastName(),
-		Role:      resp.GetRole(),
-		CampusID:  resp.GetCampusId(),
-		Status:    resp.GetStatus(),
-		Gender:    resp.GetGender(),
+		ID:         resp.GetId(),
+		Email:      resp.GetEmail(),
+		FirstName:  resp.GetFirstName(),
+		LastName:   resp.GetLastName(),
+		Role:       resp.GetRole(),
+		WorkerRole: resp.GetWorkerRole(),
+		CampusID:   resp.GetCampusId(),
+		Status:     resp.GetStatus(),
+		Gender:     resp.GetGender(),
 	}, nil
 }
 
