@@ -1,4 +1,3 @@
-// Package proxy provides functionality for proxy.
 package proxy
 
 import (
