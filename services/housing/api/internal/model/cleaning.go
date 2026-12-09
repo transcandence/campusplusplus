@@ -21,17 +21,34 @@ func (s CleaningSlot) Valid() bool {
 }
 
 type CleaningRequest struct {
-	ID            int64
-	DormUnitID    int64
-	StudentID     int64
-	StayID        int64
-	ScheduledDate time.Time
-	Slot          CleaningSlot
-	Status        string
-	Year          int
-	ISOWeek       int
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	ID              int64
+	DormUnitID      int64
+	StudentID       int64
+	StayID          int64
+	ScheduledDate   time.Time
+	Slot            CleaningSlot
+	Status          string
+	RejectionReason *string
+	RejectedAt      *time.Time
+	RejectedBy      *int64
+	Year            int
+	ISOWeek         int
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+// CleaningRequestFilter is the supervisor/manager request list filter. The
+// campus scope is enforced by the service, not supplied by the client.
+type CleaningRequestFilter struct {
+	Date        *time.Time
+	Status      *string
+	ResidenceID *int64
+}
+
+// CleaningShiftFilter is the supervisor/manager shift list filter.
+type CleaningShiftFilter struct {
+	Date        *time.Time
+	ResidenceID *int64
 }
 
 type CleaningShift struct {
@@ -39,7 +56,9 @@ type CleaningShift struct {
 	OperatorID   int64
 	SupervisorID int64
 	CampusID     int64
+	ResidenceID  int64
 	ShiftDate    time.Time
+	Block        string
 	StartTime    string
 	EndTime      string
 	Status       string
@@ -52,8 +71,12 @@ type CleaningTask struct {
 	ShiftID               int64
 	DormUnitID            int64
 	CleaningRequestID     *int64
+	Block                 string
 	TaskOrder             int
 	Status                string
+	PlannedStartTime      *string
+	PlannedEndTime        *string
+	TravelSeconds         int
 	StartedAt             *time.Time
 	CompletedAt           *time.Time
 	ActualDurationSeconds *int
@@ -81,6 +104,10 @@ const (
 	CleaningRequestStatusCompleted = "completed"
 	CleaningRequestStatusCancelled = "cancelled"
 	CleaningRequestStatusRejected  = "rejected"
+
+	CleaningShiftStatusPlanned    = "planned"
+	CleaningShiftStatusInProgress = "in_progress"
+	CleaningShiftStatusCompleted  = "completed"
 
 	CleaningTaskStatusPending    = "pending"
 	CleaningTaskStatusInProgress = "in_progress"

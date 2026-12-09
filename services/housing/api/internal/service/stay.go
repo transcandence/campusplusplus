@@ -90,7 +90,7 @@ func (s *Stays) GetMyStay(ctx context.Context, acct model.Account) (*model.Stay,
 
 func (s *Stays) LookupUserByEmail(ctx context.Context, acct model.Account, email string) (*model.DirectoryUserProfile, error) {
 	if !acct.CanLookupHousingUsers() {
-		return nil, model.Forbidden("housing manager or housing operator only")
+		return nil, model.Forbidden("housing manager, housing operator, or housekeeper supervisor only")
 	}
 	if err := acct.RequireCampus(); err != nil {
 		return nil, err
@@ -108,7 +108,7 @@ func (s *Stays) LookupUserByEmail(ctx context.Context, acct model.Account, email
 	if err != nil {
 		switch {
 		case errors.Is(err, model.ErrStudentNotFound):
-			return nil, model.NotFound("user_not_found", "no student or guest with this email")
+			return nil, model.NotFound("user_not_found", "no matching user found")
 		case errors.Is(err, model.ErrDirectoryUnavailable), errors.Is(err, model.ErrDirectoryMisconfigured):
 			return nil, model.Unavailable("identity_unavailable", "cannot look up the user right now")
 		default:
@@ -116,11 +116,23 @@ func (s *Stays) LookupUserByEmail(ctx context.Context, acct model.Account, email
 		}
 	}
 
-	if user.Role != "student" && user.Role != "guest" {
-		return nil, model.NotFound("user_not_found", "no student or guest with this email")
-	}
 	if user.CampusID != acct.CampusID {
-		return nil, model.NotFound("user_not_found", "no student or guest with this email")
+		return nil, model.NotFound("user_not_found", "no matching user found")
+	}
+
+	allowed := false
+	switch {
+	case acct.IsHousingManager() || acct.IsHousingOperator():
+		allowed = user.Role == "student" || user.Role == "guest"
+	case acct.IsHousekeeperSupervisor():
+		allowed = user.Role == "worker" &&
+			user.WorkerRole == "housekeeper_operator" &&
+			user.Status == "active"
+	default:
+		return nil, model.Forbidden("housing manager, housing operator, or housekeeper supervisor only")
+	}
+	if !allowed {
+		return nil, model.NotFound("user_not_found", "no matching user found")
 	}
 
 	return user, nil

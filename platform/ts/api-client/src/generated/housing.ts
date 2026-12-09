@@ -45,10 +45,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Lookup a student or guest by email
-         * @description Returns a student or guest Identity account by exact email match.
-         *     Used by housing managers/operators when assigning or checking in a stay.
-         *     Requires housing manager or housing operator role.
+         * Lookup a user by email
+         * @description Returns an Identity account by exact email match.
+         *
+         *     - Housing manager/operator: can lookup `student` or `guest` (same campus).
+         *     - Housekeeper supervisor: can lookup active `housekeeper_operator` workers (same campus).
          */
         get: operations["lookupHousingUser"];
         put?: never;
@@ -94,8 +95,10 @@ export interface paths {
          * @description Transitions a stay `planned → active` (the student physically arrived).
          *     Stamps `checkedInBy` + `checkedInAt`. Re-checks unit capacity, the
          *     single-active-stay invariant, and that the student is still an active
-         *     Identity user on the unit's campus. Performed by a housing manager or
-         *     housing operator.
+         *     Identity user on the unit's campus. Performed by a housing manager.
+         *     Stamps `checkedInBy` + `checkedInAt`. Re-checks unit capacity, the
+         *     single-active-stay invariant, and that the student is still an active
+         *     Identity user on the unit's campus. Performed by a housing manager.
          */
         post: operations["checkInStay"];
         delete?: never;
@@ -176,15 +179,23 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List cleaning requests for the campus
+         * @description Supervisor/manager view of requests. Filter by execution date, status
+         *     and residence. The caller's campus is always enforced.
+         */
+        get: operations["listCleaningRequests"];
         put?: never;
         /**
          * Book a next-day cleaning
          * @description Books a cleaning of the caller's assigned unit. Enforces: the caller
-         *     has an `active` stay, `scheduledDate` is strictly **tomorrow**, `slot`
-         *     is `morning` or `afternoon`, and at most **one request per unit per
-         *     week** (tracked via `year` + `isoWeek`). `dormUnitId` is derived from
-         *     the caller's active stay.
+         *     has an `active` stay, the request is made between **20:00 and 23:59**
+         *     in the campus timezone, `scheduledDate` is strictly **tomorrow**, `slot`
+         *     is `morning` or `afternoon`, the target date is **not Sunday** (Sunday
+         *     is common-only), the unit has **not been cleaned in the last 7 days**,
+         *     and it has **no other live request** (pending or scheduled).
+         *     `dormUnitId` is derived from the caller's active stay. `year` +
+         *     `isoWeek` are kept for reporting only.
          */
         post: operations["createCleaningRequest"];
         delete?: never;
@@ -226,6 +237,26 @@ export interface paths {
          *     `date` (defaults to today).
          */
         get: operations["listMyShifts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/housing/shifts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List cleaning shifts for the campus
+         * @description Supervisor/manager view of shifts. `date` defaults to today.
+         */
+        get: operations["listShifts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -295,6 +326,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/housing/cleaning-tasks/{taskId}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Skip a cleaning task
+         * @description Operator-only. Marks the task `skipped`. A linked request becomes
+         *     `cancelled` so the unit can be booked again before the 7-day window.
+         */
+        post: operations["skipCleaningTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/housing/residences": {
         parameters: {
             query?: never;
@@ -345,7 +397,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List operator assignments
+         * @description Supervisor/manager view. Scoped to the caller's campus, optionally
+         *     filtered by residence.
+         */
+        get: operations["listHousekeeperAssignments"];
         put?: never;
         /**
          * Assign an operator to a residence
@@ -358,6 +415,27 @@ export interface paths {
          */
         post: operations["assignHousekeeper"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/housing/housekeeper-assignments/{assignmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove an operator assignment
+         * @description Housing manager only. The assignment must belong to a residence in the
+         *     caller's campus.
+         */
+        delete: operations["deleteHousekeeperAssignment"];
         options?: never;
         head?: never;
         patch?: never;
@@ -434,7 +512,9 @@ export interface components {
             firstName: string;
             lastName: string;
             /** @enum {string} */
-            role: "student" | "guest";
+            role: "student" | "guest" | "worker";
+            /** @description Worker role when role=worker; empty string otherwise. */
+            workerRole: string;
             /** Format: int64 */
             campusId: number;
             status: string;
@@ -541,8 +621,14 @@ export interface components {
             scheduledDate: string;
             slot: components["schemas"]["CleaningSlot"];
             status: components["schemas"]["CleaningRequestStatus"];
+            /** @description Why the scheduler rejected the request, when applicable. */
+            rejectionReason?: string | null;
+            /** Format: date-time */
+            rejectedAt?: string | null;
+            /** Format: int64 */
+            rejectedBy?: number | null;
             year: number;
-            /** @description ISO week number (1–53) for the weekly quota. */
+            /** @description ISO week number (1–53), kept for reporting. */
             isoWeek: number;
             /** Format: date-time */
             createdAt: string;
@@ -552,8 +638,9 @@ export interface components {
         CleaningRequestInput: {
             /**
              * Format: date
-             * @description Must be tomorrow. If omitted, defaults to tomorrow. `dormUnitId`
-             *     is always derived from the caller's active stay.
+             * @description Must be tomorrow. If omitted, defaults to tomorrow. The request
+             *     itself is only accepted between 20:00 and 23:59 local time.
+             *     `dormUnitId` is always derived from the caller's active stay.
              */
             scheduledDate?: string;
             slot: components["schemas"]["CleaningSlot"];
@@ -567,11 +654,14 @@ export interface components {
             supervisorId: number;
             /** Format: int64 */
             campusId: number;
+            /** Format: int64 */
+            residenceId: number;
             /** Format: date */
             shiftDate: string;
+            block: components["schemas"]["CleaningSlot"];
             /** @example 08:00:00 */
             startTime: string;
-            /** @example 17:00:00 */
+            /** @example 12:00:00 */
             endTime: string;
             status: components["schemas"]["CleaningShiftStatus"];
             /** Format: date-time */
@@ -591,8 +681,21 @@ export interface components {
              * @description Null for common-area tasks.
              */
             cleaningRequestId?: number | null;
+            block: components["schemas"]["CleaningSlot"];
             taskOrder: number;
             status: components["schemas"]["CleaningTaskStatus"];
+            /**
+             * @description Planned start inside the block.
+             * @example 08:00:00
+             */
+            plannedStartTime?: string | null;
+            /**
+             * @description Planned end inside the block.
+             * @example 08:30:00
+             */
+            plannedEndTime?: string | null;
+            /** @description Estimated walking time before this task. */
+            travelSeconds: number;
             /**
              * Format: date-time
              * @description When the operator moved the task to `in_progress`.
@@ -936,6 +1039,33 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    listCleaningRequests: {
+        parameters: {
+            query?: {
+                date?: string;
+                status?: components["schemas"]["CleaningRequestStatus"];
+                residenceId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cleaning requests for the campus. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleaningRequest"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     createCleaningRequest: {
         parameters: {
             query?: never;
@@ -1000,6 +1130,32 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The operator's shifts. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleaningShift"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listShifts: {
+        parameters: {
+            query?: {
+                date?: string;
+                residenceId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cleaning shifts for the campus. */
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["RequestId"];
@@ -1094,6 +1250,33 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    skipCleaningTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Task is now `skipped`. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleaningTask"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     listResidences: {
         parameters: {
             query?: {
@@ -1148,6 +1331,31 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
+    listHousekeeperAssignments: {
+        parameters: {
+            query?: {
+                residenceId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operator assignments. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HousekeeperAssignment"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     assignHousekeeper: {
         parameters: {
             query?: never;
@@ -1176,6 +1384,29 @@ export interface operations {
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    deleteHousekeeperAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Assignment removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     healthz: {

@@ -3,7 +3,6 @@ package model
 
 import (
 	"errors"
-	"net/http"
 )
 
 var (
@@ -74,13 +73,4 @@ type FieldError struct {
 	Field   string `json:"field"`
 	Code    string `json:"code"`
 	Message string `json:"message,omitempty"`
-}
-
-func NewProblem(status int, code string) Problem {
-	return Problem{
-		Type:   "about:blank",
-		Title:  http.StatusText(status),
-		Status: status,
-		Code:   code,
-	}
 }
