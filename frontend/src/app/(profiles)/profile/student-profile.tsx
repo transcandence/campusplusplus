@@ -16,10 +16,9 @@ import {
   UserRound,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { identityApi } from "../../../lib/auth/api";
 import { useAuth } from "@/providers/auth-provider";
 import styles from "./student-profile.module.css";
-import { housingApi } from "@/lib/auth/api";
+import { identityApi, housingApi } from "@/lib/auth/api";
 import { ApiError } from "@platform/api-client";
 
 
@@ -39,9 +38,6 @@ export default function StudentProfile(){
 
   const router = useRouter();
   const { user, isLoading, updateUser } = useAuth();
-
-  const isHousingworker = user?.role === "worker" &&
-  user?.workerRole === "housing_manager" || user?.workerRole === "housing_operator";
 
   const [stay, setStay] = useState<Stay | null>(null);
   const [stayError, setStayError] = useState<string | null>(null);
@@ -183,8 +179,7 @@ export default function StudentProfile(){
   }
   if (!user) 
     return null;
-
-  if (isHousingworker) {
+  if (user.role !== "student") {
   return (
     <div className={styles.page}>
       <div className={styles.container}>
@@ -195,10 +190,25 @@ export default function StudentProfile(){
           <button
             type="button"
             onClick={() => {
-            if (user.workerRole === "housing_manager") {
-              router.push("/housingmanager");
-            } else if (user.workerRole === "housing_operator") {
-              router.push("/housekeeper");
+              if (user.role === "worker") {
+                switch (user.workerRole) {
+                  case "housing_manager":
+                    router.push("/housingmanager");
+                    break;
+                  case "housing_operator":
+                    router.push("/housingoperator");
+                    break;
+                  case "housekeeper_supervisor":
+                    router.push("/housekeepersupervisor");
+                    break;
+                  case "housekeeper_operator":
+                    router.push("/housekeeper");
+                    break;
+                  default:
+                    router.push("/login");
+                }
+              } else {
+                router.push("/login");
               }
             }}
           >
@@ -207,8 +217,8 @@ export default function StudentProfile(){
         </section>
       </div>
     </div>
-    );
-  }
+  );
+}
 
   const fullName = `${user.firstName} ${user.lastName}`;
 

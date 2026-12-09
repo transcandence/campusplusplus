@@ -15,6 +15,7 @@ export interface paths {
          * List stays
          * @description Lists stays with optional filters. Managers and supervisors use this
          *     as the occupancy board; `?status=planned` is the check-in queue.
+         *     Housing operators may also list/read stays for check-in/check-out.
          */
         get: operations["listStays"];
         put?: never;
@@ -46,8 +47,8 @@ export interface paths {
         /**
          * Lookup a student or guest by email
          * @description Returns a student or guest Identity account by exact email match.
-         *     Used by housing managers when assigning a stay.
-         *     Requires housing manager role.
+         *     Used by housing managers/operators when assigning or checking in a stay.
+         *     Requires housing manager or housing operator role.
          */
         get: operations["lookupHousingUser"];
         put?: never;
@@ -67,8 +68,8 @@ export interface paths {
         };
         /**
          * Get one stay
-         * @description Returns one stay. A student may only read their own stay; managers
-         *     and supervisors may read any.
+         * @description Returns one stay. A student may only read their own stay; managers,
+         *     housing operators, and supervisors may read any.
          */
         get: operations["getStay"];
         put?: never;
@@ -93,7 +94,8 @@ export interface paths {
          * @description Transitions a stay `planned → active` (the student physically arrived).
          *     Stamps `checkedInBy` + `checkedInAt`. Re-checks unit capacity, the
          *     single-active-stay invariant, and that the student is still an active
-         *     Identity user on the unit's campus. Performed by a housing manager.
+         *     Identity user on the unit's campus. Performed by a housing manager or
+         *     housing operator.
          */
         post: operations["checkInStay"];
         delete?: never;
@@ -116,7 +118,7 @@ export interface paths {
          * @description Transitions a stay `active → ended` (physical departure). Stamps
          *     `checkedOutBy` + `checkedOutAt`. A stay does **not** auto-end when
          *     `endDate` passes — it stays `active` until this is called. Performed
-         *     by a housing manager.
+         *     by a housing manager or housing operator.
          */
         post: operations["checkOutStay"];
         delete?: never;
