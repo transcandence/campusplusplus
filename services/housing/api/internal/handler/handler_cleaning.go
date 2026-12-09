@@ -253,7 +253,7 @@ func (h *HousingHandler) ListCleaningTasks(c *gin.Context, params ListCleaningTa
 	var status *string
 	if params.Status != nil {
 		switch *params.Status {
-		case Pending, InProgress, Done, Skipped:
+		case CleaningTaskStatusPending, CleaningTaskStatusInProgress, CleaningTaskStatusDone, CleaningTaskStatusSkipped:
 			s := string(*params.Status)
 			status = &s
 		default:
