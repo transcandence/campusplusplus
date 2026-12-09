@@ -22,6 +22,7 @@ export default function HousingOperatorPage() {
   const [stayError, setStayError] = useState("");
   const [stayLoading, setStayLoading] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
 
   const { shouldWait } = useAuthRedirect({
   requiredWorkerRole: "housing_operator",
@@ -33,6 +34,7 @@ export default function HousingOperatorPage() {
   const displayedStay = stay;
 
   function resetStudentData() {
+    setSuccessMessage("");
     setStudent(null);
     setStay(null);
     setError("");
@@ -104,6 +106,7 @@ export default function HousingOperatorPage() {
         return;
 
     setActionError("");
+    setSuccessMessage("");
 
     try {
       setActionLoading(true);
@@ -136,6 +139,12 @@ export default function HousingOperatorPage() {
           <p className={styles.description}>
             Find a student and manage their stay.
           </p>
+
+          {successMessage && (
+            <p className={styles.success} role="status">
+                {successMessage}
+            </p>    
+            )}
 
           <section className={styles.card}>
             <h2 className={styles.sectionTitle}>Find a student</h2>

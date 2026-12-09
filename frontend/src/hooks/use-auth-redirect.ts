@@ -21,6 +21,13 @@ export function useAuthRedirect({
   const router = useRouter();
   const { user, isAuthenticated, isLoading } = useAuth();
 
+  console.log("AUTH DEBUG:", {
+  isLoading,
+  isAuthenticated,
+  user,
+  role: user?.role,
+  workerRole: user?.workerRole,
+  });
   useEffect(() => {
     if (isLoading) 
       return;

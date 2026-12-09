@@ -157,6 +157,13 @@ func run() error {
 			WorkerRole: strPtr("housekeeper_supervisor"), Gender: "other",
 			Password: "Supervisor@123456",
 		},
+		{
+			FirstName: "Ahmed", LastName: "Sefrioui",
+			Email: "housing@campus.ma", Phone: "+212600000006",
+			Affiliation: "um6p", Role: "worker",
+			WorkerRole: strPtr("housing_operator"), Gender: "other",
+			Password: "housing@123456",
+		},
 	}
 
 	log.Println("Seeding named identity users...")
