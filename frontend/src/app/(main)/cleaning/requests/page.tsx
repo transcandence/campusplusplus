@@ -10,6 +10,8 @@ import AuthFooter from "@/components/auth/page-footer/auth-footer";
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 import { housingApi } from "@/lib/auth/api";
 import { ApiError } from "@platform/api-client";
+import { useAuth } from "@/providers/auth-provider";
+import { useRouter } from "next/navigation";
 
 
 import styles from "./page.module.css";
@@ -19,16 +21,18 @@ type CleaningRequest = Awaited<ReturnType<typeof housingApi.listMyCleaningReques
 
 export default function CleaningRequestsPage() {
  
+    const { user, isLoading } = useAuth();
     const [requests, setRequests] = useState<CleaningRequest[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const router = useRouter();
 
     const { shouldWait } = useAuthRedirect({
         whenUnauthenticated: "/login",
     });
     
     useEffect(() => {
-    if (shouldWait) 
+    if (shouldWait || isLoading || !user || user.role !== "student") 
         return;
 
     let cancelled = false;
@@ -73,11 +77,54 @@ export default function CleaningRequestsPage() {
     return () => {
         cancelled = true;
     };
-    }, [shouldWait]);
+    }, [shouldWait, isLoading, user]);
 
-    if (shouldWait || loading) 
+    if (shouldWait || isLoading) 
     {
         return <p className={styles.message}>Loading...</p>;
+    }
+
+    if (!user) {
+        return null;
+    }
+
+    if (user.role !== "student") {
+    return (
+        <main className={styles.container}>
+        <section className={styles.emptyState}>
+            <h1>Access Denied</h1>
+            <p>Only students can view their cleaning requests.</p>
+            <button
+            type="button"
+            className={styles.emptyButton}
+            onClick={() => {
+                if (user.role === "worker") {
+                switch (user.workerRole) {
+                    case "housing_manager":
+                    router.push("/housingmanager");
+                    break;
+                    case "housing_operator":
+                    router.push("/housingoperator");
+                    break;
+                    case "housekeeper_supervisor":
+                    router.push("/housekeepersupervisor");
+                    break;
+                    case "housekeeper_operator":
+                    router.push("/housekeeper");
+                    break;
+                    default:
+                    router.push("/login");
+                }
+                } else {
+                router.push("/login");
+                }
+            }}
+            >
+            Back to Your Dashboard
+            </button>
+        </section>
+        </main>
+    );
     }
 
   return (

@@ -11,6 +11,7 @@ import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 
 import { housingApi } from "@/lib/auth/api";
 import { ApiError } from "@platform/api-client";
+import { useAuth } from "@/providers/auth-provider";
 
 
 import styles from "./page.module.css";
@@ -18,7 +19,9 @@ import styles from "./page.module.css";
 type CleaningSlot = "morning" | "afternoon";
 
 export default function CleaningRequestPage() {
-
+    
+    
+  const { user, isLoading } = useAuth();
   const [slot, setSlot] = useState<CleaningSlot>("morning");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -74,9 +77,53 @@ export default function CleaningRequestPage() {
     }
   }
 
-  if (shouldWait) {
-    return <main className={styles.container}>Loading...</main>;
-  }
+    if (shouldWait || isLoading) {
+        return <main className={styles.container}>Loading...</main>;
+    }
+  
+    if (!user) {
+            return null;
+    }
+
+    if (user.role !== "student") {
+    return (
+        <main className={styles.container}>
+        <section className={styles.card}>
+            <h1>Access Denied</h1>
+            <p>Only students can submit cleaning requests.</p>
+
+            <button
+            type="button"
+            className={styles.submitButton}
+            onClick={() => {
+                if (user.role === "worker") {
+                switch (user.workerRole) {
+                    case "housing_manager":
+                        router.push("/housingmanager");
+                    break;
+                    case "housing_operator":
+                        router.push("/housingoperator");
+                    break;
+                    case "housekeeper_supervisor":
+                        router.push("/housekeepersupervisor");
+                    break;
+                    case "housekeeper_operator":
+                        router.push("/housekeeper");
+                    break;
+                    default:
+                    router.push("/login");
+                }
+                } else {
+                router.push("/login");
+                }
+            }}
+            >
+            Back to Your Dashboard
+            </button>
+        </section>
+        </main>
+    );
+    }
 
   return (
     <>
