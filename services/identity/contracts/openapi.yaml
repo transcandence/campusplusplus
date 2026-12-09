@@ -508,7 +508,16 @@ paths:
           required: false
           schema:
             type: string
-            enum: [created_at, updated_at, email, first_name, last_name, role, status]
+            enum:
+              [
+                created_at,
+                updated_at,
+                email,
+                first_name,
+                last_name,
+                role,
+                status,
+              ]
             default: created_at
         - name: order
           in: query
@@ -1058,7 +1067,13 @@ components:
           enum: [student, admin, guest, worker]
         workerRole:
           type: string
-          enum: [housing_manager, housing_operator, housekeeper_supervisor, housekeeper_operator]
+          enum:
+            [
+              housing_manager,
+              housing_operator,
+              housekeeper_supervisor,
+              housekeeper_operator,
+            ]
           description: Worker function; present only when `role` is `worker`, null otherwise.
         status:
           type: string
@@ -1106,7 +1121,13 @@ components:
 
     WorkerRole:
       type: string
-      enum: [housing_manager, housing_operator, housekeeper_supervisor, housekeeper_operator]
+      enum:
+        [
+          housing_manager,
+          housing_operator,
+          housekeeper_supervisor,
+          housekeeper_operator,
+        ]
 
     PageMeta:
       type: object
@@ -1130,7 +1151,18 @@ components:
       type: object
       additionalProperties: false
       required:
-        [id, email, firstName, lastName, affiliation, role, status, campus, createdAt, updatedAt]
+        [
+          id,
+          email,
+          firstName,
+          lastName,
+          affiliation,
+          role,
+          status,
+          campus,
+          createdAt,
+          updatedAt,
+        ]
       properties:
         id:
           type: integer

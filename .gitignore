@@ -43,3 +43,6 @@ notyy.txt
 docs/*.html
 .pnpm-store/
 
+
+# Nix + direnv
+.direnv/
