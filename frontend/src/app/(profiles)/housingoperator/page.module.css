@@ -141,6 +141,17 @@
   line-height: var(--typography-line-height-normal);
 }
 
+.noStay {
+  color: var(--color-status-warning-text);
+  background: var(--color-status-warning-background);
+  padding: var(--component-status-message-padding);
+  border-radius: var(--component-status-message-border-radius);
+  margin-bottom: var(--spacing-4);
+  font-family: var(--typography-font-family-primary);
+  font-size: var(--typography-font-size-sm);
+  line-height: var(--typography-line-height-normal);
+}
+
 @media (max-width: 640px) {
   .page {
     padding: var(--spacing-8) var(--spacing-4);

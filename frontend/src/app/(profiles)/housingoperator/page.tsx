@@ -183,12 +183,12 @@ export default function HousingOperatorPage() {
 
             <div className={styles.infoRow}>
               <span className={styles.fieldLabel}>First name</span>
-              <strong>{displayedStudent?.firstName || "_"}</strong>
+              <strong>{displayedStudent?.firstName || "—"}</strong>
             </div>
 
             <div className={styles.infoRow}>
               <span className={styles.fieldLabel}>Last name</span>
-              <strong>{displayedStudent?.lastName || "_"}</strong>
+              <strong>{displayedStudent?.lastName || "—"}</strong>
             </div>
 
              <div className={styles.infoRow}>
@@ -198,7 +198,7 @@ export default function HousingOperatorPage() {
 
             <div className={styles.infoRow}>
               <span className={styles.fieldLabel}>Gender</span>
-              <strong>{displayedStudent?.gender || "_"}</strong>
+              <strong>{displayedStudent?.gender || "—"}</strong>
             </div>
 
             <div className={styles.infoRow}>
@@ -221,34 +221,40 @@ export default function HousingOperatorPage() {
             Loading stay information...
             </p>
             )}
+
+            {!stayLoading && student && !stay && !stayError && (
+            <p className={styles.noStay} role="status">
+                No planned or active stay was found for this student.
+            </p>
+            )}
                 <div className={styles.infoRow}>
                 <span className={styles.fieldLabel}>Start date</span>
-                <strong>{displayedStay?.startDate || "_"}</strong>
+                <strong>{displayedStay?.startDate || "—"}</strong>
                 </div>
 
                 <div className={styles.infoRow}>
                 <span className={styles.fieldLabel}>End date</span>
-                <strong>{displayedStay?.endDate || "_"}</strong>
+                <strong>{displayedStay?.endDate || "—"}</strong>
                 </div>
 
                 <div className={styles.infoRow}>
                 <span className={styles.fieldLabel}>Status</span>
-                <strong>{displayedStay?.status || "_"}</strong>
+                <strong>{displayedStay?.status || "—"}</strong>
                 </div>
 
                 <div className={styles.infoRow}>
                 <span className={styles.fieldLabel}>Created at</span>
-                <strong>{displayedStay?.createdAt || "_"}</strong>
+                <strong>{displayedStay?.createdAt || "—"}</strong>
                 </div>
 
                 <div className={styles.infoRow}>
                     <span className={styles.fieldLabel}>Checked in at</span>
-                    <strong>{stay?.checkedInAt || "_"}</strong>
+                    <strong>{stay?.checkedInAt || "—"}</strong>
                 </div>
 
                 <div className={styles.infoRow}>
                     <span className={styles.fieldLabel}>Checked out at</span>
-                    <strong>{stay?.checkedOutAt || "_"}</strong>
+                    <strong>{stay?.checkedOutAt || "—"}</strong>
                 </div>
 
                 {stay?.status === "planned" && (
