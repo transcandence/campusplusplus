@@ -77,7 +77,8 @@ Ce n’est pas un oubli : c’est l’écart volontaire principal.
 - [ ] fairness (charge égale entre opératrices) — optionnelle, non mesurée
 - [x] start times réels (08:00…17:00) calculés au WritePlan
 - [x] C1 / C2 / C3 remplacés par la capacité par shift
-- [ ] C4 (condition de séquencement/trajet) — à écrire
+- [x] C4 documenté : `fill + trajet ≤ 240` et valid day `≥ 210`
+      (`docs/cleaning__algorithm.md` §5.4–5.5 ; `valid.go` / `travel.go`)
 - [ ] absences (N dynamique < N_MAX, par opératrice)
 - [x] fenêtre de réservation 20:00–23:59, hors fenêtre → 422
 - [x] catch-up du daemon après 07:00
@@ -102,6 +103,21 @@ Ce n’est pas un oubli : c’est l’écart volontaire principal.
 - [x] fenêtre de réservation 20:00–23:59 + catch-up daemon
 ```
 
+### 4.4 — Correctifs 2026-12-09
+
+```text
+- [x] scope campus : LoadPlanInput ne charge que les requêtes du campus
+      (jointure residences.campus_id) + garde-fou dans BuildPlan ; un run
+      ne peut plus rejeter les pending d’un autre campus
+- [x] budget par bloc : balanceBlocks ne relabelle plus un shift common-only
+      au-delà du budget matin/après-midi ; invariant dur
+      max(matin, après-midi) ≤ N (sinon WritePlan ne peut pas staffer le plan)
+- [x] daemon : 5 tentatives avec backoff exponentiel au cutoff ; catch-up
+      limité à la fenêtre 07:00–12:00
+- [x] nettoyage : ensureCommonCoverage, PackResidence, blockBudget et ceilDiv
+      supprimés (code mort) + test associé
+```
+
 ---
 
 ## 5. Checklist / roadmap
@@ -116,7 +132,7 @@ Bloc A — faisabilité du service (non optionnel)
 
 Bloc B — fidélité au doc (recommandé)
   [x] 7 jours glissants (last_cleaned_at)
-  [ ] C4 explicite
+  [x] C4 explicite
   [x] start times + règle de bloc (calculés au WritePlan)
   [x] dimanche common-only
   [x] fenêtre 20:00–23:59 + catch-up 07:00

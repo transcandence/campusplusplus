@@ -865,19 +865,6 @@ func TestSundayIsCommonOnly(t *testing.T) {
 	}
 }
 
-// TestEnsureCommonCoverageMinimum checks that common areas reserve the number
-// of operator-days they actually need, not just one.
-func TestEnsureCommonCoverageMinimum(t *testing.T) {
-	alloc := map[int64]int{1: 0, 2: 4}
-	common := map[int64]int{1: 960, 2: 0}
-
-	ensureCommonCoverage(alloc, common, 4)
-
-	if alloc[1] != 2 || alloc[2] != 2 {
-		t.Fatalf("alloc = %v, want {1:2 2:2}", alloc)
-	}
-}
-
 // TestMissingOperatorForCommonIsOverBudget checks that a residence with common
 // areas but no half-day makes the plan infeasible instead of silently leaving
 // its common areas out. Three common shifts for one operator (two half-days)

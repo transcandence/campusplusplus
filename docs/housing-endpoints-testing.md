@@ -17,6 +17,10 @@
 >
 > Pour tester `POST /cleaning-requests`, exécutez la procédure entre **20:00 et
 > 23:59**, ou utilisez une horloge simulée dans les tests unitaires.
+>
+> Un scénario automatisé existe aussi :
+> `tools/e2e/cleaning.sh` ou `make e2e-housing`. Voir
+> `tools/e2e/README.md`.
 
 Cette procédure teste les endpoints cleaning/assignment du ticket SCRUM-150 via la stack complète :
 

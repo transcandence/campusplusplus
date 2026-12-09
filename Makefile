@@ -47,7 +47,7 @@ BUF            ?= buf
         test test-gateway test-platform \
         logs \
         seed-identity-docker seed-housing seed-housing-docker seed-assignments \
-        scheduler-dry-run scheduler-write scheduler-daemon \
+        scheduler-dry-run scheduler-write scheduler-daemon e2e-housing \
         gen gen-go check-gen \
         proto-gen proto-lint proto-breaking check-proto \
         lint \
@@ -133,6 +133,9 @@ test-platform:
 
 $(addprefix test-service-,$(SERVICES)): test-service-%:
 	cd $(SERVICES_DIR)/$*/api && $(GO) test ./...
+
+e2e-housing: ## Run the real HTTP cleaning flow against the running stack
+	@bash tools/e2e/cleaning.sh
 
 ##@ Code generation
 gen: gen-go gen-ts

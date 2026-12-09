@@ -538,3 +538,170 @@ func TestWritePlanPersistsHalfDayPlan(t *testing.T) {
 		t.Fatal("second WritePlan succeeded, want idempotence error")
 	}
 }
+
+// campusFixture groups the rows created by seedCampus so the cleanup stays
+// readable.
+type campusFixture struct {
+	campusID, residenceID, operatorID int64
+	unitIDs                           []int64
+	stayIDs                           []int64
+	requestIDs                        []int64
+}
+
+// TestLoadPlanInputKeepsOtherCampusesPending checks the campus scope of the
+// scheduler input. A run for campus A must only see A's units and A's pending
+// requests: it must never reject a pending request of campus B.
+func TestLoadPlanInputKeepsOtherCampusesPending(t *testing.T) {
+	pool := integrationPool(t)
+	ctx := context.Background()
+	suffix := time.Now().UnixNano()
+	tomorrow := time.Now().UTC().AddDate(0, 0, 1)
+	isoYear, isoWeek := tomorrow.ISOWeek()
+
+	// Eight rooms fill one morning half-day (8 x 30 = 240 minutes), so the
+	// plan built below is a valid operator-day and WritePlan can persist it.
+	seedCampus := func(label string, offset int64) campusFixture {
+		f := campusFixture{
+			unitIDs:    make([]int64, 0, 8),
+			stayIDs:    make([]int64, 0, 8),
+			requestIDs: make([]int64, 0, 8),
+		}
+		if err := pool.QueryRow(ctx,
+			`INSERT INTO campuses (code, name) VALUES ($1, $2) RETURNING id`,
+			fmt.Sprintf("scope-%s-%d", label, suffix), "Scope Campus "+label,
+		).Scan(&f.campusID); err != nil {
+			t.Fatalf("insert campus %s: %v", label, err)
+		}
+		if err := pool.QueryRow(ctx,
+			`INSERT INTO residences (campus_id, code, name, gender_policy)
+			 VALUES ($1, $2, 'Scope Residence', 'male_only') RETURNING id`,
+			f.campusID, fmt.Sprintf("%d", (suffix+offset)%1_000_000_000),
+		).Scan(&f.residenceID); err != nil {
+			t.Fatalf("insert residence %s: %v", label, err)
+		}
+		var buildingID, floorID int64
+		if err := pool.QueryRow(ctx,
+			`INSERT INTO buildings (residence_id, code, name)
+			 VALUES ($1, 'A', 'Building A') RETURNING id`,
+			f.residenceID,
+		).Scan(&buildingID); err != nil {
+			t.Fatalf("insert building %s: %v", label, err)
+		}
+		if err := pool.QueryRow(ctx,
+			`INSERT INTO floors (building_id, floor_number) VALUES ($1, 0) RETURNING id`,
+			buildingID,
+		).Scan(&floorID); err != nil {
+			t.Fatalf("insert floor %s: %v", label, err)
+		}
+
+		for room := 1; room <= 8; room++ {
+			var unitID, stayID, requestID int64
+			if err := pool.QueryRow(ctx,
+				`INSERT INTO dorm_units (floor_id, unit_number, code, unit_type, capacity)
+				 VALUES ($1, $2, $3, 'room', 1) RETURNING id`,
+				floorID, fmt.Sprintf("%d", room), fmt.Sprintf("%s-%d-%d", label, suffix, room),
+			).Scan(&unitID); err != nil {
+				t.Fatalf("insert unit %s/%d: %v", label, room, err)
+			}
+			studentID := (suffix + offset*100 + int64(room)) % 1_000_000_000
+			if err := pool.QueryRow(ctx,
+				`INSERT INTO stays (student_id, dorm_unit_id, start_date, end_date, status, assigned_by)
+				 VALUES ($1, $2, current_date, current_date + 1, 'active', 1) RETURNING id`,
+				studentID, unitID,
+			).Scan(&stayID); err != nil {
+				t.Fatalf("insert stay %s/%d: %v", label, room, err)
+			}
+			if err := pool.QueryRow(ctx,
+				`INSERT INTO cleaning_requests
+				     (dorm_unit_id, student_id, stay_id, scheduled_date, slot, status, year, iso_week)
+				 VALUES ($1, $2, $3, $4::date, 'morning', 'pending', $5, $6)
+				 RETURNING id`,
+				unitID, studentID, stayID, tomorrow.Format("2006-01-02"), isoYear, isoWeek,
+			).Scan(&requestID); err != nil {
+				t.Fatalf("insert request %s/%d: %v", label, room, err)
+			}
+			f.unitIDs = append(f.unitIDs, unitID)
+			f.stayIDs = append(f.stayIDs, stayID)
+			f.requestIDs = append(f.requestIDs, requestID)
+		}
+
+		f.operatorID = (suffix + 100 + offset) % 1_000_000_000
+		if _, err := pool.Exec(ctx,
+			`INSERT INTO housekeeper_assignments (user_id, residence_id) VALUES ($1, $2)`,
+			f.operatorID, f.residenceID,
+		); err != nil {
+			t.Fatalf("insert assignment %s: %v", label, err)
+		}
+		return f
+	}
+
+	cleanup := func(f campusFixture) {
+		_, _ = pool.Exec(ctx, `DELETE FROM cleaning_tasks WHERE shift_id IN
+			(SELECT id FROM cleaning_shifts WHERE campus_id = $1)`, f.campusID)
+		_, _ = pool.Exec(ctx, `DELETE FROM cleaning_shifts WHERE campus_id = $1`, f.campusID)
+		_, _ = pool.Exec(ctx, `DELETE FROM cleaning_requests WHERE id = ANY($1)`, f.requestIDs)
+		_, _ = pool.Exec(ctx, `DELETE FROM stays WHERE id = ANY($1)`, f.stayIDs)
+		_, _ = pool.Exec(ctx, `DELETE FROM housekeeper_assignments WHERE user_id = $1`, f.operatorID)
+		_, _ = pool.Exec(ctx, `DELETE FROM dorm_units WHERE id = ANY($1)`, f.unitIDs)
+		_, _ = pool.Exec(ctx, `DELETE FROM floors WHERE building_id IN
+			(SELECT id FROM buildings WHERE residence_id = $1)`, f.residenceID)
+		_, _ = pool.Exec(ctx, `DELETE FROM buildings WHERE residence_id = $1`, f.residenceID)
+		_, _ = pool.Exec(ctx, `DELETE FROM residences WHERE id = $1`, f.residenceID)
+		_, _ = pool.Exec(ctx, `DELETE FROM campuses WHERE id = $1`, f.campusID)
+	}
+
+	mine := seedCampus("a", 0)
+	other := seedCampus("b", 1)
+	t.Cleanup(func() { cleanup(mine); cleanup(other) })
+
+	repo := NewCleaningRepository(pool)
+	input, err := repo.LoadPlanInput(ctx, mine.campusID, tomorrow)
+	if err != nil {
+		t.Fatalf("LoadPlanInput: %v", err)
+	}
+	if len(input.Residences) != 1 || input.Residences[0].ID != mine.residenceID {
+		t.Fatalf("residences = %+v, want only residence %d", input.Residences, mine.residenceID)
+	}
+	if len(input.Requests) != len(mine.requestIDs) {
+		t.Fatalf("requests = %d, want %d (only campus %d)",
+			len(input.Requests), len(mine.requestIDs), mine.campusID)
+	}
+	mineRequests := make(map[int64]struct{}, len(mine.requestIDs))
+	for _, id := range mine.requestIDs {
+		mineRequests[id] = struct{}{}
+	}
+	for _, req := range input.Requests {
+		if _, ok := mineRequests[req.RequestID]; !ok {
+			t.Fatalf("LoadPlanInput returned request %d from another campus", req.RequestID)
+		}
+	}
+
+	// Building and writing the plan for campus A must leave campus B pending.
+	input.NMax = 1
+	plan := scheduler.BuildPlan(input)
+	if len(plan.Rejected) != 0 || len(plan.Accepted) != len(mine.requestIDs) {
+		t.Fatalf("plan accepted=%d rejected=%v, want %d/0",
+			len(plan.Accepted), plan.Rejected, len(mine.requestIDs))
+	}
+	if _, err := repo.WritePlan(ctx, tomorrow, plan, 1); err != nil {
+		t.Fatalf("WritePlan: %v", err)
+	}
+
+	for _, f := range []campusFixture{mine, other} {
+		want := model.CleaningRequestStatusPending
+		if f.campusID == mine.campusID {
+			want = model.CleaningRequestStatusScheduled
+		}
+		var scheduled int
+		if err := pool.QueryRow(ctx,
+			`SELECT count(*) FROM cleaning_requests WHERE id = ANY($1) AND status::text = $2`,
+			f.requestIDs, string(want),
+		).Scan(&scheduled); err != nil {
+			t.Fatalf("count requests for campus %d: %v", f.campusID, err)
+		}
+		if scheduled != len(f.requestIDs) {
+			t.Fatalf("campus %d: %d/%d requests %q, want all %q",
+				f.campusID, scheduled, len(f.requestIDs), want, want)
+		}
+	}
+}

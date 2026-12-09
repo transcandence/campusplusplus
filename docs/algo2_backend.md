@@ -232,6 +232,9 @@ l'écrit en base. Aucune API n'est nécessaire. Le cron n'est que le « réveil 
 [x] scheduler BuildPlan (allocation demi-journée, packing travel-aware,
     valid day, pairing)
 [x] cmd/scheduler + daemon 07:00 + catch-up
+[x] daemon : retry avec backoff au cutoff + catch-up limité à 07:00–12:00
+[x] scope campus de LoadPlanInput (aucun rejet inter-campus)
+[x] invariant dur max(matin, après-midi) ≤ N par campus
 [x] seed-assignments
 [x] fenêtre 20:00–23:59 + 422 outside_booking_window
 [x] rejets no_capacity / no_shift / stay_ended / expired

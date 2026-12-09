@@ -36,6 +36,19 @@ func main() {
 	}
 }
 
+const (
+	// runAttempts bounds the retries of one daily run. Transient database or
+	// lock errors must not lose the day's plan.
+	runAttempts = 5
+	// retryDelay is the first backoff between two attempts; it doubles on every
+	// failed attempt and is capped at retryDelayMax.
+	retryDelay    = 5 * time.Second
+	retryDelayMax = time.Minute
+	// catchUpWindow bounds the startup catch-up. A restart long after the
+	// cutoff must not generate a plan for a day that is already over.
+	catchUpWindow = 5 * time.Hour
+)
+
 func run() error {
 	campus := flag.String("campus", "rabat", "campus code")
 	dateFlag := flag.String("date", "", "planning date (YYYY-MM-DD); dry-run defaults to tomorrow")
@@ -166,18 +179,61 @@ func nextCutoff(now time.Time, loc *time.Location) time.Time {
 	return cutoff
 }
 
-// catchUpCutoff returns today's 07:00 when the daemon starts at or after it.
-// It is the date whose plan must be generated immediately on startup.
+// catchUpCutoff returns today's 07:00 when the daemon starts within the
+// catch-up window (07:00 to 12:00). Outside that window the day is already
+// under way and a late plan would be misleading, so no catch-up is done.
 func catchUpCutoff(now time.Time, loc *time.Location) (time.Time, bool) {
 	cutoff := time.Date(now.Year(), now.Month(), now.Day(), 7, 0, 0, 0, loc)
-	if !now.Before(cutoff) {
-		return cutoff, true
+	if now.Before(cutoff) || now.Sub(cutoff) >= catchUpWindow {
+		return time.Time{}, false
 	}
-	return time.Time{}, false
+	return cutoff, true
+}
+
+// runWithRetry computes and writes the plan for date, retrying transient
+// failures with exponential backoff. A failed 07:00 run must not lose the whole
+// day: the daemon retries a few times before logging the final failure.
+func runWithRetry(
+	ctx context.Context,
+	repo *repository.CleaningRepository,
+	campus string,
+	date time.Time,
+	nmax int,
+	supervisorID int64,
+) (repository.WriteSummary, error) {
+	var lastErr error
+	delay := retryDelay
+
+	for attempt := 1; attempt <= runAttempts; attempt++ {
+		summary, err := runOnce(ctx, repo, campus, date, nmax, supervisorID)
+		if err == nil {
+			return summary, nil
+		}
+		lastErr = err
+
+		if attempt == runAttempts {
+			break
+		}
+		log.Printf("scheduler: %s attempt %d/%d failed: %v (retrying in %s)",
+			date.Format("2006-01-02"), attempt, runAttempts, err, delay)
+
+		select {
+		case <-ctx.Done():
+			return repository.WriteSummary{}, ctx.Err()
+		case <-time.After(delay):
+		}
+
+		delay *= 2
+		if delay > retryDelayMax {
+			delay = retryDelayMax
+		}
+	}
+
+	return repository.WriteSummary{}, lastErr
 }
 
 // daemonLoop runs the scheduler every day at 07:00 and writes the plan for
-// that day. Errors are logged and the loop keeps going.
+// that day. Errors are retried with backoff, then logged; the loop keeps going.
 func daemonLoop(
 	ctx context.Context,
 	repo *repository.CleaningRepository,
@@ -186,11 +242,11 @@ func daemonLoop(
 	supervisorID int64,
 	loc *time.Location,
 ) error {
-	// A restart after the cutoff must not skip today's plan. WritePlan is
-	// idempotent, so a redundant attempt is harmless and logs a conflict.
+	// A restart shortly after the cutoff must not skip today's plan. WritePlan
+	// is idempotent, so a redundant attempt is harmless and logs a conflict.
 	if cutoff, ok := catchUpCutoff(time.Now().In(loc), loc); ok {
 		log.Printf("scheduler: catch-up run for %s", cutoff.Format("2006-01-02"))
-		summary, err := runOnce(ctx, repo, campus, cutoff, nmax, supervisorID)
+		summary, err := runWithRetry(ctx, repo, campus, cutoff, nmax, supervisorID)
 		if err != nil {
 			log.Printf("scheduler: catch-up for %s failed: %v", cutoff.Format("2006-01-02"), err)
 		} else {
@@ -210,9 +266,10 @@ func daemonLoop(
 		case <-time.After(time.Until(next)):
 		}
 
-		summary, err := runOnce(ctx, repo, campus, next, nmax, supervisorID)
+		summary, err := runWithRetry(ctx, repo, campus, next, nmax, supervisorID)
 		if err != nil {
-			log.Printf("scheduler: run for %s failed: %v", next.Format("2006-01-02"), err)
+			log.Printf("scheduler: run for %s failed after %d attempts: %v",
+				next.Format("2006-01-02"), runAttempts, err)
 			continue
 		}
 		log.Printf("scheduler: %s → %d half-day shifts, %d tasks, %d scheduled, %d rejected",

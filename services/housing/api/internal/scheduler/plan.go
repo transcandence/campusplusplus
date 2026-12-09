@@ -17,6 +17,7 @@ const maxHalfDayMoves = 40
 // need them to residences that had to reject requests for lack of capacity.
 func BuildPlan(input PlanInput) Plan {
 	if input.NMax <= 0 || len(input.Residences) == 0 {
+		requests := campusRequests(input)
 		plan := Plan{
 			Shifts:        make([]*Shift, 0),
 			Accepted:      make([]int64, 0),
@@ -25,8 +26,8 @@ func BuildPlan(input PlanInput) Plan {
 			RejectReasons: make(map[int64]string),
 			OverBudget:    make([]int64, 0),
 		}
-		plan.Rejected = requestIDs(input.Requests)
-		for _, req := range input.Requests {
+		plan.Rejected = requestIDs(requests)
+		for _, req := range requests {
 			if req.RejectReason != "" {
 				plan.RejectReasons[req.RequestID] = req.RejectReason
 			}
@@ -56,9 +57,12 @@ type planContext struct {
 	unitResidence       map[int64]int64
 	unitsByResidence    map[int64][]UnitInput
 	requestsByResidence map[int64][]RequestInput
-	requestByID         map[int64]RequestInput
-	dueMinutes          map[int64]int
-	commonMinutes       map[int64]int
+	// requests holds every request whose unit belongs to the plan's
+	// residences, in input order. Requests for another campus are dropped so a
+	// plan can never reject them.
+	requests      []RequestInput
+	dueMinutes    map[int64]int
+	commonMinutes map[int64]int
 
 	livingTasksByResidence map[int64][]*Task
 	commonTasksByResidence map[int64][]*Task
@@ -91,7 +95,6 @@ func newPlanContext(input PlanInput) *planContext {
 		unitResidence:          make(map[int64]int64),
 		unitsByResidence:       make(map[int64][]UnitInput),
 		requestsByResidence:    make(map[int64][]RequestInput),
-		requestByID:            make(map[int64]RequestInput),
 		dueMinutes:             make(map[int64]int, len(input.Residences)),
 		commonMinutes:          make(map[int64]int, len(input.Residences)),
 		livingTasksByResidence: make(map[int64][]*Task),
@@ -120,9 +123,11 @@ func newPlanContext(input PlanInput) *planContext {
 
 	for _, req := range input.Requests {
 		if _, ok := c.unitsByID[req.UnitID]; !ok {
+			// The request targets a unit outside this plan (another campus):
+			// it must be left untouched, never rejected by this run.
 			continue
 		}
-		c.requestByID[req.RequestID] = req
+		c.requests = append(c.requests, req)
 		if req.RejectReason != "" {
 			// Invalid before packing (ended stay, expired date, ...).
 			continue
@@ -451,7 +456,7 @@ func (c *planContext) buildHalfDays(morning, afternoon map[int64]int) Plan {
 			}
 		}
 	}
-	for _, req := range c.input.Requests {
+	for _, req := range c.requests {
 		if _, ok := accepted[req.RequestID]; ok {
 			plan.Accepted = append(plan.Accepted, req.RequestID)
 		} else {
@@ -476,61 +481,6 @@ func (c *planContext) buildHalfDays(morning, afternoon map[int64]int) Plan {
 	return plan
 }
 
-// ensureCommonCoverage guarantees every residence at least the operator-days
-// needed by its mandatory common areas, taking them from the residences with
-// the largest surplus. One operator-day provides two 240-minute blocks, so a
-// residence needs ceil(commonMinutes / 480) days. It is deterministic (sorted
-// residences, largest surplus first).
-func ensureCommonCoverage(alloc, commonMinutes map[int64]int, nMax int) {
-	if nMax <= 0 {
-		return
-	}
-	ids := residenceIDs(alloc, commonMinutes)
-
-	minDays := make(map[int64]int, len(ids))
-	for _, id := range ids {
-		if commonMinutes[id] > 0 {
-			minDays[id] = ceilDiv(commonMinutes[id], 2*ShiftCapacity)
-		}
-	}
-
-	for {
-		var receiver int64
-		need := 0
-		for _, id := range ids {
-			if minDays[id] > alloc[id] {
-				receiver = id
-				need = minDays[id] - alloc[id]
-				break
-			}
-		}
-		if receiver == 0 {
-			return
-		}
-
-		donor := int64(0)
-		donorSurplus := 0
-		for _, id := range ids {
-			if id == receiver {
-				continue
-			}
-			if surplus := alloc[id] - minDays[id]; surplus > donorSurplus {
-				donor, donorSurplus = id, surplus
-			}
-		}
-		if donor == 0 {
-			return // no operator-day can be moved without starving common areas
-		}
-
-		move := need
-		if move > donorSurplus {
-			move = donorSurplus
-		}
-		alloc[donor] -= move
-		alloc[receiver] += move
-	}
-}
-
 // requestIDs returns the request ids of the input, sorted.
 func requestIDs(requests []RequestInput) []int64 {
 	ids := make([]int64, 0, len(requests))
@@ -539,4 +489,24 @@ func requestIDs(requests []RequestInput) []int64 {
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 	return ids
+}
+
+// campusRequests keeps only the requests whose unit belongs to the plan's
+// residences. The repository filters pending requests by campus; this guard
+// keeps the scheduler safe even if a caller passes a wider request set: a run
+// must never reject another campus' pending requests.
+func campusRequests(input PlanInput) []RequestInput {
+	known := make(map[int64]struct{})
+	for _, res := range input.Residences {
+		for _, unit := range res.Units {
+			known[unit.ID] = struct{}{}
+		}
+	}
+	out := make([]RequestInput, 0, len(input.Requests))
+	for _, req := range input.Requests {
+		if _, ok := known[req.UnitID]; ok {
+			out = append(out, req)
+		}
+	}
+	return out
 }

@@ -48,32 +48,6 @@ func insertTask(shifts []*Shift, task *Task) (*Shift, bool) {
 	return best, true
 }
 
-// PackResidence packs one residence's fixed (living) and flexible (common)
-// tasks into at most budget half-day shifts, letting blockBudget split the
-// budget from the living demand. It is a convenience wrapper over
-// PackResidenceBlocks for callers that do not allocate blocks themselves.
-func PackResidence(
-	residenceID int64,
-	living []*Task,
-	common []*Task,
-	budget int,
-) (shifts []*Shift, rejected []*Task) {
-	if budget < 0 {
-		budget = 0
-	}
-
-	livingMinutes := map[Block]int{}
-	for _, t := range living {
-		livingMinutes[t.Block] += t.Duration
-	}
-	nMorning, nAfternoon := blockBudget(
-		livingMinutes[BlockMorning],
-		livingMinutes[BlockAfternoon],
-		budget,
-	)
-	return PackResidenceBlocks(residenceID, living, common, nMorning, nAfternoon)
-}
-
 // PackResidenceBlocks packs one residence with explicit morning and afternoon
 // half-day budgets. Common areas are mandatory: if they cannot fit, an extra
 // shift is opened and the caller can detect the budget overflow from the
@@ -160,55 +134,6 @@ func PackResidenceBlocks(
 		out = append(out, s)
 	}
 	return out, rejected
-}
-
-// blockBudget splits a half-day shift budget between morning and afternoon
-// from the fixed living demand. Each block first receives the shifts its
-// requests need; the spare budget goes to the less busy block so that common
-// areas can be placed there.
-//
-// When the budget cannot cover all fixed demand, it is split proportionally so
-// the remaining fixed tasks are rejected by the packer, not silently dropped.
-func blockBudget(livingMorning, livingAfternoon, budget int) (morning, afternoon int) {
-	if budget <= 0 {
-		return 0, 0
-	}
-	if livingMorning == 0 && livingAfternoon == 0 {
-		// No fixed demand: keep the historical symmetric shape so common areas
-		// can spread over both blocks.
-		return budget / 2, budget - budget/2
-	}
-
-	needMorning := ceilDiv(livingMorning, ShiftCapacity)
-	needAfternoon := ceilDiv(livingAfternoon, ShiftCapacity)
-	if needMorning+needAfternoon <= budget {
-		spare := budget - needMorning - needAfternoon
-		if livingMorning <= livingAfternoon {
-			needMorning += spare
-		} else {
-			needAfternoon += spare
-		}
-		return needMorning, needAfternoon
-	}
-
-	total := livingMorning + livingAfternoon
-	morning = budget * livingMorning / total
-	if livingMorning > 0 && morning == 0 {
-		morning = 1
-	}
-	afternoon = budget - morning
-	if livingAfternoon > 0 && afternoon == 0 {
-		afternoon = 1
-		morning = budget - 1
-	}
-	return morning, afternoon
-}
-
-func ceilDiv(a, b int) int {
-	if a <= 0 {
-		return 0
-	}
-	return (a + b - 1) / b
 }
 
 // insertCommon places a common task in the block with the most spare capacity,

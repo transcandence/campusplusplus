@@ -52,7 +52,7 @@ func (r *CleaningRepository) LoadPlanInput(
 	}
 	input.Residences = units
 
-	requests, err := r.loadPendingRequests(ctx, date)
+	requests, err := r.loadPendingRequests(ctx, campusID, date)
 	if err != nil {
 		return input, err
 	}
@@ -122,19 +122,24 @@ func (r *CleaningRepository) loadUnits(ctx context.Context, campusID int64) ([]s
 	return residences, nil
 }
 
-func (r *CleaningRepository) loadPendingRequests(ctx context.Context, date time.Time) ([]scheduler.RequestInput, error) {
+func (r *CleaningRepository) loadPendingRequests(ctx context.Context, campusID int64, date time.Time) ([]scheduler.RequestInput, error) {
 	const query = `
 		SELECT cr.id, cr.dorm_unit_id, cr.slot::text, cr.scheduled_date,
 		       s.status::text, s.end_date,
 		       (cr.scheduled_date < $1::date) AS expired,
 		       (s.status <> 'active' OR s.end_date < $1::date) AS stay_ended
 		FROM cleaning_requests cr
-		JOIN stays s ON s.id = cr.stay_id
+		JOIN stays s        ON s.id = cr.stay_id
+		JOIN dorm_units du  ON du.id = cr.dorm_unit_id
+		JOIN floors fl      ON fl.id = du.floor_id
+		JOIN buildings b    ON b.id = fl.building_id
+		JOIN residences r   ON r.id = b.residence_id
 		WHERE cr.status = 'pending'
 		  AND cr.scheduled_date <= $1::date
+		  AND r.campus_id = $2
 		ORDER BY cr.id
 	`
-	rows, err := r.pool.Query(ctx, query, date.Format("2006-01-02"))
+	rows, err := r.pool.Query(ctx, query, date.Format("2006-01-02"), campusID)
 	if err != nil {
 		return nil, fmt.Errorf("load pending requests: %w", err)
 	}

@@ -111,8 +111,11 @@ Ces raisons sont exposées dans `CleaningRequest.rejectionReason`.
 
 - Le scheduler est un binaire batch : `services/housing/api/cmd/scheduler`.
 - Le **daemon** (`--daemon`) tourne chaque jour à 07:00 et écrit le plan.
-- Au démarrage après 07:00, un **catch-up** planifie le jour courant s’il n’a
-  pas déjà été traité.
+- Si le run échoue (base indisponible, verrou…), le daemon réessaie **5 fois**
+  avec un backoff exponentiel (5 s → 1 min) avant de logguer l’échec.
+- Au démarrage entre **07:00 et 12:00**, un **catch-up** planifie le jour
+  courant s’il n’a pas déjà été traité ; plus tard, la journée est considérée
+  comme perdue et aucun plan rétroactif n’est écrit.
 - `WritePlan` est **idempotent** par campus et date ; un second run est refusé.
 - Le nombre d’opérateurs (`N`) est calculé depuis les affectations
   (`housekeeper_assignments`), sauf override `--nmax`.

@@ -68,11 +68,23 @@ func EnforceValidDays(plan []*Shift) ([]*Shift, []*Task) {
 }
 
 // consolidateResidence merges under-filled shifts, repairs the fill of what is
-// left, then balances the morning/afternoon shift counts.
+// left, then balances the morning/afternoon shift counts without ever exceeding
+// the block budget the packer was given: a residence must not turn an afternoon
+// half-day into an extra morning one, or the plan would need more operators than
+// the campus has.
 func consolidateResidence(shifts []*Shift) ([]*Shift, []*Task) {
+	maxMorning, maxAfternoon := 0, 0
+	for _, s := range shifts {
+		if s.Block == BlockMorning {
+			maxMorning++
+		} else {
+			maxAfternoon++
+		}
+	}
+
 	merged, rejected := mergeUnderfilled(shifts)
 	merged = repairFill(merged)
-	balanceBlocks(merged)
+	balanceBlocks(merged, maxMorning, maxAfternoon)
 	return merged, rejected
 }
 
@@ -233,9 +245,12 @@ func effectiveWithout(s *Shift, target *Task) int {
 }
 
 // balanceBlocks labels the shifts that hold no living task so that morning and
-// afternoon counts differ by at most one (or as little as living tasks allow).
-// It then renumbers operator slots per block.
-func balanceBlocks(shifts []*Shift) {
+// afternoon counts differ by at most one (or as little as the per-block budget
+// and the living tasks allow). maxMorning and maxAfternoon are the number of
+// half-days the packer was allowed to use per block before consolidation; the
+// relabelling never exceeds them, which keeps max(morning, afternoon) <= N
+// across the whole plan. It then renumbers operator slots per block.
+func balanceBlocks(shifts []*Shift, maxMorning, maxAfternoon int) {
 	total := len(shifts)
 	if total == 0 {
 		return
@@ -257,9 +272,16 @@ func balanceBlocks(shifts []*Shift) {
 	}
 
 	// Feasible morning count: at least the shifts forced to morning, at most
-	// everything that is not forced to afternoon.
+	// everything that is not forced to afternoon, and never more than the
+	// morning half-days the packer was given (same for the afternoon side).
 	lo := fixedMorning
 	hi := total - fixedAfternoon
+	if maxMorning < hi {
+		hi = maxMorning
+	}
+	if minMorning := total - maxAfternoon; minMorning > lo {
+		lo = minMorning
+	}
 	target := (total + 1) / 2
 	if target < lo {
 		target = lo
@@ -268,6 +290,12 @@ func balanceBlocks(shifts []*Shift) {
 		target = hi
 	}
 	needMorning := target - fixedMorning
+	if needMorning < 0 {
+		needMorning = 0
+	}
+	if needMorning > len(free) {
+		needMorning = len(free)
+	}
 
 	for i, s := range free {
 		if i < needMorning {

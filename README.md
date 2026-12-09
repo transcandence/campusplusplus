@@ -35,6 +35,27 @@ make seed-assignments
 See `docs/housing-cleaning-request.md` for the full API/lifecycle and
 `docs/algo2_vs_doc.md` for the gaps versus the original specification.
 
+End-to-end HTTP test (requires the stack to be running):
+
+```bash
+make e2e-housing
+```
+
+See `tools/e2e/README.md` for prerequisites and options.
+
+Algorithm stress suite:
+
+```bash
+cd services/housing/api
+go test ./internal/scheduler -v
+SCHEDULER_WEEK_SEEDS=30 go test ./internal/scheduler \
+  -run TestComprehensiveRandomizedWeeks -v
+go test -race ./internal/scheduler
+```
+
+Every command (unit, DB integration, e2e, dry-run, Python reference) is
+documented in `test-algo.md`.
+
 ## Modules of Choice
 
 ### Major (2 points) — Cleaning Scheduling & Optimization Engine
@@ -62,8 +83,9 @@ requests pile up and no one is ever assigned anything.
   building and per floor (capped), so an operator never overruns a half-day.
 
 - **Mandatory common areas.** Corridors, kitchens and laundries are cleaned
-  *every day, whatever the demand*, and are never rejected (0 rejections,
-  proven). Capacity is reserved for them before answering students.
+  *every day, whatever the demand*, and are never rejected: capacity is reserved
+  for them before answering students, and a plan that cannot place them is
+  refused instead of silently dropping them.
 
 - **Hard business rules.**
   - the **7-day rule** (a unit is cleaned at most once every 7 days, rolling);
@@ -77,8 +99,9 @@ requests pile up and no one is ever assigned anything.
   is systematically left behind.
 
 - **Deterministic and provably correct.** Every invariant (no common rejected,
-  no shift over 240, no task in two shifts, determinism) is checked in
-  `tools/algo2_test.py`.
+  no shift over 240, no task in two shifts, determinism, `max(morning,
+  afternoon) ≤ N`) is checked by the Go suite
+  (`internal/scheduler/comprehensive_test.go`) and by `tools/algo2_test.py`.
 
 #### How it adds value to the project
 
@@ -86,9 +109,12 @@ requests pile up and no one is ever assigned anything.
   113 operators** — work that is impossible to do manually every day.
 - It makes the housing service functional end-to-end:
   request → plan → shift → task → completion.
-- It is honest about its own quality: a measured **92 % coverage**, decomposed
-  into −2.3 pts of structure and −5.7 pts of travel (the physical cost of
-  walking, demonstrated by disabling travel in `algo2_test.py`).
+- It is honest about its own quality. The Go implementation, on 30 randomized
+  6-day weeks of the real campus layout, accepts **93.8–94.2 %** of the due
+  living requests with **99.9–100 %** valid shifts. The Python reference
+  (`tools/algo2_test.py`, different demand generator) reports **92 %** and
+  decomposes the gap into −2.3 pts of structure and −5.7 pts of travel (the
+  physical cost of walking, measured by disabling travel).
 
 #### Why it deserves Major module status
 
@@ -100,7 +126,8 @@ requests pile up and no one is ever assigned anything.
   guarantees; a fairness mechanism across days.
 - **Relevant.** It is the core of the housing service, not a bolt-on feature.
 - **Reproducible.** `python3 tools/algo2_test.py` re-runs the correctness
-  invariants and the cost decomposition. The Go port has its own weekly
-  coverage regression test:
-  `cd services/housing/api && go test ./internal/scheduler -run TestWeeklyCoverage -v`.
+  invariants and the cost decomposition. The Go implementation has its own
+  stress suite (invariants, randomized weeks, scale):
+  `cd services/housing/api && go test ./internal/scheduler -v` and
+  `SCHEDULER_WEEK_SEEDS=30 go test ./internal/scheduler -run TestComprehensiveRandomizedWeeks -v`.
 

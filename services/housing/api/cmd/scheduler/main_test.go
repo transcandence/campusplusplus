@@ -67,10 +67,18 @@ func TestCatchUpCutoff(t *testing.T) {
 			ok:   true,
 		},
 		{
-			name: "late evening",
-			now:  time.Date(2026, time.December, 9, 23, 0, 0, 0, time.UTC),
+			name: "end of catch-up window",
+			now:  time.Date(2026, time.December, 9, 11, 59, 0, 0, time.UTC),
 			want: today,
 			ok:   true,
+		},
+		{
+			name: "after catch-up window",
+			now:  time.Date(2026, time.December, 9, 12, 0, 0, 0, time.UTC),
+		},
+		{
+			name: "late evening",
+			now:  time.Date(2026, time.December, 9, 23, 0, 0, 0, time.UTC),
 		},
 	}
 	for _, tc := range cases {
