@@ -1,0 +1,206 @@
+.navbar {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  width: 100%;
+  background: var(--core-color-plum);
+}
+
+.header {
+  position: static;
+  width: 100%;
+  margin: 0 0 var(--spacing-8);
+}
+
+.layout {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+
+.page {
+  flex: 1;
+  width: 100%;
+  padding: var(--spacing-6) var(--spacing-4);
+  padding-bottom: var(--spacing-4);
+  background: var(--color-background-page);
+  color: var(--color-text-primary);
+  font-family: var(--typography-font-family-primary);
+}
+
+.container {
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--typography-font-size-2xl);
+  font-weight: var(--typography-font-weight-bold);
+  color: var(--color-text-primary);
+}
+
+.description {
+  margin-top: var(--spacing-2);
+  color: var(--color-text-secondary);
+  line-height: var(--typography-line-height-normal);
+}
+
+.card {
+  margin-bottom: var(--spacing-6);
+  padding: var(--spacing-6);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-xl);
+  background: var(--color-background-surface);
+}
+
+.sectionTitle {
+  margin: 0 0 var(--spacing-4);
+  font-size: var(--typography-font-size-lg);
+  font-weight: var(--typography-font-weight-semibold);
+}
+
+.fieldLabel {
+  display: block;
+  margin-bottom: var(--spacing-2);
+  color: var(--color-text-secondary);
+  font-size: var(--typography-font-size-sm);
+  font-weight: var(--typography-font-weight-medium);
+}
+
+.input,
+.select {
+  width: 100%;
+  min-height: var(--size-input-height);
+  padding: 0 var(--spacing-4);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-background-page);
+  color: var(--color-text-primary);
+  font: inherit;
+}
+
+.input:focus,
+.select:focus {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.button {
+  min-height: var(--size-touch-target);
+  padding: var(--spacing-3) var(--spacing-6);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-action-primary-background);
+  color: var(--color-action-primary-text);
+  font: inherit;
+  font-weight: var(--typography-font-weight-semibold);
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--color-action-primary-background-hover);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.locked {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+}
+
+.message {
+  margin-top: var(--spacing-4);
+  padding: var(--spacing-3) var(--spacing-4);
+  border-radius: var(--radius-md);
+  line-height: var(--typography-line-height-normal);
+}
+
+.error {
+  color: var(--color-status-error-text);
+  background: var(--color-status-error-background);
+  margin-bottom: var(--spacing-4);
+}
+
+.success {
+  color: var(--color-status-success-text);
+  background: var(--color-status-success-background);
+  margin-bottom: var(--spacing-4);
+}
+
+.actionRow,
+.createStayRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-4);
+}
+
+.actionRow {
+  margin-top: var(--spacing-4);
+}
+
+.actionRow .message,
+.createStayRow .message {
+  margin: 0;
+}
+
+/* .createStayRow .message {
+  margin: 0;
+} */
+
+@media (max-width: 640px) {
+  .page {
+    padding: var(--spacing-4);
+  }
+
+  .card {
+    padding: var(--spacing-4);
+  }
+
+  .title {
+    font-size: var(--typography-font-size-xl);
+  }
+}
+
+.cancellationInput {
+  display: block;
+  width: 100%;
+  min-height: var(--size-input-height);
+  margin-bottom: var(--spacing-4);
+  padding: 0 var(--spacing-4);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-background-page);
+  color: var(--color-text-primary);
+  font: inherit;
+}
+
+.cancellationInput::placeholder {
+  color: var(--color-text-secondary);
+  opacity: 0.8;
+}
+
+.cancellationInput:focus {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.cancellationInput:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

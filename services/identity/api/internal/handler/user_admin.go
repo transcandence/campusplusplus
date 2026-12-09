@@ -196,7 +196,7 @@ func (h *AuthHandler) CreateUser(c *gin.Context) {
 	}
 
 	if !model.Role(req.Role).Valid() {
-		respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "role must be one of: student, staff, admin, guest, worker")
+		respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "role must be one of: student, admin, guest, worker")
 		return
 	}
 
@@ -371,7 +371,7 @@ func (h *AuthHandler) buildUpdateInput(c *gin.Context, req AdminUpdateUserReques
 	if req.Role != nil {
 		r := model.Role(*req.Role)
 		if !r.Valid() {
-			return input, errors.New("role must be one of: student, staff, admin, guest, worker")
+			return input, errors.New("role must be one of: student, admin, guest, worker")
 		}
 		input.Role = &r
 	}

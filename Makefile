@@ -14,12 +14,21 @@ JWT_PUB        := $(SECRETS_DIR)/jwt_public_key.pem
 INTERNAL_TOKEN := $(SECRETS_DIR)/internal_token
 JWT_BITS       ?= 2048
 
+NGINX_CERTS_DIR ?= infra/compose/nginx/certs
+NGINX_CERT      := $(NGINX_CERTS_DIR)/cert.pem
+NGINX_KEY       := $(NGINX_CERTS_DIR)/key.pem
+
 ##@ Documentation
 DOCS_DIR              ?= docs
 DOCS_PORT             ?= 8080
 DOCS_TITLE            ?= Campus++ API Reference
 DOCS_INCLUDE_INTERNAL ?= 1
 DOCS_BUILDER          ?= tools/docs/build-docs.sh
+
+CAMPUS          ?= rabat
+SUPERVISOR_ID   ?= 0
+SCHEDULER_TZ    ?= Africa/Casablanca
+NMAX            ?= 0
 
 # --- Tools & Binaries ---
 DOCKER_COMPOSE ?= docker compose
@@ -41,7 +50,8 @@ BUF            ?= buf
         build up up-identity down \
         test test-gateway test-platform \
         logs \
-        seed-identity-docker seed-housing seed-housing-docker \
+        seed-identity-docker seed-housing seed-housing-docker seed-assignments \
+        scheduler-dry-run scheduler-write scheduler-daemon e2e-housing \
         gen gen-go check-gen \
         proto-gen proto-lint proto-breaking check-proto \
         lint \
@@ -74,7 +84,7 @@ help:
 	@printf '  make test-service-identity\n'
 	@printf '  make migrate-up-housing\n\n'
 
-secrets: $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN)
+secrets: $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN) $(NGINX_CERT) $(NGINX_KEY)
 
 $(JWT_PRIV):
 	@mkdir -p $(SECRETS_DIR)
@@ -93,8 +103,20 @@ $(INTERNAL_TOKEN):
 	@openssl rand -hex 32 | tr -d '\n' > $@
 	@chmod 600 $@
 
+$(NGINX_KEY):
+	@mkdir -p $(NGINX_CERTS_DIR)
+	@echo "Generating self-signed nginx cert -> $(NGINX_CERTS_DIR)"
+	@openssl req -x509 -newkey rsa:2048 -sha256 -days 365 -nodes \
+		-keyout $(NGINX_KEY) \
+		-out $(NGINX_CERT) \
+		-subj "/CN=localhost"
+	@chmod 644 $(NGINX_CERT)
+	@chmod 600 $(NGINX_KEY)
+
+$(NGINX_CERT): $(NGINX_KEY)
+
 secrets-clean: ## Delete dev keys and the internal token (invalidates issued tokens)
-	rm -f $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN)
+	rm -f $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN) $(NGINX_CERT) $(NGINX_KEY)
 
 ##@ Lifecycle
 build: secrets ## Ensure secrets exist, then build images
@@ -127,6 +149,9 @@ test-platform:
 
 $(addprefix test-service-,$(SERVICES)): test-service-%:
 	cd $(SERVICES_DIR)/$*/api && $(GO) test ./...
+
+e2e-housing: ## Run the real HTTP cleaning flow against the running stack
+	@bash tools/e2e/cleaning.sh
 
 ##@ Code generation
 gen: gen-go gen-ts
@@ -193,3 +218,23 @@ seed-housing: ## Seed housing inventory (R1-R4 apartments, R5-R20 rooms)
 seed-housing-docker: ## Run the housing inventory seed inside Docker
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile housing --profile seed build housing
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile housing --profile seed run --rm housing-seed
+
+seed-assignments: ## Link seeded operators to residences (needs DATABASE_URL + IDENTITY_DATABASE_URL)
+	cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && $(GO) run ./cmd/seed-assignments
+
+##@ Scheduler
+scheduler-dry-run: ## Print tomorrow's cleaning plan (CAMPUS=rabat NMAX=0)
+	cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && \
+		$(GO) run ./cmd/scheduler --campus $(CAMPUS) --nmax $(NMAX) --tz $(SCHEDULER_TZ)
+
+scheduler-write: ## Write tomorrow's plan (requires SUPERVISOR_ID=<identity user id>)
+	@test "$(SUPERVISOR_ID)" != "0" || (echo "SUPERVISOR_ID is required"; exit 1)
+	cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && \
+		$(GO) run ./cmd/scheduler --campus $(CAMPUS) --nmax $(NMAX) --tz $(SCHEDULER_TZ) \
+			--write --supervisor $(SUPERVISOR_ID)
+
+scheduler-daemon: ## Run the daily 07:00 scheduler daemon (requires SUPERVISOR_ID)
+	@test "$(SUPERVISOR_ID)" != "0" || (echo "SUPERVISOR_ID is required"; exit 1)
+	cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && \
+		$(GO) run ./cmd/scheduler --campus $(CAMPUS) --nmax $(NMAX) --tz $(SCHEDULER_TZ) \
+			--daemon --write --supervisor $(SUPERVISOR_ID)

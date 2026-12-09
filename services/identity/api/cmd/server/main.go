@@ -16,15 +16,16 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/transcandence/campusplusplus/platform/go/auth"
 	identityv1 "github.com/transcandence/campusplusplus/platform/go/gen/identity/v1"
 	"github.com/transcandence/campusplusplus/platform/go/grpcx"
+	"github.com/transcandence/campusplusplus/platform/go/httpmw"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/config"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/grpcserver"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/handler"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/repository"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/service"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
 )
@@ -91,23 +92,22 @@ func run() error {
 		cfg.JWTRefreshTTL,
 		cfg.MaxActiveSessions,
 	)
-	authHandler := handler.NewAuthHandler(authService, publicKey)
+	authHandler := handler.NewAuthHandler(authService, publicKey, cfg.CookieSecure ,cfg.JWTRefreshTTL,)
 
 	if cfg.Env == "prod" {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	router := gin.New()
-	router.Use(gin.Recovery())
+	router.HandleMethodNotAllowed = true
+	router.Use(httpmw.RecoveryMiddleware())
 	router.Use(gin.Logger())
 	router.Use(handler.RequestIDMiddleware())
 	router.Use(handler.CORSMiddleware())
 	router.Use(handler.Metrics())
 
-	router.GET("/healthz", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"status": "ok"})
-	})
+	registerHealthRoutes(router, dbPool)
 	router.GET("/metrics", gin.WrapH(promhttp.Handler()))
-	
+
 	handler.RegisterHandlersWithOptions(router, authHandler, handler.GinServerOptions{
 		BaseURL: "",
 		Middlewares: []handler.MiddlewareFunc{
@@ -116,6 +116,9 @@ func run() error {
 		},
 		ErrorHandler: handler.CustomErrorHandler,
 	})
+
+	router.NoRoute(httpmw.NoRouteHandler())
+	router.NoMethod(httpmw.NoMethodHandler(router))
 
 	httpLis, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {

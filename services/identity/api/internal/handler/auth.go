@@ -1,4 +1,3 @@
-// Package handler provides functionality for handler.
 package handler
 
 import (
@@ -7,22 +6,35 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/model"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/service"
 )
 
+const refreshCookieName = "refresh_token"
+const refreshCookiePath = "/api/v1/identity/auth"
+
 type AuthHandler struct {
-	authService *service.AuthService
-	publicKey   *rsa.PublicKey
+    authService  *service.AuthService
+    publicKey    *rsa.PublicKey
+    cookieSecure bool
+    refreshTTL   time.Duration
 }
 
-func NewAuthHandler(authService *service.AuthService, publicKey *rsa.PublicKey) *AuthHandler {
-	return &AuthHandler{
-		authService: authService,
-		publicKey:   publicKey,
-	}
+func NewAuthHandler(
+    authService *service.AuthService,
+    publicKey *rsa.PublicKey,
+    cookieSecure bool,
+    refreshTTL time.Duration,
+) *AuthHandler {
+    return &AuthHandler{
+        authService:  authService,
+        publicKey:    publicKey,
+        cookieSecure: cookieSecure,
+        refreshTTL:   refreshTTL,
+    }
 }
 
 func (h *AuthHandler) Login(c *gin.Context) {
@@ -58,13 +70,13 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
+	h.setRefreshCookie(c, tokens.RefreshToken)
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, TokenResponse{
-		AccessToken:  tokens.AccessToken,
-		ExpiresIn:    tokens.ExpiresIn,
-		RefreshToken: tokens.RefreshToken,
-		TokenType:    Bearer,
-	})
+    AccessToken: tokens.AccessToken,
+    ExpiresIn:   tokens.ExpiresIn,
+    TokenType:   Bearer,
+})
 }
 
 func (h *AuthHandler) Register(c *gin.Context) {
@@ -155,17 +167,17 @@ func (h *AuthHandler) Register(c *gin.Context) {
 }
 
 func (h *AuthHandler) Refresh(c *gin.Context) {
-	var req RefreshRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "Refresh token is required")
-		return
+	refreshToken, err := c.Cookie(refreshCookieName)
+	if err != nil || strings.TrimSpace(refreshToken) == "" {
+    respondProblem(c, http.StatusUnauthorized, model.ErrCodeInvalidRefresh, "Invalid or expired refresh token")
+    return
 	}
 	ipAddress := c.ClientIP()
 	var userAgent *string
 	if ua := c.GetHeader("User-Agent"); ua != "" {
 		userAgent = &ua
 	}
-	tokens, err := h.authService.Refresh(c.Request.Context(), req.RefreshToken, ipAddress, userAgent)
+	tokens, err := h.authService.Refresh(c.Request.Context(), refreshToken, ipAddress, userAgent)
 	if err != nil {
 		switch {
 		case errors.Is(err, model.ErrInvalidRefresh):
@@ -177,11 +189,11 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 		}
 		return
 	}
+	h.setRefreshCookie(c, tokens.RefreshToken)
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, TokenResponse{
 		AccessToken:  tokens.AccessToken,
 		ExpiresIn:    tokens.ExpiresIn,
-		RefreshToken: tokens.RefreshToken,
 		TokenType:    Bearer,
 	})
 }
@@ -189,27 +201,25 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 func (h *AuthHandler) Logout(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 
-	var req LogoutRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "Invalid request body")
-		return
-	}
-	refreshToken := strings.TrimSpace(req.RefreshToken)
-	if refreshToken == "" {
-		respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "Refresh token is required")
-		return
+	refreshToken, err := c.Cookie(refreshCookieName)
+	if err != nil || strings.TrimSpace(refreshToken) == "" {
+    	h.clearRefreshCookie(c)
+    	c.Status(http.StatusNoContent)
+    	return
 	}
 
 	if err := h.authService.Logout(c.Request.Context(), refreshToken); err != nil {
 		// The contract makes logout idempotent: an unknown or already-revoked
 		// token is a successful logout. Any other storage error is a real 500.
 		if errors.Is(err, model.ErrSessionNotFound) {
+			h.clearRefreshCookie(c)
 			c.Status(http.StatusNoContent)
 			return
 		}
 		respondProblem(c, http.StatusInternalServerError, model.ErrCodeInternalError, model.MsgInternalError)
 		return
 	}
+	h.clearRefreshCookie(c)
 	c.Status(http.StatusNoContent)
 }
 
@@ -228,6 +238,8 @@ func (h *AuthHandler) LogoutAll(c *gin.Context) {
 		respondProblem(c, http.StatusInternalServerError, model.ErrCodeInternalError, model.MsgInternalError)
 		return
 	}
+	h.clearRefreshCookie(c)
+	c.Header("Cache-Control", "no-store")
 	c.Status(http.StatusNoContent)
 }
 
@@ -391,4 +403,30 @@ func (h *AuthHandler) UpdateMe(c *gin.Context) {
 	}
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, userMe)
+}
+
+func (h *AuthHandler) setRefreshCookie(c *gin.Context, token string) {
+	c.SetSameSite(http.SameSiteLaxMode)
+	c.SetCookie(
+		refreshCookieName,
+		token,
+		int(h.refreshTTL.Seconds()),
+		refreshCookiePath,
+		"",
+		h.cookieSecure,
+		true, // HttpOnly
+	)
+}
+
+func (h *AuthHandler) clearRefreshCookie(c *gin.Context) {
+	c.SetSameSite(http.SameSiteLaxMode)
+	c.SetCookie(
+		refreshCookieName,
+		"",
+		-1,
+		refreshCookiePath,
+		"",
+		h.cookieSecure,
+		true,
+	)
 }

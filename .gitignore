@@ -7,10 +7,11 @@ node_modules/
 *.log
 dist/
 bin/
+__pycache__
 go.work.sum
 platform/go/tests/
 infra/compose/secrets/
-
+__pycache__
 secrets/*
 infra/compose/secrets/
 *.pem
@@ -20,6 +21,7 @@ infra/compose/secrets/
 
 *.test.go
 
+__pycache__
 
 secrets/*
 infra/compose/secrets/
@@ -35,6 +37,9 @@ infra/compose/secrets/
 # Next.js
 next-env.d.ts
 *.tsbuildinfo
+notyy.txt
 
 # Generated docs site pages (make docs-build)
 docs/*.html
+.pnpm-store/
+
