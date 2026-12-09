@@ -73,7 +73,7 @@ paths:
 
         **Self-service registration is limited to `student` and `guest`.**
         Worker accounts — including `housekeeper_operator`, and the other
-        staffed roles (`worker`, `staff`, `admin`) — cannot be created here.
+        privileged roles (`worker`, `admin`) — cannot be created here.
         Cleaning-company operators are provisioned exclusively through the
         partner Operators API (`contracts/openapi.public.yaml`). Any other
         `userType` returns `422` with code `invalid_role`.
@@ -704,7 +704,7 @@ components:
           - `sub`        — account id (the `users.id` value)
           - `sid`        — session id (the `sessions.id` value)
           - `campus_id`  — campus code (e.g. `rabat`)
-          - `role`       — user role (`student`, `staff`, `admin`, `guest`, `worker`)
+          - `role`       — user role (`student`, `admin`, `guest`, `worker`)
           - `iat`        — issued-at time
           - `exp`        — expiry time (10 minutes after `iat`)
           - `iss`        — `campus-identity`
@@ -945,8 +945,8 @@ components:
           enum: [student, worker]
           description: |
             Self-registration roles only. Worker accounts (housekeeper
-            operators, supervisors, housing managers), staff and admin are
-            provisioned by the platform; `worker`, `staff` and `admin` are
+            operators, supervisors, housing managers) and admin are
+            provisioned by the platform; `worker` and `admin` are
             rejected with `422 invalid_role`.
         subtypeAttributes:
           type: object
@@ -1055,10 +1055,10 @@ components:
           enum: ["1337", "ABS", "FGSES", "SHBM", "SAS", "CC", "AEM", "um6p"]
         role:
           type: string
-          enum: [student, staff, admin, guest, worker]
+          enum: [student, admin, guest, worker]
         workerRole:
           type: string
-          enum: [housing_manager, housekeeper_supervisor, housekeeper_operator]
+          enum: [housing_manager, housing_operator, housekeeper_supervisor, housekeeper_operator]
           description: Worker function; present only when `role` is `worker`, null otherwise.
         status:
           type: string
@@ -1098,7 +1098,7 @@ components:
 
     UserRole:
       type: string
-      enum: [student, staff, admin, guest, worker]
+      enum: [student, admin, guest, worker]
 
     UserStatus:
       type: string
@@ -1106,7 +1106,7 @@ components:
 
     WorkerRole:
       type: string
-      enum: [housing_manager, housekeeper_supervisor, housekeeper_operator]
+      enum: [housing_manager, housing_operator, housekeeper_supervisor, housekeeper_operator]
 
     PageMeta:
       type: object

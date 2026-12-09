@@ -33,7 +33,6 @@ type Role string
 
 const (
 	RoleStudent Role = "student"
-	RoleStaff   Role = "staff"
 	RoleAdmin   Role = "admin"
 	RoleGuest   Role = "guest"
 	RoleWorker  Role = "worker"
@@ -41,7 +40,7 @@ const (
 
 func (r Role) Valid() bool {
 	switch r {
-	case RoleStudent, RoleStaff, RoleAdmin, RoleGuest, RoleWorker:
+	case RoleStudent, RoleAdmin, RoleGuest, RoleWorker:
 		return true
 	}
 	return false

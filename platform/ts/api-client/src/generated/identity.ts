@@ -25,7 +25,7 @@ export interface paths {
          *
          *     **Self-service registration is limited to `student` and `guest`.**
          *     Worker accounts — including `housekeeper_operator`, and the other
-         *     staffed roles (`worker`, `staff`, `admin`) — cannot be created here.
+         *     privileged roles (`worker`, `admin`) — cannot be created here.
          *     Cleaning-company operators are provisioned exclusively through the
          *     partner Operators API (`contracts/openapi.public.yaml`). Any other
          *     `userType` returns `422` with code `invalid_role`.
@@ -305,8 +305,8 @@ export interface components {
             password: string;
             /**
              * @description Self-registration roles only. Worker accounts (housekeeper
-             *     operators, supervisors, housing managers), staff and admin are
-             *     provisioned by the platform; `worker`, `staff` and `admin` are
+             *     operators, supervisors, housing managers) and admin are
+             *     provisioned by the platform; `worker` and `admin` are
              *     rejected with `422 invalid_role`.
              * @enum {string}
              */
@@ -373,12 +373,12 @@ export interface components {
             /** @enum {string} */
             affiliation: "1337" | "ABS" | "FGSES" | "SHBM" | "SAS" | "CC" | "AEM" | "um6p";
             /** @enum {string} */
-            role: "student" | "staff" | "admin" | "guest" | "worker";
+            role: "student" | "admin" | "guest" | "worker";
             /**
              * @description Worker function; present only when `role` is `worker`, null otherwise.
              * @enum {string}
              */
-            workerRole?: "housing_manager" | "housekeeper_supervisor" | "housekeeper_operator";
+            workerRole?: "housing_manager" | "housing_operator" | "housekeeper_supervisor" | "housekeeper_operator";
             /** @enum {string} */
             status: "pending_verification" | "active" | "suspended";
             /**
@@ -403,11 +403,11 @@ export interface components {
             current: boolean;
         };
         /** @enum {string} */
-        UserRole: "student" | "staff" | "admin" | "guest" | "worker";
+        UserRole: "student" | "admin" | "guest" | "worker";
         /** @enum {string} */
         UserStatus: "pending_verification" | "active" | "suspended";
         /** @enum {string} */
-        WorkerRole: "housing_manager" | "housekeeper_supervisor" | "housekeeper_operator";
+        WorkerRole: "housing_manager" | "housing_operator" | "housekeeper_supervisor" | "housekeeper_operator";
         PageMeta: {
             page: number;
             pageSize: number;
