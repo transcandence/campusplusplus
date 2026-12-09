@@ -100,8 +100,8 @@ func (h *HousingHandler) ListShifts(c *gin.Context, params ListShiftsParams) {
 		RespondProblem(c, http.StatusUnauthorized, "unauthorized", "Authentication required")
 		return
 	}
-	if !claims.IsSupervisor() && !claims.IsHousingManager() {
-		RespondProblem(c, http.StatusForbidden, "forbidden", "Supervisor or housing manager only")
+	if !claims.IsSupervisor() {
+		RespondProblem(c, http.StatusForbidden, "forbidden", "Housekeeper supervisor only")
 		return
 	}
 

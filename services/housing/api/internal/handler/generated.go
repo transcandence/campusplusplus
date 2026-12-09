@@ -628,7 +628,7 @@ type ServerInterface interface {
 	// ListResidences List residences
 	// (GET /housing/residences)
 	ListResidences(c *gin.Context, params ListResidencesParams)
-	// ListShifts List cleaning shifts for the campus
+	// ListShifts List cleaning shifts for a campus
 	// (GET /housing/shifts)
 	ListShifts(c *gin.Context, params ListShiftsParams)
 	// ListStays List stays

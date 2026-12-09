@@ -253,8 +253,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List cleaning shifts for the campus
-         * @description Supervisor/manager view of shifts. `date` defaults to today.
+         * List cleaning shifts for a campus
+         * @description Housekeeper supervisor view of shifts for their campus.
+         *     `date` defaults to today. Use `residenceId` to list shifts for one residence.
+         *     Only `housekeeper_supervisor` is allowed.
          */
         get: operations["listShifts"];
         put?: never;

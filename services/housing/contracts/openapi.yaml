@@ -513,9 +513,11 @@ paths:
     get:
       tags: [Cleaning]
       operationId: listShifts
-      summary: List cleaning shifts for the campus
+      summary: List cleaning shifts for a campus
       description: |
-        Supervisor/manager view of shifts. `date` defaults to today.
+        Housekeeper supervisor view of shifts for their campus.
+        `date` defaults to today. Use `residenceId` to list shifts for one residence.
+        Only `housekeeper_supervisor` is allowed.
       security:
         - bearerAuth: []
       parameters:

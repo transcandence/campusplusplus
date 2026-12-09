@@ -133,8 +133,8 @@ func (s *CleaningService) ListShiftsForCampus(
 	acct model.Account,
 	filter model.CleaningShiftFilter,
 ) ([]model.CleaningShift, error) {
-	if !acct.IsHousingManager() && !acct.IsHousekeeperSupervisor() {
-		return nil, model.Forbidden("housekeeper supervisor or housing manager only")
+	if !acct.IsHousekeeperSupervisor() {
+		return nil, model.Forbidden("housekeeper supervisor only")
 	}
 	if err := acct.RequireCampus(); err != nil {
 		return nil, err
