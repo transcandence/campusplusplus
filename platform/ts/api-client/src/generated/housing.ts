@@ -45,10 +45,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Lookup a student or guest by email
-         * @description Returns a student or guest Identity account by exact email match.
-         *     Used by housing managers/operators when assigning or checking in a stay.
-         *     Requires housing manager or housing operator role.
+         * Lookup a user by email
+         * @description Returns an Identity account by exact email match.
+         *
+         *     - Housing manager/operator: can lookup `student` or `guest` (same campus).
+         *     - Housekeeper supervisor: can lookup active `housekeeper_operator` workers (same campus).
          */
         get: operations["lookupHousingUser"];
         put?: never;
@@ -511,7 +512,9 @@ export interface components {
             firstName: string;
             lastName: string;
             /** @enum {string} */
-            role: "student" | "guest";
+            role: "student" | "guest" | "worker";
+            /** @description Worker role when role=worker; empty string otherwise. */
+            workerRole: string;
             /** Format: int64 */
             campusId: number;
             status: string;
