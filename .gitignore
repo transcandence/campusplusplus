@@ -18,6 +18,8 @@ infra/compose/secrets/
 # Keys & Secrets
 *.pem
 
+*.test.go
+
 
 secrets/*
 infra/compose/secrets/

@@ -183,3 +183,26 @@ func (state CircuitState) String() string {
 		return "UNKNOWN"
 	}
 }
+
+func (cb *CircuitBreaker) RetryAfter() time.Duration {
+    cb.mu.Lock()
+    defer cb.mu.Unlock()
+
+    switch cb.state {
+    case Open:
+        remaining := cb.recoveryTimeout -
+            cb.now().Sub(cb.lastFailureTime)
+
+        if remaining < time.Second {
+            return time.Second
+        }
+
+        return remaining
+
+    case HalfOpen:
+        return time.Second
+
+    default:
+        return 0
+    }
+}
