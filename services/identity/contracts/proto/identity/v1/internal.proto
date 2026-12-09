@@ -28,12 +28,13 @@ message LookupUserByEmailRequest {
 }
 
 message LookupUserByEmailResponse {
-  int64  id         = 1;
-  string email      = 2;
-  string first_name = 3;
-  string last_name  = 4;
-  string role       = 5;
-  int64  campus_id  = 6;
-  string status     = 7;
-  string gender     = 8;
+  int64  id          = 1;
+  string email       = 2;
+  string first_name  = 3;
+  string last_name   = 4;
+  string role        = 5;
+  int64  campus_id   = 6;
+  string status      = 7;
+  string gender      = 8;
+  string worker_role = 9;
 }

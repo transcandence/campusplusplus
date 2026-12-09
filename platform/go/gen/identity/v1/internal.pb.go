@@ -211,6 +211,7 @@ type LookupUserByEmailResponse struct {
 	CampusId      int64                  `protobuf:"varint,6,opt,name=campus_id,json=campusId,proto3" json:"campus_id,omitempty"`
 	Status        string                 `protobuf:"bytes,7,opt,name=status,proto3" json:"status,omitempty"`
 	Gender        string                 `protobuf:"bytes,8,opt,name=gender,proto3" json:"gender,omitempty"`
+	WorkerRole    string                 `protobuf:"bytes,9,opt,name=worker_role,json=workerRole,proto3" json:"worker_role,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -301,6 +302,13 @@ func (x *LookupUserByEmailResponse) GetGender() string {
 	return ""
 }
 
+func (x *LookupUserByEmailResponse) GetWorkerRole() string {
+	if x != nil {
+		return x.WorkerRole
+	}
+	return ""
+}
+
 var File_identity_v1_internal_proto protoreflect.FileDescriptor
 
 const file_identity_v1_internal_proto_rawDesc = "" +
@@ -319,7 +327,7 @@ const file_identity_v1_internal_proto_rawDesc = "" +
 	"\x06status\x18\x06 \x01(\tR\x06status\x12\x18\n" +
 	"\adeleted\x18\a \x01(\bR\adeleted\"0\n" +
 	"\x18LookupUserByEmailRequest\x12\x14\n" +
-	"\x05email\x18\x01 \x01(\tR\x05email\"\xde\x01\n" +
+	"\x05email\x18\x01 \x01(\tR\x05email\"\xff\x01\n" +
 	"\x19LookupUserByEmailResponse\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12\x1d\n" +
@@ -329,7 +337,9 @@ const file_identity_v1_internal_proto_rawDesc = "" +
 	"\x04role\x18\x05 \x01(\tR\x04role\x12\x1b\n" +
 	"\tcampus_id\x18\x06 \x01(\x03R\bcampusId\x12\x16\n" +
 	"\x06status\x18\a \x01(\tR\x06status\x12\x16\n" +
-	"\x06gender\x18\b \x01(\tR\x06gender2\xcc\x01\n" +
+	"\x06gender\x18\b \x01(\tR\x06gender\x12\x1f\n" +
+	"\vworker_role\x18\t \x01(\tR\n" +
+	"workerRole2\xcc\x01\n" +
 	"\x17InternalIdentityService\x12M\n" +
 	"\n" +
 	"GetStudent\x12\x1e.identity.v1.GetStudentRequest\x1a\x1f.identity.v1.GetStudentResponse\x12b\n" +
