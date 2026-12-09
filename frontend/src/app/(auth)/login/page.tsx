@@ -12,18 +12,27 @@ export default function LoginPage() {
   const { user, isAuthenticated, isLoading } = useAuth();
 
   useEffect(() => {
+    
     if (isLoading || !isAuthenticated || !user) {
       return;
     }
 
-    if (
-      user.role === "worker" &&
-      user.workerRole === "housing_manager"
-    ) {
-      router.replace("/housingmanager");
-    } else {
+    if (user.role === "worker")
+    {
+      if (user.workerRole === "housing_manager"){
+          router.replace("/housingmanager");
+      } 
+      else if (user.workerRole === "housing_operator") {
+        router.replace("/housingoperator");
+      } 
+      else {
+      router.replace("/profile");
+      }
+    }
+    else {
       router.replace("/profile");
     }
+
   }, [isLoading, isAuthenticated, user, router]);
 
   if (isLoading || isAuthenticated) {
