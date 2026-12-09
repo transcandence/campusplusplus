@@ -5,13 +5,13 @@ companies. Requests go **through the API gateway**, which is the only component
 that validates the key; it then injects the tenant headers and forwards to
 Identity (operators) or Housing (shifts).
 
-This guide covers the Identity half — `POST /api/v1/partner/operators` — from a
-terminal (`curl`) and from Postman.
+This guide covers the Identity operator endpoints from a terminal (`curl`) and
+Postman, plus the Gateway behavior shared with Housing's partner-shifts route.
 
 > **What exists today.** All four operator endpoints are implemented:
 > `POST`, `GET`, `PUT` and `DELETE` on `/api/v1/partner/operators` (and
 > `/api/v1/partner/operators/{operatorId}`). Housing's
-> `/api/v1/partner/shifts` is Phase D and is not wired yet.
+> `GET /api/v1/partner/shifts` is implemented and routed through the Gateway.
 
 ---
 
@@ -32,6 +32,13 @@ docker compose -f infra/compose/docker-compose.yml --profile identity ps
 
 Expected: `postgres`, `identity` and `api-gateway` are `Up` / `healthy`.
 
+For end-to-end testing of Housing shifts, start the full stack so Housing is
+running too:
+
+```bash
+make up svc=all
+```
+
 | Service | Where to reach it |
 | --- | --- |
 | API gateway (use this) | `http://localhost:8080` |
@@ -42,11 +49,47 @@ The gateway URL is the one partners use. Use Identity's `:4040` only to debug
 internals; it trusts `X-Partner-*` headers and must not be exposed publicly in a
 shared environment.
 
+Routes are loaded from `api-gateway/config/routes.yaml` by default. The Identity
+and Housing user routes strip `/api/v1` before forwarding; partner routes keep
+the full contract path. Override the config file with `ROUTES_CONFIG_PATH`.
+
 ---
 
-## 2. Create a partner company and API key
+## 2. Seed partner data or create it manually
 
-The gateway sends the SHA-256 hash of the raw key to Identity, and Identity
+The standard seed commands now create predictable partner data for local testing:
+
+```bash
+make seed-identity
+make seed-housing
+```
+
+They create:
+
+- In Identity: the active `Demo Cleaning Co` company, raw key
+  `demo-partner-key`, a second `other-partner-key`, and the `worker@campus.ma`
+  operator roster entry.
+- In Housing: an assignment from operator ID `2` (`worker@campus.ma`) to the
+  demo company and a planned shift for the current Casablanca date.
+
+The Housing seed reads the matching company/operator/supervisor IDs from the
+Identity database through `IDENTITY_DATABASE_URL`; explicit
+`SEED_PARTNER_COMPANY_ID`, `SEED_PARTNER_OPERATOR_ID`, and
+`SEED_PARTNER_SUPERVISOR_ID` environment variables may override them. The seed
+is idempotent and may be rerun safely.
+
+Docker seed usage also mounts the required Identity seed secret and uses the
+same cross-database lookup:
+
+```bash
+docker compose -f infra/compose/docker-compose.yml --profile infra --profile seed \
+  run --rm identity-seed
+docker compose -f infra/compose/docker-compose.yml --profile infra --profile seed \
+  run --rm housing-seed
+```
+
+To create or replace the demo data manually, the gateway sends the SHA-256 hash
+of the raw key to Identity, and Identity
 compares it against `partner_api_keys.key_hash` (a `bytea`). So the DB stores
 `sha256('<raw key>')`, and the raw key is what the caller sends in `X-API-Key`.
 
@@ -191,6 +234,45 @@ done; echo
 
 You should see sixty `200`s (the list endpoint) followed by `429`.
 The limiter is in memory per gateway process; restart the gateway to reset it.
+Partner paths use this per-key limiter and are deliberately skipped by the
+separate campus limiter for ordinary JWT-authenticated traffic. The campus
+limiter is configured as a 100-token burst with a 10-token/second refill, but
+does not apply to partner requests or public authentication routes.
+
+### Quick check — Housing partner shifts
+
+After starting the full stack and running both seeds, try:
+
+```bash
+# Default date: the seeded current Casablanca date
+curl -i "$BASE/api/v1/partner/shifts" \
+  -H "X-API-Key: demo-partner-key"
+
+# Filter by the seeded operator
+curl -i "$BASE/api/v1/partner/shifts?operatorId=2" \
+  -H "X-API-Key: demo-partner-key"
+
+# Empty date check
+curl -i "$BASE/api/v1/partner/shifts?date=2026-12-09" \
+  -H "X-API-Key: demo-partner-key"
+
+# Other company has no assignment/shift in this seed
+OTHER_KEY=other-partner-key
+curl -i "$BASE/api/v1/partner/shifts" \
+  -H "X-API-Key: $OTHER_KEY"
+```
+
+Expected:
+
+- The demo key returns `200` and one planned shift for operator `2` on the
+  current date in `Africa/Casablanca`, when the seed has been run.
+- `operatorId=2` returns the same scoped shift.
+- An unused date returns `200 []`.
+- `other-partner-key` returns `200 []`, proving that another company's
+  operator/shift rows are not visible.
+
+Housing filters by the company ID injected by the Gateway. The
+`X-Partner-*` headers and query parameters cannot select another tenant.
 
 ### 3.6 Tenant spoofing is ignored
 

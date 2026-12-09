@@ -1,8 +1,9 @@
 # ADR 0001 — Split the cleaning-partner API between Housing and Identity
 
-- **Status:** Proposed (needs sign-off on the open questions at the bottom)
+- **Status:** Implemented; formal sign-off on the remaining open questions is still pending
 - **Date:** 2026-11-29
 - **Amended:** 2026-11-30 — the partner surface is residence-blind
+- **Implementation update:** 2026-12-07 — merged with configurable Gateway routing and campus rate limiting
 - **Contracts:** `services/housing/contracts/openapi.public.yaml`,
   `services/identity/contracts/openapi.public.yaml`
 
@@ -26,9 +27,10 @@ Housing the de-facto owner of credentials, which contradicts the service
 boundary. The user-visible consequence is that `/auth/register` could be
 mistaken for the operator provisioning path; it must not be.
 
-Facts that constrain the design:
+Facts that constrained the original design (2026-11-29; some implementation
+details have since changed):
 
-- The gateway routes by first path segment only:
+- The gateway then routed by first path segment only:
   `/api/v1/identity`, `/api/v1/housing`, `/api/v1/transport`. The committed
   partner paths (`/api/v1/partner/*`) have **no route**.
 - `X-API-Key` and the whole public surface are contract-only today; no
@@ -52,10 +54,11 @@ internal JWT surface (`/api/v1/{identity,housing,transport}/*`):
 | `GET/POST /api/v1/partner/operators` | Identity | `services/identity/contracts/openapi.public.yaml` |
 | `PUT/DELETE /api/v1/partner/operators/{operatorId}` | Identity | `services/identity/contracts/openapi.public.yaml` |
 
-The gateway gains two prefix routes (`/api/v1/partner/shifts` → housing,
-`/api/v1/partner/operators` → identity). Resource-based routing means the
-partner URLs stay stable even if a resource later moves between services; the
-gateway absorbs the change.
+The gateway routes `/api/v1/partner/shifts` to Housing and the broader
+`/api/v1/partner` prefix to Identity. The routes are now entries in
+`api-gateway/config/routes.yaml`, not a fixed Go route table. Resource-based
+routing means the partner URLs stay stable even if a resource later moves
+between services; the gateway absorbs the change.
 
 Housing keeps **only** the shifts endpoint. Everything about an operator —
 creation, profile, credentials, status, sessions — is Identity's.
@@ -119,8 +122,10 @@ Rules:
 - Validation is only sound if services are unreachable directly: bind the
   published ports (`4040`, `4041`) to `127.0.0.1` in dev and drop them in
   production. The compose file currently publishes them on all interfaces.
-- Rate limiting (per key, `429` + `Retry-After`) is enforced at the gateway,
-  after key resolution, so both surfaces share the same budget.
+- Partner rate limiting (per key, `429` + `Retry-After`) is enforced at the
+  gateway after key resolution, so both partner surfaces share the same budget.
+  Ordinary JWT-authenticated traffic has a separate per-campus limiter; partner
+  and public routes skip that limiter.
 
 Alternative rejected for now: making partner keys signed JWTs so each
 service verifies locally. It removes the introspection call but makes
@@ -129,7 +134,7 @@ limiting across services. Revisit if introspection latency ever matters.
 
 ### 4. Identity owns companies, keys and the roster
 
-New Identity tables (migration `0007_partner_companies`):
+New Identity tables (migration `0008_partner_companies`; `0007` is used by admin user management):
 
 ```sql
 CREATE TABLE partner_companies (
@@ -167,7 +172,7 @@ which company", and every partner query filters on `company_id` (and
 `offboarded_at IS NULL` for listings). It carries **no residence**, because
 residence is Housing data.
 
-Housing gets a matching migration `0005_partner_company`:
+Housing gets a matching migration `0010_partner_company` (after the existing `0009`):
 
 ```sql
 ALTER TABLE housekeeper_assignments ADD COLUMN partner_company_id BIGINT;
@@ -230,6 +235,37 @@ Operator accounts can therefore come from exactly two places:
 - this partner API (the normal path), and
 - the admin/seed path for platform staff.
 
+## Implementation update after the `dev` merge
+
+The following implementation decisions supplement the original design above:
+
+- **Declarative routing:** `LoadRoutes` strictly parses and validates route IDs,
+  unique prefixes, clean path prefixes, and HTTP(S) origin-only upstream URLs.
+  The proxy sorts routes longest-prefix-first. Ordinary Identity/Housing routes
+  strip `/api/v1`; partner routes preserve it because the public service
+  registrars include that prefix. `ROUTES_CONFIG_PATH` can select another file.
+- **Introspection target:** the Gateway derives the Identity base URL from the
+  configured `/api/v1/identity` route. `IDENTITY_URL` and `HOUSING_URL` are no
+  longer the routing source of truth.
+- **Two rate-limit scopes:** partner requests are limited per resolved key
+  (60/minute by default); ordinary authenticated traffic is limited per campus
+  (capacity 100, refill 10 tokens/second). The campus limiter skips public and
+  partner paths. Both are in-memory per Gateway process, so quotas are not
+  shared across replicas.
+- **Middleware order:** application requests enter
+  `Metrics -> PartnerAuth -> JwtAuth -> campus limiter -> proxy`. PartnerAuth is
+  deliberately outside JwtAuth so it can resolve API keys first; JwtAuth skips
+  bearer verification for partner paths. The campus limiter also skips partner
+  paths because those calls do not have a user campus header.
+- **Migration numbering:** Identity admin soft-delete is migration `0007` and
+  partner companies/keys/operators is `0008`; Housing's partner-company column
+  is migration `0010`, after its existing `0009`.
+
+The 45-second successful-key cache means revocation is **not strictly
+immediate**: a Gateway may accept a recently revoked key until its cache entry
+expires (or the process restarts). This is the chosen trade-off between
+introspection traffic and revocation latency.
+
 ## Consequences
 
 **Good**
@@ -238,8 +274,8 @@ Operator accounts can therefore come from exactly two places:
   Identity never stores residence or shift data.
 - Onboarding is a single local transaction; there is no cross-service saga,
   no compensation path and no reconciliation job.
-- One key, one validation point, one rate-limit scope; revocation is
-  immediate at the gateway.
+- One key and one validation point; both partner endpoints share a per-key
+  limit. Revocation is bounded by the Gateway cache TTL, not instantaneous.
 - `/api/v1/partner/*` makes the external surface impossible to confuse with
   the internal JWT routes, and fixes the currently unroutable paths.
 - The operator payload carries the initial password the partner needs to
@@ -257,26 +293,15 @@ Operator accounts can therefore come from exactly two places:
 - `DELETE` is a soft offboard. Re-hiring the same person is currently blocked
   by email uniqueness (open question below).
 
-## Follow-ups
+## Original follow-ups (status)
 
-1. `Makefile`: generate the public contracts into a separate package to avoid
-   type collisions with the JWT one (`Problem`, `Unauthorized`, …):
-
-   ```make
-   PUBLIC_GEN = identity housing
-   $(SERVICES_DIR)/%/api/internal/partner/generated.go: \
-       $(SERVICES_DIR)/%/contracts/openapi.public.yaml
-   	$(CODEGEN) -generate types,gin-server -package partner -o $@ $<
-   ```
-
-2. Gateway: `ApiKeyAuth` middleware + introspection client + per-key limiter;
-   partner routes bypass `JwtAuth`.
-3. Identity: `partner` repository/handler/service, introspection endpoint,
-   registration regression test (`0007_partner_companies` migration exists).
-4. Housing: partner shifts handler (`0005_partner_company` migration exists);
-   merge SCRUM-150's staff assignment route.
-5. Compose: create `internal_token`; stop publishing `4040`/`4041` on
-   `0.0.0.0`; wire the token into gateway and Identity.
+The original follow-up list is retained here as a record of the design process.
+The Gateway auth/cache/limit path, separate public contract generation,
+Identity partner handlers and introspection endpoint, Housing partner shifts,
+and the required API-token secret wiring are now implemented. Remaining
+operational work is to keep Identity/Housing unreachable from untrusted clients
+and decide how partner company/key lifecycle is administered. See the
+implementation walkthrough and testing guide for current behavior.
 
 ## Open questions
 

@@ -38,29 +38,31 @@ Gateway ServeMux
   ├─ GET /metrics ───────────────────────────► Prometheus handler
   └─ application routes
        ▼
-     Metrics
-       ▼
-     PartnerAuth
-       ├─ ordinary request ──────────────────► JwtAuth
-       └─ /api/v1/partner/*
-            ├─ strip client-supplied identity headers
-            ├─ hash key and resolve/cache tenant
-            ├─ enforce per-key rate limit
-            └─ inject X-Partner-* ───────────► JwtAuth bypass ─► reverse proxy
-                                                                  ├─ Identity
-                                                                  └─ Housing
+      Metrics
+        ▼
+      PartnerAuth
+        ├─ ordinary request ──────────────────► JwtAuth ─► campus limiter ─┐
+        └─ /api/v1/partner/*
+             ├─ strip client-supplied identity headers
+             ├─ hash key and resolve/cache tenant
+             ├─ enforce per-key rate limit
+             └─ inject X-Partner-* ───────────► JwtAuth bypass ─► campus limiter
+                                                                    (partner skip)
+                                                                         │
+                                                                   reverse proxy
+                                                                    ├─ Identity
+                                                                    └─ Housing
 ```
 
-The Go `ServeMux` is important here. After merging the development changes, the
-Gateway needed both the `/metrics` handler and partner authentication. The
-resolved setup uses the mux as `http.Server.Handler`; its catch-all route goes
-through `Metrics(PartnerAuth(...))`, and the partner middleware eventually
-continues into the existing JWT middleware and reverse proxy. The explicit
-`/metrics` route remains separate.
+The Go `ServeMux` keeps `/metrics` separate from application middleware. The
+catch-all goes through `Metrics(PartnerAuth(JwtAuth(CampusRateLimit(ReverseProxy))))`.
+The partner limiter runs inside `PartnerAuth`; partner requests then pass through
+JWT's partner bypass and the campus limiter's partner-path skip. Ordinary
+authenticated requests pass through JWT validation and the campus limiter.
 
 ## Phase A — partner authentication at the Gateway
 
-![Partner API key authentication flow through the Gateway](./partner-key-flow.svg)
+![Partner API key authentication flow through the Gateway](./svg/partner-key-flow.svg)
 
 *The main Phase A flow, including cache hits, Identity introspection, tenant
 header injection, and the authentication/rate-limit failure responses.*
@@ -118,7 +120,7 @@ is evicted. The cache reduces repeated Identity lookups, but it also means a
 key revocation can take up to 45 seconds to reach a running Gateway node (or
 until that node restarts).
 
-![Partner key revocation and the 45-second cache window](./revocation-timeline.svg)
+![Partner key revocation and the 45-second cache window](./svg/revocation-timeline.svg)
 
 *A revoked key may still be accepted from cache until that cache entry expires.*
 
@@ -129,6 +131,14 @@ same middleware. When the budget is exceeded, the Gateway returns `429` and a
 `Retry-After` header. The limiter is per Gateway process, not shared across
 replicas; if we scale the Gateway horizontally, this policy will need shared
 storage or an accepted per-node limit.
+
+This partner-key limit is separate from the `api-gateway/internal/middleware`
+campus limiter added with the configurable-routing change. The campus limiter
+has a capacity of 100 tokens and refills at 10 tokens per second. It applies to
+ordinary authenticated routes after JWT verification; public routes and
+`/api/v1/partner/*` are excluded. Partner calls therefore consume only their
+per-key budget, not both budgets. Both implementations are process-local, so
+their effective quotas are per Gateway replica rather than global.
 
 Once the key is accepted, the Gateway injects:
 
@@ -143,7 +153,7 @@ choose their values.
 
 ### Routing and route guards
 
-![Gateway route selection by request path](./gateway-routing.svg)
+![Gateway route selection by request path](./svg/gateway-routing.svg)
 
 *The mux keeps the metrics endpoint separate, blocks internal paths, and sends
 normal and partner requests through their respective auth flows.*
@@ -297,9 +307,13 @@ residence or Housing's residence assignment data; the public contract is
 residence-blind. An empty result is `[]` and the response is marked
 `Cache-Control: no-store`.
 
-The Gateway routes the shifts path to Housing before the broader partner path
-to Identity. That route order matters: `/api/v1/partner/shifts` must not be
-captured by the general `/api/v1/partner` route.
+Routes now live in `api-gateway/config/routes.yaml` (override the path with
+`ROUTES_CONFIG_PATH`). The loader strictly parses and validates route IDs,
+prefixes, upstream origins, and strip prefixes. `NewProxy` sorts routes by
+descending prefix length, so `/api/v1/partner/shifts` is selected before the
+broader `/api/v1/partner` route. Partner routes use an empty strip prefix and
+preserve `/api/v1`; ordinary Identity and Housing routes strip `/api/v1`.
+The `health` route sends `/healthz` to Identity without stripping a prefix.
 
 ## Where the code lives
 
@@ -308,9 +322,11 @@ This is the path I use when I need to trace a request or debug a failure:
 | Part of the flow | Main code |
 | --- | --- |
 | Gateway settings and secret loading | `api-gateway/internal/config/config.go` |
+| YAML route schema, validation, and loading | `api-gateway/internal/config/routes.go`, `api-gateway/config/routes.yaml` |
 | Raw-key hashing and Identity HTTP call | `api-gateway/internal/partnerintrospect/client.go` |
-| Successful lookup cache | `api-gateway/internal/partnercache/cache.go` |
-| Per-key token bucket | `api-gateway/internal/ratelimit/limiter.go` |
+| Successful lookup cache | `api-gateway/internal/partnercache/partner_cache.go` |
+| Per-key token bucket | `api-gateway/internal/ratelimit/partner_ratelimit.go` |
+| Per-campus token bucket for ordinary authenticated routes | `api-gateway/internal/middleware/ratelimit.go` |
 | Strip, resolve, limit, inject, and fail-closed behavior | `api-gateway/internal/middleware/partner.go` |
 | Bearer bypass and edge internal-route guard | `api-gateway/internal/middleware/auth.go` |
 | Prefix selection and reverse proxy | `api-gateway/internal/proxy/proxy.go`, `director.go` |
@@ -335,11 +351,11 @@ that company and a shift on the requested date.
 These are the issues that were easy to miss when reading only the endpoint
 specification:
 
-1. **The Gateway stripped `/api/v1` from partner routes.** The services register
-   partner routes exactly as written in their contracts, so the upstream saw a
-   different path and returned `404`. I added a per-route `stripV1` choice:
-   ordinary versioned routes still strip the prefix, but partner routes keep
-   it.
+1. **The Gateway must preserve partner contract paths.** The services register
+   partner routes exactly as written in their contracts. The original fix used
+   a `stripV1` boolean; the current YAML route table expresses the same policy
+   with `strip_prefix: ""` for partner routes and `/api/v1` for ordinary
+   Identity/Housing routes.
 2. **The migration container needed the API token secret too.** Identity's
    config loader requires `INTERNAL_API_TOKEN_PATH`; the migration command uses
    the same config loader as the server. Without mounting `internal_api_token`
@@ -361,11 +377,15 @@ specification:
    an event after committing the profile or status update could leave downstream
    consumers unaware of a change. The repository now writes update/offboard
    events inside the transaction, and only the first offboard emits an event.
-7. **The `dev` merge added a metrics mux.** Simply picking either `partnerProxy`
-   or `mux` as the server handler would have dropped either partner auth or
-   `/metrics`. The current chain keeps both: mux → metrics → partner auth → JWT
-   auth → reverse proxy, with `/metrics` registered explicitly.
-8. **A slow `make build` was not a migration problem.** The all-profile Docker
+7. **The Gateway now has two rate-limit scopes.** The partner limiter is per
+   resolved key; the newer campus limiter is for ordinary JWT-authenticated
+   traffic. Partner paths must bypass the campus limiter because they do not
+   carry a user `X-Campus-Id`, and they already have a per-key budget.
+8. **Routing is now declarative.** `routes.yaml` replaces the fixed Go route
+   table. Sorting by longest prefix keeps the Housing shifts route from being
+   swallowed by the broader Identity partner route, and the per-route strip
+   prefix preserves the public partner contract paths.
+9. **A slow `make build` was not a migration problem.** The all-profile Docker
    build spent most of its time downloading frontend packages and exporting the
    frontend image; the Housing Go image build also took a while. Both migration
    tables were at their latest versions with `dirty = false`, and rerunning each
@@ -394,9 +414,15 @@ the outbox contained one event of each lifecycle type and no password fields.
 For Housing, build, vet, and handler tests cover parameter parsing, tenant
 header requirements, date/operator filtering, response mapping, and safe error
 handling. The partner-shifts database query is tenant-filtered in the
-repository. I have not recorded a separate live end-to-end partner-shifts
-request with seeded assignments, so that is still the next useful integration
-check rather than something I want to claim was verified live.
+repository.
+
+The Identity and Housing seeds now provide a live partner-shifts fixture:
+Identity creates `Demo Cleaning Co`, `demo-partner-key`, an operator roster row,
+and `Other Cleaning Co`/`other-partner-key`; Housing creates a matching
+`housekeeper_assignments.partner_company_id` row and a planned shift for the
+seeded operator on the Casablanca current date. The fixture was tested through
+the Gateway, including operator filtering, an unused date, and a cross-company
+key that returned `[]`.
 
 ## What is still worth doing
 
@@ -404,13 +430,16 @@ check rather than something I want to claim was verified live.
   ports to loopback for local development and avoid publishing them in
   production; the Gateway must remain the trust boundary for `X-Partner-*`.
 - If the Gateway gets multiple replicas, decide whether the 60/min limit should
-  be shared across nodes. It is currently per process.
+  be shared across nodes. Both the partner-key and campus limiters are currently
+  per process. The campus limiter's `100` capacity and `10`-tokens/second refill
+  are currently configured in `cmd/server/main.go`, not environment variables.
 - Account for the 45-second successful-key cache when rotating or revoking a
   key.
 - Add a real outbox consumer when downstream systems need these events; this
   implementation only records them transactionally.
-- Run a live Housing partner-shifts E2E with test operators, assignment rows,
-  and shifts for two companies to verify tenant isolation against Postgres.
+- Extend the seeded Housing fixture as needed for additional operators,
+  residences, dates, and shift statuses when more partner-shift scenarios are
+  added.
 
 The part I wanted to keep simple was the service boundary: the Gateway owns
 partner credentials, Identity owns partner companies/operators, and Housing

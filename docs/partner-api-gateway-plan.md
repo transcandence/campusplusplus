@@ -1,7 +1,16 @@
 # Plan: Partner API at the API Gateway + first Identity operator endpoint
 
-Status: Phases A–C implemented (see the DONE sections at the end); Phase D
-(Housing shifts) pending.
+Status: Phases A–D implemented. This is a historical planning document; use
+`partner-api-implementation-walkthrough.md` for the current code path and
+settings.
+
+> **Implementation update (2026-12-07):** The plan's staged notes below record
+> earlier design and progress, not the current state. Housing partner shifts
+> are implemented. The Gateway now loads routes from `config/routes.yaml`,
+> keeps partner prefixes, and has separate per-key (partner) and per-campus
+> (ordinary authenticated traffic) rate limiters. The per-campus limiter skips
+> partner and public routes. Identity's partner-company migration is `0008`
+> after the admin-user migration `0007`; Housing's partner migration is `0010`.
 
 Decisions locked for this plan:
 - Rate-limit storage: **in-memory, per gateway node** (no Redis).
@@ -24,11 +33,14 @@ From the partner routing rules:
 
 | Component | Reality |
 |---|---|
-| Gateway router | `proxy.NewProxy` -> `httputil.ReverseProxy` with prefix routes; `JwtAuth` outer wrapper; problem JSON on 401/404/502. |
-| Gateway tests | `api-gateway/cmd/server/main_test.go` (7 integration scenarios) already fakes identity/housing upstreams, signs JWTs, and asserts problem JSON. Reuse this harness. |
+| Gateway router | `config/routes.yaml` -> strict `LoadRoutes` validation -> `proxy.NewProxy(cfg.Routes)` -> longest-prefix `httputil.ReverseProxy` routing. Partner prefixes are preserved; ordinary service prefixes are stripped as configured. |
+| Gateway middleware | `Metrics -> PartnerAuth -> JwtAuth -> campus limiter -> proxy`; partner auth has its own per-key limiter and skips the campus limiter. Public routes bypass JWT and campus limiting; internal paths are blocked at the edge. |
+| Gateway config | `ROUTES_CONFIG_PATH` selects the routes file (default `config/routes.yaml`). The Identity introspection base URL is derived from the `/api/v1/identity` route; `IDENTITY_URL`/`HOUSING_URL` are no longer proxy-routing inputs. |
+| Gateway tests | `api-gateway/cmd/server/main_test.go`, `internal/config/routes_test.go`, `internal/middleware/ratelimit_test.go`, and `internal/proxy/director_test.go` cover routing, auth, and limit behavior. |
 | Identity internal | `POST /identity/internal/partner-keys/introspect` is done, guarded by `X-Internal-Api-Token`, returns `{companyId,campusId,keyId}`, 404 for unknown/revoked/inactive. |
-| Identity partner routes | **Not registered.** `openapi.public.yaml` -> `internal/partner/generated.go` (gin server + `ApiKeyAuthScopes` const) exists; nothing in `cmd/server/main.go` wires a partner handler. |
-| Operator creation core | `AuthService.Register` is public-only (`IsSelfRegisterRole`) and derives names from one full name. `repository.CreateUserWithOutbox` is reusable and transactional (users + outbox). |
+| Identity partner routes | Registered for operator list/create/update/offboard. Partner handlers trust only Gateway-injected tenant headers; they do not parse `X-API-Key`. |
+| Operator lifecycle | Partner-specific handler/service/repository support list, create, update, and offboard; transactions keep user, roster, session, and outbox changes consistent. |
+| Housing partner shifts | `GET /api/v1/partner/shifts` is registered in Housing and scopes results through `housekeeper_assignments.partner_company_id`. |
 | Reusable platform | `auth.HashPassword`, `auth.WorkerRole*`, `httpmw.*`, `problem.Respond`/`RespondValidation`. |
 | Errors | Identity has `Problem`/`ValidationProblem`, `ErrUserAlreadyExists`, `ErrInvalidInput`. Housing has an `AppError` pattern to copy the shape of (not the code). |
 
@@ -88,7 +100,7 @@ From the partner routing rules:
 Steps:
 1. **Config**: read `InternalApiToken` from `INTERNAL_API_TOKEN_PATH` (already mounted secret; do not add a key to `.env.docker`). Fail fast if empty. Ensure compose sets `INTERNAL_API_TOKEN_PATH=/run/secrets/internal_api_token` for the gateway.
 2. **Resolver** (`internal/middleware/partner.go`):
-   - `PartnerAuth(next)` runs after `JwtAuth`, only for `/api/v1/partner/*` (analogous to `isPublicRoute`).
+   - In the current wiring, `PartnerAuth` wraps `JwtAuth` and intercepts `/api/v1/partner/*`; ordinary paths pass through to JWT verification.
    - Strip `X-API-Key` and all `X-Partner-*` from the incoming request first (keep `JwtAuth`'s `X-User-*` strip).
    - Missing key -> `401 missing_api_key` (problem JSON).
    - `h = sha256(key)` -> cache lookup.
@@ -212,11 +224,18 @@ Steps:
 
 ---
 
-### Phase D - Housing partner shifts (later, same template)
+### Phase D - Housing partner shifts (implemented)
 
-- Housing already has `openapi.public.yaml` -> `internal/partner/generated.go` (`ListPartnerShifts`), no handler wired.
-- Copy the `partnerFrom(c)` trust model; filter `housekeeper_assignments.partner_company_id = tenant`.
-- No new auth at Housing; the gateway remains the single validation point.
+- Housing registers `GET /api/v1/partner/shifts` with its generated partner
+  handler and reads the tenant headers injected by the Gateway.
+- The repository scopes shifts through
+  `housekeeper_assignments.partner_company_id = companyID`; optional date and
+  operator filters do not replace the company filter.
+- The route is declared before the broader partner route by longest-prefix
+  sorting in the Gateway. Its empty `strip_prefix` preserves the full public
+  contract path. No second API-key validator was added in Housing.
+- See `partner-api-implementation-walkthrough.md` for the request path and
+  `partner-public-api-testing.md` for an end-to-end request example.
 
 ---
 
@@ -226,14 +245,16 @@ Order: **A** (unblocks everything) -> **B** (reference slice) -> **C** (mechanic
 
 Risks:
 - Identity currently reachable on `0.0.0.0:4040` - bind loopback now, or a client can spoof `X-Partner-*` by calling identity directly.
-- Path mismatch between gateway (`/api/v1` stripped) and identity `partner` registrar - assert in an integration test.
+- Route configuration drift (wrong upstream, strip prefix, or prefix overlap) - validate the YAML and keep proxy/integration tests for partner paths.
 - Introspection outage must be **fail-closed (503)**, never fail-open.
 - Public contract drift - fix `additionalProperties`/bounds before generating.
 
 Definition of done:
 - A: gateway tests green (resolver, cache hit/expiry, fail-closed, 429, strip/inject, internal-path block); no `X-API-Key` or `X-Internal-Api-Token` reaches upstream.
 - B: `POST /api/v1/partner/operators` via gateway returns 201 with a tenant-scoped worker; 409/422 correct; identity partner tests green; one live curl passes.
-- C: all operator endpoints tenant-scoped; 404 for out-of-roster.
+- C: reads/updates are tenant-scoped; offboarding is tenant-scoped and
+  idempotently returns `204` for unknown or out-of-roster IDs.
+- D: Housing shifts are scoped by `partner_company_id` and preserve the public path through the Gateway.
 
 ---
 .
