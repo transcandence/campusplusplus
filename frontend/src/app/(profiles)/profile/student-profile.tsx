@@ -40,8 +40,8 @@ export default function StudentProfile(){
   const router = useRouter();
   const { user, isLoading, updateUser } = useAuth();
 
-  const isHousingManager = user?.role === "worker" &&
-  user?.workerRole === "housing_manager";
+  const isHousingworker = user?.role === "worker" &&
+  user?.workerRole === "housing_manager" || user?.workerRole === "housing_operator";
 
   const [stay, setStay] = useState<Stay | null>(null);
   const [stayError, setStayError] = useState<string | null>(null);
@@ -49,8 +49,10 @@ export default function StudentProfile(){
 
   useEffect(() => {
 
-  if (isLoading) 
+  if (isLoading || !user || user.role !== "student") {
     return;
+  }
+
   let canceled = false;
 
   async function fetchStay() {
@@ -83,7 +85,7 @@ export default function StudentProfile(){
   return () => {
     canceled = true;
   };
-  }, []);
+  }, [isLoading, user]);
 
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -182,7 +184,7 @@ export default function StudentProfile(){
   if (!user) 
     return null;
 
-  if (isHousingManager) {
+  if (isHousingworker) {
   return (
     <div className={styles.page}>
       <div className={styles.container}>
@@ -192,9 +194,15 @@ export default function StudentProfile(){
 
           <button
             type="button"
-            onClick={() => router.push("/housingmanager")}
+            onClick={() => {
+            if (user.workerRole === "housing_manager") {
+              router.push("/housingmanager");
+            } else if (user.workerRole === "housing_operator") {
+              router.push("/housekeeper");
+              }
+            }}
           >
-            Back to Housing Management
+            Back to Your Dashboard
           </button>
         </section>
       </div>
