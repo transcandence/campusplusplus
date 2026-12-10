@@ -13,3 +13,4 @@ routes:
     prefix: /healthz
     upstream: http://identity:8080
     strip_prefix: ""
+
