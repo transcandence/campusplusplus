@@ -21,6 +21,8 @@ type CleaningService interface {
 	ListCleaningRequestsForCampus(ctx context.Context, acct model.Account, filter model.CleaningRequestFilter) ([]model.CleaningRequest, error)
 	ListShiftsForOperator(ctx context.Context, operatorID int64, date *time.Time) ([]model.CleaningShift, error)
 	ListShiftsForCampus(ctx context.Context, acct model.Account, filter model.CleaningShiftFilter) ([]model.CleaningShift, error)
+	AssignShiftOperator(ctx context.Context, acct model.Account, shiftID, operatorID int64) (*model.CleaningShift, error)
+	UnassignShiftOperator(ctx context.Context, acct model.Account, shiftID int64) (*model.CleaningShift, error)
 	ListTasksForOperator(ctx context.Context, operatorID int64, filter model.TaskFilter) ([]model.CleaningTask, error)
 	ListTasksForSupervisor(ctx context.Context, acct model.Account, filter model.TaskFilter) ([]model.CleaningTask, error)
 	StartTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
