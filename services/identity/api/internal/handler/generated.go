@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	BearerAuthScopes bearerAuthContextKey = "bearerAuth.Scopes"
-	InternalApiTokenScopes = "internalApiToken.Scopes"
+	BearerAuthScopes       bearerAuthContextKey       = "bearerAuth.Scopes"
+	InternalApiTokenScopes internalApiTokenContextKey = "internalApiToken.Scopes"
 )
 
 // Defines values for AdminCreateUserRequestAffiliation.
@@ -588,6 +588,9 @@ type PartnerKeyIntrospection struct {
 type PartnerKeyIntrospectionRequest struct {
 	// KeyHash SHA-256 of the raw partner API key, lowercase hex (64 characters).
 	// The gateway computes it; the raw key never leaves the gateway.
+	//
+	//
+	// Example: b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9
 	KeyHash string `json:"keyHash"`
 }
 
@@ -836,6 +839,9 @@ type ValidationError = ValidationProblem
 // bearerAuthContextKey is the context key for bearerAuth security scheme
 type bearerAuthContextKey string
 
+// internalApiTokenContextKey is the context key for internalApiToken security scheme
+type internalApiTokenContextKey string
+
 // ListUsersParams defines parameters for ListUsers.
 type ListUsersParams struct {
 	// Q Case-insensitive substring match on email, first name, or last name.
@@ -896,10 +902,9 @@ type ServerInterface interface {
 	// Register Register a new user account
 	// (POST /identity/auth/register)
 	Register(c *gin.Context)
-	// Resolve a partner API key (gateway only)
+	// IntrospectPartnerKey Resolve a partner API key (gateway only)
 	// (POST /identity/internal/partner-keys/introspect)
 	IntrospectPartnerKey(c *gin.Context)
-	// Get the current user
 	// GetMe Get the current user
 	// (GET /identity/me)
 	GetMe(c *gin.Context)
@@ -1008,7 +1013,7 @@ func (siw *ServerInterfaceWrapper) Register(c *gin.Context) {
 // IntrospectPartnerKey operation middleware
 func (siw *ServerInterfaceWrapper) IntrospectPartnerKey(c *gin.Context) {
 
-	c.Set(InternalApiTokenScopes, []string{})
+	c.Set(string(InternalApiTokenScopes), []string{})
 
 	for _, middleware := range siw.HandlerMiddlewares {
 		middleware(c)
@@ -1305,7 +1310,6 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/identity/auth/refresh", wrapper.Refresh)
 	router.POST(options.BaseURL+"/identity/auth/logout", wrapper.Logout)
 	router.POST(options.BaseURL+"/identity/auth/logout-all", wrapper.LogoutAll)
-	router.POST(options.BaseURL+"/identity/internal/partner-keys/introspect", wrapper.IntrospectPartnerKey)
 	router.GET(options.BaseURL+"/identity/me", wrapper.GetMe)
 	router.PUT(options.BaseURL+"/identity/me", wrapper.UpdateMe)
 	router.GET(options.BaseURL+"/identity/sessions", wrapper.ListSessions)
@@ -1315,4 +1319,5 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.DELETE(options.BaseURL+"/identity/users/:userId", wrapper.DeleteUser)
 	router.GET(options.BaseURL+"/identity/users/:userId", wrapper.GetUserById)
 	router.PATCH(options.BaseURL+"/identity/users/:userId", wrapper.UpdateUser)
+	router.POST(options.BaseURL+"/identity/internal/partner-keys/introspect", wrapper.IntrospectPartnerKey)
 }

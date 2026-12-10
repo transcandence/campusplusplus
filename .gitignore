@@ -1,40 +1,25 @@
 node_modules/
 .next/
+dist/
+bin/
+.pnpm-store/
+__pycache__/
+
+# Environment files. Tracked templates are re-included below; every other
+# .env and .env.* variant is local (see docs/scrum-19-development-environment.md).
 .env
 .env.*
 !.env.example
 !.env.docker.example
+
+# Keys & secrets. `make secrets` writes these; never commit them.
+*.pem
+secrets/
+infra/compose/secrets/
+infra/compose/nginx/certs/
+
 *.log
-dist/
-bin/
-__pycache__
-go.work.sum
-platform/go/tests/
-infra/compose/secrets/
-__pycache__
-secrets/*
-infra/compose/secrets/
-*.pem
-
-# Keys & Secrets
-*.pem
-
 *.test.go
-
-__pycache__
-
-secrets/*
-infra/compose/secrets/
-*.pem
-
-# Keys & Secrets
-*.pem
-
-
-secrets/*
-infra/compose/secrets/
-*.pem
-# Next.js
 next-env.d.ts
 *.tsbuildinfo
 notyy.txt
@@ -42,8 +27,9 @@ notyy.txt
 # Generated docs site pages (make docs-build)
 docs/*.html
 
-.pnpm-store/
-
+# Go workspace sum is regenerated per machine
+go.work.sum
+platform/go/tests/
 
 # Nix + direnv
 .direnv/
