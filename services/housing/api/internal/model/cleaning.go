@@ -52,8 +52,9 @@ type CleaningShiftFilter struct {
 }
 
 type CleaningShift struct {
-	ID           int64
-	OperatorID   int64
+	ID int64
+	// OperatorID is nil while a planned shift is unassigned.
+	OperatorID   *int64
 	SupervisorID int64
 	CampusID     int64
 	ResidenceID  int64

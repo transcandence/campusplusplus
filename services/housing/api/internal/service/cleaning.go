@@ -31,6 +31,8 @@ type CleaningRepository interface {
 	ListShiftsByOperator(ctx context.Context, operatorID int64, shiftDate time.Time) ([]model.CleaningShift, error)
 	ListShiftsForCampus(ctx context.Context, campusID int64, filter model.CleaningShiftFilter) ([]model.CleaningShift, error)
 	ListPartnerShifts(ctx context.Context, companyID int64, shiftDate time.Time, operatorID *int64) ([]model.CleaningShift, error)
+	GetShiftForCampus(ctx context.Context, shiftID, campusID int64) (*model.CleaningShift, error)
+	SetShiftOperator(ctx context.Context, shiftID, campusID int64, operatorID *int64) (*model.CleaningShift, error)
 	ListTasksForOperator(ctx context.Context, operatorID int64, filter model.TaskFilter) ([]model.CleaningTask, error)
 	ListTasksForSupervisor(ctx context.Context, campusID int64, filter model.TaskFilter) ([]model.CleaningTask, error)
 	StartTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
@@ -145,6 +147,83 @@ func (s *CleaningService) ListShiftsForCampus(
 		filter.Date = &today
 	}
 	return s.repo.ListShiftsForCampus(ctx, acct.CampusID, filter)
+}
+
+// AssignShiftOperator assigns (or reassigns) an operator to a planned shift.
+// Only a housekeeper supervisor can do it, inside their own campus. The target
+// must be an active housekeeper_operator from the shift's campus, validated
+// against the Identity directory.
+func (s *CleaningService) AssignShiftOperator(
+	ctx context.Context,
+	acct model.Account,
+	shiftID, operatorID int64,
+) (*model.CleaningShift, error) {
+	if !acct.IsHousekeeperSupervisor() {
+		return nil, model.Forbidden("housekeeper supervisor only")
+	}
+	if err := acct.RequireCampus(); err != nil {
+		return nil, err
+	}
+	if operatorID <= 0 {
+		return nil, model.Invalid("operatorId", "invalid_operator_id", "operatorId must be positive")
+	}
+
+	shift, err := s.repo.GetShiftForCampus(ctx, shiftID, acct.CampusID)
+	if err != nil {
+		return nil, err
+	}
+	if shift.Status != model.CleaningShiftStatusPlanned {
+		return nil, model.ErrInvalidShiftTransition
+	}
+	if s.directory == nil {
+		return nil, model.ErrDirectoryMisconfigured
+	}
+
+	user, err := s.directory.Lookup(ctx, operatorID)
+	if err != nil {
+		if errors.Is(err, model.ErrStudentNotFound) {
+			return nil, model.ErrShiftOperatorNotFound
+		}
+		return nil, err
+	}
+
+	switch {
+	case user.ID <= 0:
+		return nil, model.ErrShiftOperatorNotFound
+	case user.Role != "worker" || user.WorkerRole != string(auth.WorkerRoleHousekeeperOperator):
+		return nil, model.ErrShiftOperatorNotOperator
+	case user.Status != "active":
+		return nil, model.ErrShiftOperatorInactive
+	case user.CampusID != shift.CampusID:
+		return nil, model.ErrShiftOperatorCampusMismatch
+	}
+
+	return s.repo.SetShiftOperator(ctx, shiftID, acct.CampusID, &operatorID)
+}
+
+// UnassignShiftOperator clears the operator of a planned shift. The shift and
+// its tasks are kept; they can be picked up again by a later assignment.
+func (s *CleaningService) UnassignShiftOperator(
+	ctx context.Context,
+	acct model.Account,
+	shiftID int64,
+) (*model.CleaningShift, error) {
+	if !acct.IsHousekeeperSupervisor() {
+		return nil, model.Forbidden("housekeeper supervisor only")
+	}
+	if err := acct.RequireCampus(); err != nil {
+		return nil, err
+	}
+
+	shift, err := s.repo.GetShiftForCampus(ctx, shiftID, acct.CampusID)
+	if err != nil {
+		return nil, err
+	}
+	if shift.Status != model.CleaningShiftStatusPlanned {
+		return nil, model.ErrInvalidShiftTransition
+	}
+
+	return s.repo.SetShiftOperator(ctx, shiftID, acct.CampusID, nil)
 }
 
 // ListHousekeeperAssignments is readable by supervisors and managers.
