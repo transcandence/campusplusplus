@@ -284,6 +284,7 @@ export interface paths {
         patch: operations["updateUser"];
         trace?: never;
     };
+<<<<<<< HEAD
     "/identity/auth/verify-email": {
         parameters: {
             query?: never;
@@ -335,6 +336,8 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+=======
+>>>>>>> 4415faa (chore(dev): tighten env/secrets workflow and refresh config examples)
     "/identity/internal/partner-keys/introspect": {
         parameters: {
             query?: never;
@@ -1176,6 +1179,7 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+<<<<<<< HEAD
     verifyEmail: {
         parameters: {
             query?: never;
@@ -1237,6 +1241,8 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+=======
+>>>>>>> 4415faa (chore(dev): tighten env/secrets workflow and refresh config examples)
     introspectPartnerKey: {
         parameters: {
             query?: never;

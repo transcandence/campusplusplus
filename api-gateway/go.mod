@@ -21,5 +21,9 @@ require (
 	github.com/prometheus/procfs v0.16.1 // indirect
 	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
+<<<<<<< HEAD
 	google.golang.org/protobuf v1.36.12 // indirect
+=======
+	google.golang.org/protobuf v1.36.11 // indirect
+>>>>>>> 4415faa (chore(dev): tighten env/secrets workflow and refresh config examples)
 )

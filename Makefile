@@ -95,7 +95,11 @@ BUF            ?= buf
 .DELETE_ON_ERROR:
 
 .PHONY: help env env-check secrets secrets-check secrets-clean \
+<<<<<<< HEAD
         build up down logs ps shell restart run backup restore \
+=======
+        build up down logs ps shell restart run \
+>>>>>>> 4415faa (chore(dev): tighten env/secrets workflow and refresh config examples)
         test \
         gen \
         lint audit \

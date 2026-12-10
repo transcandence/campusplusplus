@@ -900,12 +900,15 @@ type ServerInterface interface {
 	// Register Register a new user account
 	// (POST /identity/auth/register)
 	Register(c *gin.Context)
+<<<<<<< HEAD
 	// ResendVerification Resend a registration verification email
 	// (POST /identity/auth/resend-verification)
 	ResendVerification(c *gin.Context)
 	// VerifyEmail Verify a registration email
 	// (POST /identity/auth/verify-email)
 	VerifyEmail(c *gin.Context)
+=======
+>>>>>>> 4415faa (chore(dev): tighten env/secrets workflow and refresh config examples)
 	// IntrospectPartnerKey Resolve a partner API key (gateway only)
 	// (POST /identity/internal/partner-keys/introspect)
 	IntrospectPartnerKey(c *gin.Context)
@@ -1349,7 +1352,10 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.DELETE(options.BaseURL+"/identity/users/:userId", wrapper.DeleteUser)
 	router.GET(options.BaseURL+"/identity/users/:userId", wrapper.GetUserById)
 	router.PATCH(options.BaseURL+"/identity/users/:userId", wrapper.UpdateUser)
+<<<<<<< HEAD
 	router.POST(options.BaseURL+"/identity/auth/verify-email", wrapper.VerifyEmail)
 	router.POST(options.BaseURL+"/identity/auth/resend-verification", wrapper.ResendVerification)
+=======
+>>>>>>> 4415faa (chore(dev): tighten env/secrets workflow and refresh config examples)
 	router.POST(options.BaseURL+"/identity/internal/partner-keys/introspect", wrapper.IntrospectPartnerKey)
 }
