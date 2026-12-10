@@ -289,6 +289,124 @@ func (r *CleaningRepository) ListShiftsByOperator(
 	return shifts, nil
 }
 
+// ListPartnerShifts returns one day of shifts for the operators assigned to a
+// partner company. Visibility comes from housekeeper_assignments, not from
+// anything the caller sends: a shift whose operator has no assignment row, or
+// is assigned to another company, is invisible. operatorID narrows the result
+// to one operator when provided.
+func (r *CleaningRepository) ListPartnerShifts(
+	ctx context.Context,
+	companyID int64,
+	shiftDate time.Time,
+	operatorID *int64,
+) ([]model.CleaningShift, error) {
+	const listPartnerShiftsQuery = `
+		SELECT cs.id, cs.operator_id, cs.supervisor_id, cs.campus_id, cs.shift_date,
+		       cs.start_time::text, cs.end_time::text, cs.status,
+		       cs.created_at, cs.updated_at
+		FROM cleaning_shifts cs
+		JOIN housekeeper_assignments ha ON ha.user_id = cs.operator_id
+		WHERE ha.partner_company_id = $1
+		  AND cs.shift_date = $2::date
+		  AND ($3::bigint IS NULL OR cs.operator_id = $3)
+		ORDER BY cs.start_time, cs.id
+	`
+
+	rows, err := r.pool.Query(ctx, listPartnerShiftsQuery,
+		companyID, shiftDate.Format("2006-01-02"), operatorID)
+	if err != nil {
+		return nil, fmt.Errorf("list partner shifts: %w", err)
+	}
+	defer rows.Close()
+
+	shifts := make([]model.CleaningShift, 0)
+	for rows.Next() {
+		var s model.CleaningShift
+		if err := rows.Scan(
+			&s.ID, &s.OperatorID, &s.SupervisorID, &s.CampusID,
+			&s.ShiftDate, &s.StartTime, &s.EndTime, &s.Status,
+			&s.CreatedAt, &s.UpdatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan partner shift: %w", err)
+		}
+		shifts = append(shifts, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate partner shifts: %w", err)
+	}
+	return shifts, nil
+}
+
+// GetShiftForCampus loads one shift scoped to a campus. A shift from another
+// campus is reported as not found so callers cannot probe other campuses.
+func (r *CleaningRepository) GetShiftForCampus(
+	ctx context.Context,
+	shiftID, campusID int64,
+) (*model.CleaningShift, error) {
+	const query = `
+		SELECT id, operator_id, supervisor_id, campus_id, residence_id,
+		       shift_date, block::text, start_time::text, end_time::text,
+		       status, created_at, updated_at
+		FROM cleaning_shifts
+		WHERE id = $1
+		  AND campus_id = $2;
+	`
+
+	shift, err := scanShift(r.pool.QueryRow(ctx, query, shiftID, campusID))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, model.ErrShiftNotFound
+		}
+		return nil, fmt.Errorf("get cleaning shift %d: %w", shiftID, err)
+	}
+	return shift, nil
+}
+
+// SetShiftOperator assigns (operatorID non-nil) or unassigns (nil) the operator
+// of a planned shift. The campus and status are re-checked in the UPDATE so a
+// shift that changed state between the service read and this write is refused.
+func (r *CleaningRepository) SetShiftOperator(
+	ctx context.Context,
+	shiftID, campusID int64,
+	operatorID *int64,
+) (*model.CleaningShift, error) {
+	const query = `
+		UPDATE cleaning_shifts
+		   SET operator_id = $3
+		 WHERE id = $1
+		   AND campus_id = $2
+		   AND status = 'planned'
+		RETURNING id, operator_id, supervisor_id, campus_id, residence_id,
+		          shift_date, block::text, start_time::text, end_time::text,
+		          status, created_at, updated_at;
+	`
+
+	shift, err := scanShift(r.pool.QueryRow(ctx, query, shiftID, campusID, operatorID))
+	if err != nil {
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("set cleaning shift %d operator: %w",
+				shiftID, mapShiftOperatorError(err))
+		}
+
+		// Distinguish "does not exist on this campus" from "exists but is no
+		// longer planned", the same way RejectRequest does.
+		var status string
+		lookupErr := r.pool.QueryRow(ctx,
+			`SELECT status::text FROM cleaning_shifts
+			  WHERE id = $1 AND campus_id = $2`,
+			shiftID, campusID,
+		).Scan(&status)
+		if errors.Is(lookupErr, pgx.ErrNoRows) {
+			return nil, model.ErrShiftNotFound
+		}
+		if lookupErr != nil {
+			return nil, fmt.Errorf("lookup cleaning shift %d: %w", shiftID, lookupErr)
+		}
+		return nil, model.ErrInvalidShiftTransition
+	}
+	return shift, nil
+}
+
 func (r *CleaningRepository) ListTasksForOperator(
 	ctx context.Context,
 	operatorID int64,
@@ -731,6 +849,19 @@ func scanCleaningRequest(row pgx.Row) (*model.CleaningRequest, error) {
 	return &req, nil
 }
 
+func scanShift(row pgx.Row) (*model.CleaningShift, error) {
+	var s model.CleaningShift
+	err := row.Scan(
+		&s.ID, &s.OperatorID, &s.SupervisorID, &s.CampusID, &s.ResidenceID,
+		&s.ShiftDate, &s.Block, &s.StartTime, &s.EndTime, &s.Status,
+		&s.CreatedAt, &s.UpdatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+
 func scanTask(row pgx.Row) (*model.CleaningTask, error) {
 	var t model.CleaningTask
 	err := row.Scan(
@@ -755,6 +886,20 @@ func mapCleaningRequestError(err error) error {
 			(pgErr.ConstraintName == "uq_unit_one_live_request" ||
 				pgErr.ConstraintName == "uq_unit_weekly_cleaning_quota"):
 			return model.ErrWeeklyQuotaExceeded
+		case pgErr.Code == "23514" || strings.HasPrefix(pgErr.Code, "22"):
+			return model.ErrInvalidInput
+		}
+	}
+	return err
+}
+
+func mapShiftOperatorError(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		switch {
+		case pgErr.Code == "23505" &&
+			pgErr.ConstraintName == "uq_cleaning_shifts_operator_block":
+			return model.ErrShiftOperatorAlreadyAssigned
 		case pgErr.Code == "23514" || strings.HasPrefix(pgErr.Code, "22"):
 			return model.ErrInvalidInput
 		}

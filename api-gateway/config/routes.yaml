@@ -14,3 +14,12 @@ routes:
     upstream: http://identity:8080
     strip_prefix: ""
 
+  - id: partner-shifts
+    prefix: /api/v1/partner/shifts
+    upstream: http://housing:8080
+    strip_prefix: ""
+
+  - id: partner
+    prefix: /api/v1/partner
+    upstream: http://identity:8080
+    strip_prefix: ""

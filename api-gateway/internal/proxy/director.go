@@ -8,8 +8,6 @@ import (
 	"github.com/google/uuid"
 )
 
-
-
 var hopbyHeaders = []string{
 	"Connection",
 	"Proxy-Connection",

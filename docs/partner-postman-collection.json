@@ -1,0 +1,225 @@
+{
+  "info": {
+    "name": "Campus++ Partner API",
+    "description": "Partner (public) API smoke tests for the operator surface. Set baseUrl and apiKey in your environment, then run the folder in order.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "apiKey", "value": "" },
+    { "key": "operatorEmail", "value": "amine@cleanco.ma" },
+    { "key": "operatorId", "value": "" }
+  ],
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      { "key": "key", "value": "X-API-Key" },
+      { "key": "value", "value": "{{apiKey}}" },
+      { "key": "in", "value": "header" }
+    ]
+  },
+  "item": [
+    {
+      "name": "1. Create operator (201)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "pm.collectionVariables.set('operatorEmail', 'partner.test.' + Date.now() + '@cleanco.ma');",
+              "pm.collectionVariables.set('operatorId', '');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('201 Created', () => pm.response.to.have.status(201));",
+              "const op = pm.response.json();",
+              "pm.test('active and no password leaked', () => {",
+              "  pm.expect(op.id).to.be.a('number');",
+              "  pm.expect(op.status).to.eql('active');",
+              "  pm.expect(op).to.not.have.property('password');",
+              "});",
+              "pm.collectionVariables.set('operatorId', op.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/partner/operators",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"firstName\": \"Amine\",\n  \"lastName\": \"Tazi\",\n  \"email\": \"{{operatorEmail}}\",\n  \"password\": \"supersecret\",\n  \"phone\": \"+212600000009\"\n}"
+        }
+      }
+    },
+    {
+      "name": "2. Duplicate operator (409)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('409 Conflict', () => pm.response.to.have.status(409));",
+              "pm.test('problem+json', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'));",
+              "pm.test('code', () => pm.expect(pm.response.json().code).to.eql('user_already_exists'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/partner/operators",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"firstName\": \"Amine\",\n  \"lastName\": \"Tazi\",\n  \"email\": \"{{operatorEmail}}\",\n  \"password\": \"supersecret\"\n}"
+        }
+      }
+    },
+    {
+      "name": "3. Validation (422)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('422 Validation', () => pm.response.to.have.status(422));",
+              "pm.test('code', () => pm.expect(pm.response.json().code).to.eql('validation_failed'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/partner/operators",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"firstName\": \"A\",\n  \"lastName\": \"B\",\n  \"email\": \"a@b.co\",\n  \"password\": \"short\"\n}"
+        }
+      }
+    },
+    {
+      "name": "4. Missing key (401)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));",
+              "pm.test('problem+json', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/partner/operators",
+        "body": { "mode": "raw", "raw": "{}" }
+      }
+    },
+    {
+      "name": "5. List operators (200)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "const ops = pm.response.json();",
+              "pm.test('is an array and leaks no password', () => {",
+              "  pm.expect(ops).to.be.an('array');",
+              "  ops.forEach(op => pm.expect(op).to.not.have.property('password'));",
+              "});",
+              "if (ops.length && !pm.collectionVariables.get('operatorId')) {",
+              "  pm.collectionVariables.set('operatorId', ops[0].id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/v1/partner/operators"
+      }
+    },
+    {
+      "name": "6. Update operator (200)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 Updated', () => pm.response.to.have.status(200));",
+              "const op = pm.response.json();",
+              "pm.test('lastName changed and no password leaked', () => {",
+              "  pm.expect(op.lastName).to.eql('Tazi-Updated');",
+              "  pm.expect(op).to.not.have.property('password');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/v1/partner/operators/{{operatorId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"firstName\": \"Amine\",\n  \"lastName\": \"Tazi-Updated\",\n  \"email\": \"{{operatorEmail}}\",\n  \"phone\": \"+212600000011\"\n}"
+        }
+      }
+    },
+    {
+      "name": "7. Offboard operator (204)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('204 No Content', () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": "{{baseUrl}}/api/v1/partner/operators/{{operatorId}}"
+      }
+    },
+    {
+      "name": "8. Internal route is hidden (404)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('404 at the edge', () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-Internal-Api-Token", "value": "whatever" }
+        ],
+        "url": "{{baseUrl}}/api/v1/identity/internal/partner-keys/introspect",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"keyHash\":\"abababababababababababababababababababababababababababababababab\"}"
+        }
+      }
+    }
+  ]
+}
