@@ -9,6 +9,7 @@ profile ?= $(svc)
 GEN_SERVICES  = identity housing
 GEN_FILES     = $(foreach s,$(GEN_SERVICES),$(SERVICES_DIR)/$(s)/api/internal/handler/generated.go)
 GEN_PROTO_DIR = platform/go/gen
+GEN_PUBLIC_FILES     = $(foreach s,$(GEN_SERVICES),$(SERVICES_DIR)/$(s)/api/internal/partner/generated.go)
 
 # -- Dispatch defaults (one rule per domain, args via vars) --
 service  ?=

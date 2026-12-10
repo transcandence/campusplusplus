@@ -1,0 +1,15 @@
+.git
+.github
+node_modules
+**/node_modules
+.next
+**/.next
+dist
+**/dist
+coverage
+**/coverage
+*.md
+infra/compose/secrets
+**/.env
+**/.env.*
+**/*.pem

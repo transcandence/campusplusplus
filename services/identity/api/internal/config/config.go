@@ -8,11 +8,13 @@ package config
 import (
 	"fmt"
 	"os"
-	"time"
 	"strconv"
+	"time"
 
 	platformconfig "github.com/transcandence/campusplusplus/platform/go/config"
 )
+
+const minInternalApiTokenBytes = 32
 
 type Config struct {
 	HTTPAddr               string
@@ -26,6 +28,7 @@ type Config struct {
 	CookieSecure           bool
 	JWTIssuer              string
 	JWTAudience            string
+	InternalApiToken       string
 	RateLimitLoginPerMin   int
 	MaxActiveSessions      int
 	GRPCAddr               string
@@ -36,18 +39,18 @@ type Config struct {
 }
 
 func getenvBool(key string, fallback bool) bool {
-    value := platformconfig.Getenv(key, "")
+	value := platformconfig.Getenv(key, "")
 
-    if value == "" {
-        return fallback
-    }
+	if value == "" {
+		return fallback
+	}
 
-    parsed, err := strconv.ParseBool(value)
-    if err != nil {
-        return fallback
-    }
+	parsed, err := strconv.ParseBool(value)
+	if err != nil {
+		return fallback
+	}
 
-    return parsed
+	return parsed
 }
 
 func Load() (*Config, error) {
@@ -66,7 +69,7 @@ func Load() (*Config, error) {
 		GRPCAddr:          platformconfig.Getenv("GRPC_ADDR", ":9090"),
 		JWTAudience:       platformconfig.Getenv("JWT_AUDIENCE", "campus-api"),
 		LogLevel:          platformconfig.Getenv("LOG_LEVEL", "info"),
-		CookieSecure: 		getenvBool("COOKIE_SECURE", true),
+		CookieSecure:      getenvBool("COOKIE_SECURE", true),
 	}
 
 	var err error
@@ -84,10 +87,19 @@ func Load() (*Config, error) {
 	if c.SessionCleanupInterval, err = platformconfig.GetenvDuration("SESSION_CLEANUP_INTERVAL", time.Hour); err != nil {
 		return nil, fmt.Errorf("SESSION_CLEANUP_INTERVAL: %w", err)
 	}
-
 	// Required fields.
+	if c.InternalApiToken, err = platformconfig.GetenvSecret("INTERNAL_API_TOKEN"); err != nil {
+		return nil, err
+	}
+
 	if c.DatabaseURL == "" {
 		return nil, fmt.Errorf("DATABASE_URL is required")
+	}
+	if c.InternalApiToken == "" {
+		return nil, fmt.Errorf("INTERNAL_API_TOKEN_PATH (or INTERNAL_API_TOKEN) is required")
+	}
+	if len(c.InternalApiToken) < minInternalApiTokenBytes {
+		return nil, fmt.Errorf("internal API token must be at least %d bytes (got %d)", minInternalApiTokenBytes, len(c.InternalApiToken))
 	}
 	if c.MaxActiveSessions < 1 {
 		return nil, fmt.Errorf("MAX_ACTIVE_SESSIONS must be at least 1")
