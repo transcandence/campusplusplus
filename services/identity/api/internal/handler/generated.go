@@ -65,8 +65,8 @@ const (
 
 // Defines values for RegisterRequestUserType.
 const (
-	RegisterRequestUserTypeGuest   RegisterRequestUserType = "guest"
 	RegisterRequestUserTypeStudent RegisterRequestUserType = "student"
+	RegisterRequestUserTypeWorker  RegisterRequestUserType = "worker"
 )
 
 // Defines values for TokenResponseTokenType.
