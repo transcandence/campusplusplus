@@ -122,6 +122,61 @@ func (h *HousingHandler) ListShifts(c *gin.Context, params ListShiftsParams) {
 	c.JSON(http.StatusOK, out)
 }
 
+func (h *HousingHandler) AssignShiftOperator(c *gin.Context, shiftId int64) {
+	claims, ok := ClaimsFromContext(c)
+	if !ok {
+		RespondProblem(c, http.StatusUnauthorized, "unauthorized", "Authentication required")
+		return
+	}
+	if !claims.IsSupervisor() {
+		RespondProblem(c, http.StatusForbidden, "forbidden", "Only housekeeper supervisors can assign operators")
+		return
+	}
+
+	var req AssignShiftOperatorRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		RespondProblem(c, http.StatusBadRequest, "invalid_body", "Invalid request body")
+		return
+	}
+	if req.OperatorId <= 0 {
+		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
+			"Invalid operatorId", []FieldError{{
+				Field:   "operatorId",
+				Code:    "invalid_operator_id",
+				Message: "operatorId must be positive",
+			}})
+		return
+	}
+
+	shift, err := h.cleaning.AssignShiftOperator(
+		c.Request.Context(), accountFrom(c), shiftId, req.OperatorId,
+	)
+	if err != nil {
+		respondShiftOperatorError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, toCleaningShiftResponse(shift))
+}
+
+func (h *HousingHandler) UnassignShiftOperator(c *gin.Context, shiftId int64) {
+	claims, ok := ClaimsFromContext(c)
+	if !ok {
+		RespondProblem(c, http.StatusUnauthorized, "unauthorized", "Authentication required")
+		return
+	}
+	if !claims.IsSupervisor() {
+		RespondProblem(c, http.StatusForbidden, "forbidden", "Only housekeeper supervisors can unassign operators")
+		return
+	}
+
+	shift, err := h.cleaning.UnassignShiftOperator(c.Request.Context(), accountFrom(c), shiftId)
+	if err != nil {
+		respondShiftOperatorError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, toCleaningShiftResponse(shift))
+}
+
 func respondCreateCleaningError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, model.ErrInvalidSlot):
@@ -452,6 +507,55 @@ func respondTaskTransitionError(c *gin.Context, err error) {
 		RespondProblem(c, http.StatusConflict, "invalid_task_transition", "Invalid task state transition")
 	default:
 		RespondProblem(c, http.StatusInternalServerError, "internal_error", "An unexpected error occurred")
+	}
+}
+
+func respondShiftOperatorError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, model.ErrShiftNotFound):
+		RespondProblem(c, http.StatusNotFound, "shift_not_found", "Cleaning shift not found")
+	case errors.Is(err, model.ErrInvalidShiftTransition):
+		RespondProblem(c, http.StatusConflict, "invalid_shift_transition",
+			"Only planned shifts can be modified")
+	case errors.Is(err, model.ErrShiftOperatorAlreadyAssigned):
+		RespondProblem(c, http.StatusConflict, "operator_already_assigned",
+			"This operator already has a shift for this date and block")
+	case errors.Is(err, model.ErrShiftOperatorNotFound):
+		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
+			"Unknown operator", []FieldError{{
+				Field:   "operatorId",
+				Code:    "unknown_operator",
+				Message: "no identity user with this id",
+			}})
+	case errors.Is(err, model.ErrShiftOperatorNotOperator):
+		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
+			"Target is not a housekeeper operator", []FieldError{{
+				Field:   "operatorId",
+				Code:    "invalid_operator",
+				Message: "user must have role=worker and worker_role=housekeeper_operator",
+			}})
+	case errors.Is(err, model.ErrShiftOperatorInactive):
+		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
+			"Target is not active", []FieldError{{
+				Field:   "operatorId",
+				Code:    "inactive_user",
+				Message: "user must be active",
+			}})
+	case errors.Is(err, model.ErrShiftOperatorCampusMismatch):
+		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
+			"Target and shift are on different campuses", []FieldError{{
+				Field:   "operatorId",
+				Code:    "campus_mismatch",
+				Message: "operator and shift must belong to the same campus",
+			}})
+	case errors.Is(err, model.ErrDirectoryUnavailable), errors.Is(err, model.ErrDirectoryMisconfigured):
+		RespondProblem(c, http.StatusServiceUnavailable, "identity_unavailable",
+			"Cannot validate the operator against Identity right now")
+	case errors.Is(err, model.ErrInvalidInput):
+		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
+			"Invalid input", []FieldError{{Field: "_", Code: "invalid_input"}})
+	default:
+		writeServiceError(c, err)
 	}
 }
 

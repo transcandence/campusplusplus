@@ -35,6 +35,16 @@ var (
 	ErrAssignmentUserInactive       = errors.New("housekeeper assignment target is not active")
 	ErrAssignmentCampusMismatch     = errors.New("housekeeper assignment target and residence are on different campuses")
 	ErrAssignmentResidenceForbidden = errors.New("residence is outside the manager's campus")
+
+	// Shift operator assignment. A shift can be unassigned (operator_id NULL)
+	// and reassigned by a housekeeper supervisor while it is still planned.
+	ErrShiftNotFound                = errors.New("cleaning shift not found")
+	ErrInvalidShiftTransition       = errors.New("cleaning shift is not planned")
+	ErrShiftOperatorNotFound        = errors.New("shift operator not found")
+	ErrShiftOperatorNotOperator     = errors.New("shift operator is not a housekeeper operator")
+	ErrShiftOperatorInactive        = errors.New("shift operator is not active")
+	ErrShiftOperatorCampusMismatch  = errors.New("shift operator is on another campus")
+	ErrShiftOperatorAlreadyAssigned = errors.New("operator already has a shift for this date and block")
 )
 
 var (

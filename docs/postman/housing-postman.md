@@ -18,7 +18,7 @@ Cette documentation accompagne la collection Postman qui couvre **tous les endpo
 
 | Fichier | Rôle |
 |---|---|
-| `docs/postman/housing.postman_collection.json` | Collection Postman v2.1 complète : 9 dossiers, 133 requêtes, tous les scripts de test et prerequest. |
+| `docs/postman/housing.postman_collection.json` | Collection Postman v2.1 complète : 9 dossiers, 135 requêtes, tous les scripts de test et prerequest. |
 | `docs/postman/housing.postman_environment.json` | Environnement « Campus Housing — Local » avec `baseUrl`, comptes seed et variables de travail. |
 | `docs/postman/housing-postman.md` | Ce document : procédure, catalogue des cas de test, scripts, exemples de réponses, dépannage. |
 
@@ -4346,3 +4346,25 @@ newman run docs/postman/housing.postman_collection.json \
 | `POST /housing/housekeeper-assignments` | `assignHousekeeper` | AS01–AS15, A13, A14 |
 
 Tous les cas ont au moins une assertion de statut HTTP, et les erreurs vérifient en plus `code`, `errors[0].field` / `errors[0].code` et le `Content-Type: application/problem+json`.
+
+---
+
+## 13. Correctif découvert pendant la validation
+
+La validation réelle de la collection a révélé un bug dans le listing des tâches : `GET /housing/cleaning-tasks` renvoyait `500 internal_error` dès qu'une tâche existait. La requête SQL sélectionne 12 colonnes (`started_at` et `actual_duration_seconds` inclus), mais `listTasks` n'en scannait que 10.
+
+Le scan a été aligné dans `services/housing/api/internal/repository/cleaning.go` :
+
+```go
+&t.TaskOrder, &t.Status, &t.StartedAt, &t.CompletedAt,
+&t.ActualDurationSeconds, &t.Notes,
+&t.CreatedAt, &t.UpdatedAt,
+```
+
+Reconstruisez l'image housing pour que le correctif soit actif :
+
+```bash
+docker compose -f infra/compose/docker-compose.yml up -d --build housing
+```
+
+Après reconstruction, `TK01`, `TK02`, `TK03`, `TK05` et `TK06` passent au vert (les requêtes `TK09`–`TK12` restent conditionnées par la présence d'une tâche `pending`, voir section 9.3).
