@@ -18,6 +18,9 @@ infra/compose/secrets/
 
 # Keys & Secrets
 *.pem
+
+*.test.go
+
 __pycache__
 
 secrets/*
@@ -40,3 +43,6 @@ notyy.txt
 docs/*.html
 .pnpm-store/
 
+
+# Nix + direnv
+.direnv/

@@ -2,7 +2,6 @@
 
 @import "../styles/generated/tokens.css";
 
-@custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
   /* Brand colors */

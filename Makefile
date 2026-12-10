@@ -2,23 +2,50 @@
 COMPOSE_FILE ?= infra/compose/docker-compose.yml
 SERVICES_DIR ?= services
 SERVICES      = identity housing
-svc ?= all
+
+# compose profile (legacy name: svc). domain targets use `service=`.
+svc     ?= all
+profile ?= $(svc)
 GEN_SERVICES  = identity housing
 GEN_FILES     = $(foreach s,$(GEN_SERVICES),$(SERVICES_DIR)/$(s)/api/internal/handler/generated.go)
 GEN_PROTO_DIR = platform/go/gen
 
-##@ Secrets
+# -- Dispatch defaults (one rule per domain, args via vars) --
+service  ?=
+action   ?=
+step     ?= 1
+mode     ?= dry
+target   ?= all
+check    ?= 0
+lint     ?= 0
+breaking ?= 0
+cmd      ?=
+build    ?= 0
+volumes  ?= 0
+images   ?= 0
+tail     ?= 100
+table    ?=
+query    ?=
+topic    ?=
+
+# Resolve domain service: explicit `service=`, else `svc=` when it names a known service.
+SERVICE := $(strip $(or $(service),$(if $(filter $(svc),$(SERVICES)),$(svc))))
+SVC_API := $(SERVICES_DIR)/$(SERVICE)/api
+WITH_SVC_ENV = cd $(SVC_API) && set -a && . ./.env && set +a
+MAKE_CMD     := $(MAKE)
+
+
+# -- Secrets --
 SECRETS_DIR ?= infra/compose/secrets
 JWT_PRIV       := $(SECRETS_DIR)/jwt_private_key.pem
 JWT_PUB        := $(SECRETS_DIR)/jwt_public_key.pem
 INTERNAL_TOKEN := $(SECRETS_DIR)/internal_token
 JWT_BITS       ?= 2048
-
 NGINX_CERTS_DIR ?= infra/compose/nginx/certs
 NGINX_CERT      := $(NGINX_CERTS_DIR)/cert.pem
 NGINX_KEY       := $(NGINX_CERTS_DIR)/key.pem
 
-##@ Documentation
+# -- Documentation --
 DOCS_DIR              ?= docs
 DOCS_PORT             ?= 8080
 DOCS_TITLE            ?= Campus++ API Reference
@@ -34,57 +61,42 @@ NMAX            ?= 0
 DOCKER_COMPOSE ?= docker compose
 PNPM           ?= pnpm
 GO             ?= go
-# `go install` writes to $(go env GOPATH)/bin, which is not always on PATH.
-# Exposing it here keeps `make proto-gen` working after the documented installs.
+
 export PATH := $(PATH):$(shell $(GO) env GOPATH)/bin
 GO_MIGRATE     ?= $(GO) run ./cmd/migrate
-LINTER         ?= golangci-lint run
-CODEGEN        ?= $(GO) run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.4.1
+# Pin golangci-lint via go run so it is built with the workspace Go toolchain
+# (the system binary may be built with an older Go and reject go1.26 modules).
+LINTER         ?= $(GO) run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.7.2 run
+# Workspace Go modules (no module at repo root). Lint/test must run per module.
+GO_MODULES    ?= api-gateway platform/go $(foreach s,$(SERVICES),$(SERVICES_DIR)/$(s)/api)
+CODEGEN_CONFIG ?= $(SERVICES_DIR)/oapi-codegen.yaml
+CODEGEN        ?= $(GO) run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0
 BUF            ?= buf
 
-# NOTE: stable instead of latest
 .DEFAULT_GOAL := help
 .DELETE_ON_ERROR:
 
 .PHONY: help secrets secrets-clean \
-        build up up-identity down \
-        test test-gateway test-platform \
-        logs \
-        seed-identity-docker seed-housing seed-housing-docker seed-assignments \
-        scheduler-dry-run scheduler-write scheduler-daemon e2e-housing \
-        gen gen-go check-gen \
-        proto-gen proto-lint proto-breaking check-proto \
-        lint \
-        migrate \
-        docs-build docs \
-        $(addprefix migrate-up-,$(SERVICES)) \
-        $(addprefix migrate-down-,$(SERVICES)) \
-        $(addprefix migrate-version-,$(SERVICES)) \
-        $(addprefix test-service-,$(SERVICES))
+        build up down logs ps shell restart run \
+        test \
+        gen \
+        lint audit \
+        docs \
+        migrate seed seed-docker \
+        db \
+        scheduler e2e-housing
+
 
 ##@ Getting started
-help:
-	@printf '\nUsage: make <target> [VAR=value ...]\n'
-	@printf 'Run a bare `make` to print this list.\n\n'
-	@awk 'BEGIN {FS = ":.*##"} \
-		/^[a-zA-Z_0-9-]+:.*?##/ { printf "  %-30s %s\n", $$1, $$2 } \
-		/^##@/ { printf "\n%s\n", substr($$0, 5) }' $(MAKEFILE_LIST)
-	@printf '\nCommon variables (override on the command line)\n'
-	@printf '  %-30s %s\n' 'svc=<profile>'    'compose profile: all | identity | housing (default: $(svc))'
-	@printf '  %-30s %s\n' 'SERVICES=...'     'services for test/migrate (default: $(SERVICES))'
-	@printf '  %-30s %s\n' 'GEN_SERVICES=...' 'services with OpenAPI codegen (default: $(GEN_SERVICES))'
-	@printf '  %-30s %s\n' 'COMPOSE_FILE=...' 'compose file (default: $(COMPOSE_FILE))'
-	@printf '  %-30s %s\n' 'JWT_BITS=...'     'RSA key size for dev keys (default: $(JWT_BITS))'
-	@printf '  %-30s %s\n' 'DOCS_PORT=...'    'starting port for `make docs` (default: $(DOCS_PORT); auto-increments if busy)'
-	@printf '  %-30s %s\n' 'DOCS_INCLUDE_INTERNAL=0' 'exclude internal OpenAPI specs from `make docs-build`'
-	@printf '\nExamples:\n'
-	@printf '  make build svc=identity\n'
-	@printf '  make up svc=identity\n'
-	@printf '  make logs s=identity\n'
-	@printf '  make test-service-identity\n'
-	@printf '  make migrate-up-housing\n\n'
+help: ## Show commands and recipes (topic=<target|all>)
+	@SERVICES="$(SERVICES)" PROFILE="$(profile)" SVC="$(svc)" ACTION="$(action)" STEP="$(step)" TARGET="$(target)" MODE="$(mode)" \
+	CAMPUS="$(CAMPUS)" NMAX="$(NMAX)" DOCS_PORT="$(DOCS_PORT)" JWT_BITS="$(JWT_BITS)" SCHEDULER_TZ="$(SCHEDULER_TZ)" \
+	GEN_SERVICES="$(GEN_SERVICES)" AUDIT_ARGS="$(AUDIT_ARGS)" TOPIC="$(topic)" \
+		bash tools/make-help.sh $(firstword $(MAKEFILE_LIST))
 
-secrets: $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN) $(NGINX_CERT) $(NGINX_KEY)
+
+##@ Secrets
+secrets: $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN) $(NGINX_CERT) $(NGINX_KEY) ## Generate dev JWT keys, internal token and nginx cert (idempotent)
 
 $(JWT_PRIV):
 	@mkdir -p $(SECRETS_DIR)
@@ -118,123 +130,236 @@ $(NGINX_CERT): $(NGINX_KEY)
 secrets-clean: ## Delete dev keys and the internal token (invalidates issued tokens)
 	rm -f $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN) $(NGINX_CERT) $(NGINX_KEY)
 
+
 ##@ Lifecycle
-build: secrets ## Ensure secrets exist, then build images
-	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(svc) build
-up:
-	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(svc) up -d
+build: secrets ## Build images (profile=all|identity|housing|infra|seed)
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) build
 
-up-identity: ## Start PostgreSQL, migrations, and identity
-	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile identity up --build -d
+up: secrets ## Start stack (profile=all|identity|housing|infra|seed build=0|1)
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) up -d $(if $(filter 1,$(build)),--build,)
 
-down:
-	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(svc) down --remove-orphans
+down: ## Stop/remove containers (profile=... volumes=0|1 images=0|1)
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) down --remove-orphans $(if $(filter 1,$(volumes)),-v,) $(if $(filter 1,$(images)),--rmi local,)
 
-logs: ## Follow logs (svc=<profile>, optional s=<service>, e.g. make logs s=identity)
-	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(svc) logs -f --tail=100 $(s)
-seed-identity-docker: ## Run the development identity seed inside Docker
-	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile identity build identity
-	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile identity --profile seed run --rm identity-seed
+logs: ## Follow logs (profile=<profile> s=<service> tail=100)
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) logs -f --tail=$(tail) $(s)
+
+ps: ## Show container status (profile=all|identity|housing|infra|seed)
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) ps
+
+shell: ## Open shell in running container (s=<compose-service> [profile=...] [cmd=sh])
+	@test -n "$(s)" || { echo "s is required (compose service name, e.g. s=postgres|identity|housing)"; exit 1; }
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec $(s) $(or $(cmd),sh)
+
+restart: ## Restart containers (profile=... [s=<compose-service>])
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) restart $(s)
+
+run: ## Run one-off command (s=<compose-service> cmd="..." [profile=...])
+	@test -n "$(s)" || { echo "s is required (compose service name)"; exit 1; }
+	@test -n "$(strip $(cmd))" || { echo "cmd is required (e.g. cmd=\"echo hi\")"; exit 1; }
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) run --rm $(s) $(cmd)
+
 
 ##@ Testing
-test: test-gateway test-platform $(addprefix test-service-,$(SERVICES))
-	@echo "Running TypeScript tests..."
-	$(PNPM) --recursive test
-
-test-gateway:
-	cd api-gateway && $(GO) test ./...
-
-test-platform:
-	cd platform/go && $(GO) test ./...
-
-$(addprefix test-service-,$(SERVICES)): test-service-%:
-	cd $(SERVICES_DIR)/$*/api && $(GO) test ./...
+test: ## Run tests (target=all|go|ts|gateway|platform|identity|housing)
+	@set -eu; \
+	case "$(target)" in \
+	  all) \
+	    $(MAKE_CMD) --no-print-directory test target=go; \
+	    $(MAKE_CMD) --no-print-directory test target=ts ;; \
+	  go) \
+	    for t in gateway platform $(SERVICES); do $(MAKE_CMD) --no-print-directory test target=$$t; done ;; \
+	  ts) \
+	    echo "==> test typescript"; \
+	    $(PNPM) --recursive test ;; \
+	  gateway) \
+	    echo "==> test gateway"; cd api-gateway && $(GO) test ./... ;; \
+	  platform) \
+	    echo "==> test platform"; cd platform/go && $(GO) test ./... ;; \
+	  identity|housing) \
+	    echo "==> test $(target)"; cd $(SERVICES_DIR)/$(target)/api && $(GO) test ./... ;; \
+	  *) \
+	    echo "unknown target='$(target)'. allowed: all go ts gateway platform $(SERVICES)"; exit 1 ;; \
+	esac
 
 e2e-housing: ## Run the real HTTP cleaning flow against the running stack
 	@bash tools/e2e/cleaning.sh
 
+
 ##@ Code generation
-gen: gen-go gen-ts
+gen: ## Regenerate/check code (target=go|ts|proto|all service=<svc> check=0|1 lint=0|1 breaking=0|1)
+	@set -eu; \
+	check="$(check)"; lint="$(lint)"; breaking="$(breaking)"; \
+	case "$(target)" in \
+	  all) \
+	    if [ -n "$(SERVICE)" ]; then echo "note: target=all ignores service=$(SERVICE); generating everything"; fi; \
+	    $(MAKE_CMD) --no-print-directory gen target=go check=$$check; \
+	    $(MAKE_CMD) --no-print-directory gen target=ts check=$$check; \
+	    $(MAKE_CMD) --no-print-directory gen target=proto check=$$check lint=$$lint breaking=$$breaking ;; \
+	  go) \
+	    if [ -n "$(SERVICE)" ]; then \
+	      echo "$(GEN_SERVICES)" | tr ' ' '\n' | grep -qx '$(SERVICE)' || { echo "unknown service='$(SERVICE)'. allowed: $(GEN_SERVICES)"; exit 1; }; \
+	      echo "==> gen go $(SERVICE)"; \
+	      mkdir -p $(SERVICES_DIR)/$(SERVICE)/api/internal/handler; \
+	      $(CODEGEN) -config $(CODEGEN_CONFIG) -o $(SERVICES_DIR)/$(SERVICE)/api/internal/handler/generated.go $(SERVICES_DIR)/$(SERVICE)/contracts/openapi.yaml; \
+	    else \
+	      for s in $(GEN_SERVICES); do $(MAKE_CMD) --no-print-directory gen target=go service=$$s; done; \
+	    fi; \
+	    if [ "$$check" = "1" ]; then \
+	      echo "==> check go generated"; \
+	      if [ -n "$(SERVICE)" ]; then \
+	        git diff --exit-code -- $(SERVICES_DIR)/$(SERVICE)/api/internal/handler/generated.go || { echo "generated code is stale, run: make gen target=go service=$(SERVICE)"; exit 1; }; \
+	      else \
+	        git diff --exit-code -- $(GEN_FILES) || { echo "generated code is stale, run: make gen target=go"; exit 1; }; \
+	      fi; \
+	    fi ;; \
+	  ts) \
+	    if [ -n "$(SERVICE)" ]; then \
+	      echo "$(GEN_SERVICES)" | tr ' ' '\n' | grep -qx '$(SERVICE)' || { echo "unknown service='$(SERVICE)'. allowed: $(GEN_SERVICES)"; exit 1; }; \
+	      echo "==> gen ts $(SERVICE)"; \
+	      $(PNPM) exec openapi-typescript $(SERVICES_DIR)/$(SERVICE)/contracts/openapi.yaml -o platform/ts/api-client/src/generated/$(SERVICE).ts; \
+	    else \
+	      for s in $(GEN_SERVICES); do $(MAKE_CMD) --no-print-directory gen target=ts service=$$s; done; \
+	    fi; \
+	    if [ "$$check" = "1" ]; then \
+	      echo "==> check ts generated"; \
+	      if [ -n "$(SERVICE)" ]; then \
+	        git diff --exit-code -- platform/ts/api-client/src/generated/$(SERVICE).ts || { echo "generated code is stale, run: make gen target=ts service=$(SERVICE)"; exit 1; }; \
+	      else \
+	        git diff --exit-code -- platform/ts/api-client/src/generated || { echo "generated code is stale, run: make gen target=ts"; exit 1; }; \
+	      fi; \
+	    fi ;; \
+	  proto) \
+	    if [ -n "$(SERVICE)" ]; then echo "note: proto generation is global (ignoring service=$(SERVICE))"; fi; \
+	    echo "==> gen proto"; \
+	    $(BUF) generate; \
+	    if [ "$$lint" = "1" ]; then echo "==> proto lint"; $(BUF) lint; fi; \
+	    if [ "$$breaking" = "1" ]; then echo "==> proto breaking"; $(BUF) breaking --against '.git#branch=dev'; fi; \
+	    if [ "$$check" = "1" ]; then \
+	      echo "==> check proto generated"; \
+	      if [ -n "$$(git status --porcelain -- $(GEN_PROTO_DIR))" ]; then echo "generated gRPC code is stale, run: make gen target=proto"; exit 1; fi; \
+	    fi ;; \
+	  *) echo "unknown target='$(target)'. allowed: all go ts proto"; exit 1 ;; \
+	esac
 
-gen-go: $(GEN_FILES)
-
-gen-ts:
-	npx pnpm gen
-
-$(SERVICES_DIR)/%/api/internal/handler/generated.go: $(SERVICES_DIR)/%/contracts/openapi.yaml
-	@echo "  -> $*"
-	@mkdir -p $(@D)
-	@$(CODEGEN) -generate types,gin-server -package handler -o $@ $<
-
-check-gen: gen
-	@git diff --exit-code -- $(GEN_FILES) || (echo "generated code is stale, run make gen"; exit 1)
-
-proto-gen: ## Generate gRPC stubs from contracts/proto into platform/go/gen
-	$(BUF) generate
-
-proto-lint: ## Lint proto style (buf STANDARD)
-	$(BUF) lint
-
-proto-breaking: ## Fail on breaking proto changes against dev
-	$(BUF) breaking --against '.git#branch=dev'
-
-check-proto: proto-gen proto-lint ## CI guard: generated gRPC code must be committed
-	@if [ -n "$$(git status --porcelain -- $(GEN_PROTO_DIR))" ]; then \
-		echo "generated gRPC code is stale, run make proto-gen and commit it"; exit 1; fi
 
 ##@ Quality
-lint:
-	$(LINTER)
-	$(PNPM) --recursive run lint
+lint: ## Run golangci-lint and TypeScript lint
+	@fail=0; \
+	for m in $(GO_MODULES); do \
+		echo "==> lint $$m"; \
+		(cd $$m && $(LINTER)) || fail=1; \
+	done; \
+	echo "==> lint typescript"; \
+	$(PNPM) --recursive run lint || fail=1; \
+	exit $$fail
+
+audit: ## Audit every Go module for vulnerabilities, dead code and deprecated APIs
+	./tools/go-audit.sh $(AUDIT_ARGS)
 
 ##@ Documentation
 # Forward -p only when DOCS_PORT was set explicitly (command line or env);
 # the default port is left to the script, which moves up when it is busy.
 DOCS_PORT_ARG := $(if $(filter file,$(origin DOCS_PORT)),,-p "$(DOCS_PORT)")
 
-docs-build: ## Build the API docs site (one page per OpenAPI spec)
-	@bash $(DOCS_BUILDER) -o "$(DOCS_DIR)" -t "$(DOCS_TITLE)" -i "$(DOCS_INCLUDE_INTERNAL)"
+docs: ## Build/serve API docs (mode=serve|build)
+	@set -eu; \
+	m="$(mode)"; [ "$$m" = "dry" ] && m="serve"; \
+	case "$$m" in \
+	  build) bash $(DOCS_BUILDER) -o "$(DOCS_DIR)" -t "$(DOCS_TITLE)" -i "$(DOCS_INCLUDE_INTERNAL)" ;; \
+	  serve) bash $(DOCS_BUILDER) -o "$(DOCS_DIR)" -t "$(DOCS_TITLE)" -i "$(DOCS_INCLUDE_INTERNAL)"; \
+	         bash $(DOCS_BUILDER) --serve -o "$(DOCS_DIR)" $(DOCS_PORT_ARG) ;; \
+	  *) echo "unknown mode='$(mode)'. allowed: serve build (default: serve)"; exit 1 ;; \
+	esac
 
-docs: docs-build ## Build the API docs, then serve them on the first free port
-	@bash $(DOCS_BUILDER) --serve -o "$(DOCS_DIR)" $(DOCS_PORT_ARG)
 
 ##@ Database migrations
-$(addprefix migrate-up-,$(SERVICES)): migrate-up-%:
-	cd $(SERVICES_DIR)/$*/api && set -a && . ./.env && set +a && $(GO_MIGRATE) up
+migrate: ## Run DB migration (service=<svc> action=up|down|version step=1)
+	@set -eu; \
+	action="$(or $(action),up)"; \
+	echo "$(SERVICES)" | tr ' ' '\n' | grep -qx '$(SERVICE)' || { echo "unknown service='$(SERVICE)'. allowed: $(SERVICES)"; exit 1; }; \
+	case "$$action" in \
+	  up)      cmd="up" ;; \
+	  down)    cmd="down $(step)" ;; \
+	  version) cmd="version" ;; \
+	  *) echo "unknown action='$$action'. allowed: up down version"; exit 1 ;; \
+	esac; \
+	echo "==> migrate $(SERVICE) $$cmd"; \
+	cd $(SERVICES_DIR)/$(SERVICE)/api && set -a && . ./.env && set +a && $(GO_MIGRATE) $$cmd
 
-$(addprefix migrate-down-,$(SERVICES)): migrate-down-%:
-	cd $(SERVICES_DIR)/$*/api && set -a && . ./.env && set +a && $(GO_MIGRATE) down 1
 
-$(addprefix migrate-version-,$(SERVICES)): migrate-version-%:
-	cd $(SERVICES_DIR)/$*/api && set -a && . ./.env && set +a && $(GO_MIGRATE) version
+##@ Database
+db: ## Postgres shell/queries (service=identity|housing action=shell|dbs|tables|describe|query table=... query="...")
+	@set -eu; \
+	action="$(or $(action),shell)"; \
+	svc="$(SERVICE)"; \
+	db=""; \
+	case "$$svc" in \
+	  identity) db="campus_identity" ;; \
+	  housing)  db="campus_housing" ;; \
+	  "") db="" ;; \
+	  *) echo "unknown service='$$svc'. allowed: identity housing"; exit 1 ;; \
+	esac; \
+	case "$$action" in \
+	  shell) \
+	    test -n "$$db" || { echo "service is required (identity|housing)"; exit 1; }; \
+	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'psql -U "$$POSTGRES_USER" -d "$$1"' sh "$$db" ;; \
+	  dbs) \
+	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'psql -U "$$POSTGRES_USER" -l' ;; \
+	  tables) \
+	    test -n "$$db" || { echo "service is required (identity|housing)"; exit 1; }; \
+	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'psql -U "$$POSTGRES_USER" -d "$$1" -c "\dt"' sh "$$db" ;; \
+	  describe) \
+	    test -n "$$db" || { echo "service is required (identity|housing)"; exit 1; }; \
+	    test -n "$(table)" || { echo "table is required (e.g. table=users)"; exit 1; }; \
+	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'psql -U "$$POSTGRES_USER" -d "$$1" -c "\d $$2"' sh "$$db" "$(table)" ;; \
+	  query) \
+	    test -n "$$db" || { echo "service is required (identity|housing)"; exit 1; }; \
+	    test -n "$(strip $(query))" || { echo "query is required (e.g. query=\"SELECT 1\")"; exit 1; }; \
+	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'psql -U "$$POSTGRES_USER" -d "$$1" -c "$$2"' sh "$$db" "$(strip $(query))" ;; \
+	  *) echo "unknown action='$$action'. allowed: shell dbs tables describe query"; exit 1 ;; \
+	esac
+
 
 ##@ Seeding
-seed-identity: ## Seed identity database with dev users (sara.benali@campus.ma, worker@campus.ma, admin@campus.ma)
-	cd $(SERVICES_DIR)/identity/api && set -a && . ./.env && set +a && $(GO) run ./cmd/seed
+seed: ## Seed local DB (service=identity|housing|assignments)
+	@set -eu; \
+	case "$(SERVICE)" in \
+	  identity|housing) \
+	    echo "==> seed $(SERVICE)"; \
+	    cd $(SERVICES_DIR)/$(SERVICE)/api && set -a && . ./.env && set +a && $(GO) run ./cmd/seed ;; \
+	  assignments) \
+	    echo "==> seed housing assignments"; \
+	    cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && $(GO) run ./cmd/seed-assignments ;; \
+	  *) echo "unknown service='$(SERVICE)'. allowed: identity housing assignments"; exit 1 ;; \
+	esac
 
-seed-housing: ## Seed housing inventory (R1-R4 apartments, R5-R20 rooms)
-	cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && $(GO) run ./cmd/seed
+seed-docker: ## Seed via one-shot container (service=identity|housing)
+	@set -eu; \
+	case "$(SERVICE)" in \
+	  identity|housing) ;; \
+	  *) echo "unknown service='$(SERVICE)'. allowed: identity housing"; exit 1 ;; \
+	esac; \
+	echo "==> seed-docker $(SERVICE)"; \
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(SERVICE) build $(SERVICE); \
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(SERVICE) --profile seed run --rm $(SERVICE)-seed
 
-seed-housing-docker: ## Run the housing inventory seed inside Docker
-	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile housing --profile seed build housing
-	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile housing --profile seed run --rm housing-seed
-
-seed-assignments: ## Link seeded operators to residences (needs DATABASE_URL + IDENTITY_DATABASE_URL)
-	cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && $(GO) run ./cmd/seed-assignments
 
 ##@ Scheduler
-scheduler-dry-run: ## Print tomorrow's cleaning plan (CAMPUS=rabat NMAX=0)
+scheduler: ## Run housing scheduler (mode=dry|write|daemon CAMPUS=... NMAX=... SUPERVISOR_ID=...)
+	@set -eu; \
+	flags="--campus $(CAMPUS) --nmax $(NMAX) --tz $(SCHEDULER_TZ)"; \
+	case "$(mode)" in \
+	  dry) ;; \
+	  write) \
+	    test "$(SUPERVISOR_ID)" != "0" || { echo "SUPERVISOR_ID is required"; exit 1; }; \
+	    flags="$$flags --write --supervisor $(SUPERVISOR_ID)" ;; \
+	  daemon) \
+	    test "$(SUPERVISOR_ID)" != "0" || { echo "SUPERVISOR_ID is required"; exit 1; }; \
+	    flags="$$flags --daemon --write --supervisor $(SUPERVISOR_ID)" ;; \
+	  *) echo "unknown mode='$(mode)'. allowed: dry write daemon"; exit 1 ;; \
+	esac; \
+	echo "==> scheduler $(mode) (campus=$(CAMPUS))"; \
 	cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && \
-		$(GO) run ./cmd/scheduler --campus $(CAMPUS) --nmax $(NMAX) --tz $(SCHEDULER_TZ)
+		$(GO) run ./cmd/scheduler $$flags
 
-scheduler-write: ## Write tomorrow's plan (requires SUPERVISOR_ID=<identity user id>)
-	@test "$(SUPERVISOR_ID)" != "0" || (echo "SUPERVISOR_ID is required"; exit 1)
-	cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && \
-		$(GO) run ./cmd/scheduler --campus $(CAMPUS) --nmax $(NMAX) --tz $(SCHEDULER_TZ) \
-			--write --supervisor $(SUPERVISOR_ID)
-
-scheduler-daemon: ## Run the daily 07:00 scheduler daemon (requires SUPERVISOR_ID)
-	@test "$(SUPERVISOR_ID)" != "0" || (echo "SUPERVISOR_ID is required"; exit 1)
-	cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && \
-		$(GO) run ./cmd/scheduler --campus $(CAMPUS) --nmax $(NMAX) --tz $(SCHEDULER_TZ) \
-			--daemon --write --supervisor $(SUPERVISOR_ID)
