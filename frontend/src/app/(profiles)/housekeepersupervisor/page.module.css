@@ -1,3 +1,4 @@
+
 .layout {
   min-height: 100vh;
   display: flex;
@@ -15,7 +16,7 @@
 .page {
   flex: 1;
   width: 100%;
-  padding: var(--spacing-10) var(--spacing-6);
+  padding: var(--spacing-12) var(--spacing-6);
 }
 
 .container {
@@ -33,24 +34,25 @@
 
 .title {
   margin: 0 0 var(--spacing-2);
-  font-size: 2rem;
-  font-weight: 700;
+  font-size: var(--typography-font-size-2xl);
+  font-weight: var(--typography-font-weight-bold);
+  line-height: var(--typography-line-height-tight);
   color: var(--color-text-primary);
 }
 
 .description {
   margin: 0;
   color: var(--color-text-secondary);
-  font-size: 0.95rem;
-  line-height: 1.6;
+  font-size: var(--typography-font-size-sm);
+  line-height: var(--typography-line-height-relaxed);
 }
 
 .card {
   width: 100%;
-  padding: var(--spacing-6);
+  padding: var(--component-card-padding);
   border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-lg);
-  background: var(--color-background-card);
+  border-radius: var(--component-card-border-radius);
+  background: var(--color-background-elevated);
   display: flex;
   flex-direction: column;
   gap: var(--spacing-4);
@@ -58,43 +60,44 @@
 
 .sectionTitle {
   margin: 0;
-  font-size: 1.2rem;
-  font-weight: 650;
+  font-size: var(--typography-font-size-lg);
+  font-weight: var(--typography-font-weight-semibold);
   color: var(--color-text-primary);
 }
 
 .fieldLabel {
-  font-size: 0.9rem;
-  font-weight: 600;
+  font-size: var(--typography-font-size-sm);
+  font-weight: var(--typography-font-weight-semibold);
   color: var(--color-text-primary);
 }
 
 .input {
   width: 100%;
-  min-height: 48px;
+  min-height: var(--component-input-height);
   padding: var(--spacing-3) var(--spacing-4);
   border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-md);
-  background: var(--color-background-input);
+  border-radius: var(--component-input-border-radius);
+  background: var(--color-background-surface);
   color: var(--color-text-primary);
   font: inherit;
   outline: none;
   transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
+    border-color var(--motion-duration) var(--motion-easing),
+    box-shadow var(--motion-duration) var(--motion-easing);
 }
 
 .input::placeholder {
-  color: var(--color-text-tertiary);
+  color: var(--color-text-disabled);
 }
 
-.input:focus {
-  border-color: var(--color-brand-primary);
-  box-shadow: 0 0 0 3px var(--color-focus-ring);
+.input:focus-visible {
+  border-color: var(--color-focus-ring);
+  box-shadow: 0 0 0 3px var(--color-focus-glow);
 }
 
 .input:disabled {
-  opacity: 0.6;
+  background: var(--color-background-disabled);
+  color: var(--color-text-disabled);
   cursor: not-allowed;
 }
 
@@ -106,48 +109,60 @@
 }
 
 .button {
-  min-height: 44px;
-  padding: var(--spacing-3) var(--spacing-5);
+  min-height: var(--component-button-min-height);
+  padding:
+    var(--component-button-padding-y)
+    var(--component-button-padding-x);
   border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  background: var(--color-brand-primary);
-  color: white;
+  border-radius: var(--component-button-border-radius);
+  background: var(--color-action-primary-background);
+  color: var(--color-action-primary-text);
   font: inherit;
-  font-size: 0.9rem;
-  font-weight: 600;
+  font-size: var(--component-button-font-size);
+  font-weight: var(--component-button-font-weight);
   cursor: pointer;
   transition:
-    background 0.2s ease,
-    border-color 0.2s ease,
-    transform 0.2s ease;
+    background var(--motion-duration) var(--motion-easing),
+    transform var(--motion-duration) var(--motion-easing),
+    box-shadow var(--motion-duration) var(--motion-easing);
 }
 
 .button:hover:not(:disabled) {
-  filter: brightness(0.92);
+  background: var(--color-action-primary-background-hover);
+  transform: translateY(var(--motion-button-hover-lift));
 }
 
 .button:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: translateY(0);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 3px;
 }
 
 .button:disabled {
-  opacity: 0.6;
+  background: var(--color-background-disabled);
+  color: var(--color-text-disabled);
   cursor: not-allowed;
 }
 
 .selected {
-  border: 2px solid var(--color-brand-primary);
-  background: var(--color-background-subtle);
-  color: var(--color-brand-primary);
+  border: 2px solid var(--color-action-primary-background);
+  background: var(--color-background-surface);
+  color: var(--color-text-link);
 }
 
 .message {
-  font-size: 0.9rem;
-  line-height: 1.5;
+  padding: var(--component-status-message-padding);
+  border-radius: var(--component-status-message-border-radius);
+  font-size: var(--typography-font-size-sm);
+  line-height: var(--typography-line-height-normal);
 }
 
 .error {
-  color: var(--color-error);
+  color: var(--color-status-error-text);
+  background: var(--color-status-error-background);
 }
 
 .housekeeperDetails {
@@ -155,7 +170,7 @@
   padding: var(--spacing-4);
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-md);
-  background: var(--color-background-subtle);
+  background: var(--color-background-surface);
   display: flex;
   flex-direction: column;
   gap: var(--spacing-2);
@@ -163,8 +178,8 @@
 
 .housekeeperDetails h3 {
   margin: 0 0 var(--spacing-2);
-  font-size: 1rem;
-  font-weight: 650;
+  font-size: var(--typography-font-size-md);
+  font-weight: var(--typography-font-weight-semibold);
   color: var(--color-text-primary);
 }
 
@@ -177,12 +192,8 @@
     padding: var(--spacing-8) var(--spacing-4);
   }
 
-  .title {
-    font-size: 1.65rem;
-  }
-
   .card {
-    padding: var(--spacing-5);
+    padding: var(--spacing-6);
   }
 }
 
@@ -192,7 +203,7 @@
   }
 
   .title {
-    font-size: 1.4rem;
+    font-size: var(--typography-font-size-xl);
   }
 
   .card {
