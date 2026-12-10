@@ -114,19 +114,41 @@ services/<name>/
 
 ```javascript
 api-gateway/
-├── cmd/server/main.go          # Boot: config → middleware chain → route table → reverse proxy
+├── cmd/server/main.go          # Boot: config → middleware chain → reverse proxy
+├── config/routes.yaml          # Declarative path → upstream + prefix policy
 ├── internal/
-│   ├── middleware/             # JWT verification (uses platform/go/auth), request-id, rate-limit, CORS
-│   ├── proxy/                  # Reverse proxy to services; path→service routing table, error translation
-│   └── config/                 # Routes, upstream URLs, JWT public key, timeouts
+│   ├── middleware/             # JWT, partner auth, campus limiter, request metrics
+│   ├── partnercache/           # Successful API-key introspection cache
+│   ├── partnerintrospect/      # Hashing + internal Identity HTTP client
+│   ├── proxy/                  # YAML-derived reverse-proxy routes and error translation
+│   └── config/                 # Strict route loading/validation, secrets and tuning
 ├── Dockerfile
 ├── .env.example
 └── go.mod
 ```
 
 - **Contains**: nothing domain-specific. No dorm-unit, no ride logic — ever.
-- **Flow**: `frontend → gateway` at `/api/housing/...`, `/api/transport/...`, `/api/identity/...`; gateway strips/verifies auth, attaches `X-User-Id` + `X-Roles` headers, proxies. Services trust these headers **only** because traffic between gateway and services is internal (mTLS or network policy).
-- 404/401/403 are produced here; 4xx/5xx from upstream are passed through.
+- **Routing**: `config/routes.yaml` declares prefixes, upstream origins, and
+  `strip_prefix`. The loader rejects malformed/duplicate routes; the proxy sorts
+  by longest prefix so `/api/v1/partner/shifts` reaches Housing before the
+  broader `/api/v1/partner` route to Identity. Ordinary `/api/v1/identity` and
+  `/api/v1/housing` requests strip `/api/v1`; partner contract paths preserve it.
+- **Ordinary user flow**: a bearer JWT is verified, trusted `X-User-*`,
+  `X-Campus-Id`, and session headers are set, then the campus token bucket runs
+  (capacity 100, refill 10 tokens/second). Public routes skip both JWT auth and
+  this limiter.
+- **Partner flow**: `X-API-Key` is SHA-256 hashed and resolved through Identity's
+  internal introspection endpoint. The Gateway strips caller-supplied
+  `X-Partner-*` and internal-token headers, applies the per-key limiter, then
+  injects `X-Partner-Company-Id`, `X-Partner-Campus-Id`, and `X-Partner-Key-Id`.
+  Partner requests bypass JWT auth and the campus limiter. Both limiters and the
+  successful-key cache are in-memory per Gateway process.
+- **Trust boundary**: Identity and Housing trust the injected identity/partner
+  headers only when traffic comes from the Gateway's trusted network path. Do
+  not expose service ports to untrusted clients; direct access could forge those
+  headers.
+- Gateway-generated authentication, edge-block, rate-limit, and proxy errors
+  use problem JSON; upstream responses otherwise pass through.
 
 ---
 

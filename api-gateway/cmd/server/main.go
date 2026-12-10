@@ -14,7 +14,10 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/config"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/middleware"
+	"github.com/transcandence/campusplusplus/api-gateway/internal/partnercache"
+	"github.com/transcandence/campusplusplus/api-gateway/internal/partnerintrospect"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/proxy"
+	"github.com/transcandence/campusplusplus/api-gateway/internal/ratelimit"
 	"github.com/transcandence/campusplusplus/platform/go/auth"
 )
 
@@ -33,10 +36,16 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to create proxy: %v", err)
 	}
+	partnerDeps := middleware.PartnerDeps{
+		Client:  partnerintrospect.New(cfg.IdentityURL, cfg.InternalApiToken, cfg.IntrospectionTimeout),
+		Cache:   partnercache.New(cfg.PartnerCacheTTL, cfg.PartnerCacheMaxSize, nil),
+		Limiter: ratelimit.New(cfg.PartnerRateLimitPerMin, cfg.PartnerRateLimitPerMin, 0, nil),
+	}
 	rateLimiter := middleware.NewRateLimiter(100, 10)
 	rateLimitedProxy := rateLimiter.Middleware(gatewayProxy)
 	protectedProxy := middleware.JwtAuth(publicKey, rateLimitedProxy)
-	metricsProxy := middleware.Metrics(protectedProxy)
+	partnerProxy := middleware.PartnerAuth(partnerDeps, protectedProxy)
+	metricsProxy := middleware.Metrics(partnerProxy)
 	mux := http.NewServeMux()
 	registerHealthRoutes(mux)
 	mux.Handle("GET /metrics", promhttp.Handler())
