@@ -20,7 +20,7 @@
 
 .title {
   margin: var(--spacing-4) 0;
-  font-size: 50px;
+  font-size: clamp(1.75rem, 7vw, 3.125rem);
   font-weight: var(--typography-font-weight-bold);
 }
 

@@ -7,10 +7,11 @@ node_modules/
 *.log
 dist/
 bin/
+__pycache__
 go.work.sum
 platform/go/tests/
 infra/compose/secrets/
-
+__pycache__
 secrets/*
 infra/compose/secrets/
 *.pem
@@ -18,6 +19,9 @@ infra/compose/secrets/
 # Keys & Secrets
 *.pem
 
+*.test.go
+
+__pycache__
 
 secrets/*
 infra/compose/secrets/
@@ -40,3 +44,6 @@ docs/*.html
 
 .pnpm-store/
 
+
+# Nix + direnv
+.direnv/

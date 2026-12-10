@@ -137,7 +137,11 @@ A **Stay** records a student's legal and physical occupancy of a LivingUnit over
   4. **Residence Gender Enforcement**: A student's gender must match the target residence's gender policy.
   5. **Strict Physical Check-out**: A Stay does **not** automatically end when `EndDate` is reached. It remains `Active` until the **Maître d'internat** physically executes the check-out action, preventing overstaying students from disappearing from real-time occupancy counts.
   6. **Student Eligibility**: A Stay can only be created or checked in for an Identity user with `role=student`, `status=active`, and the same campus as the unit. The check is re-run at check-in so a student suspended after creation cannot become `Active`.
+<<<<<<< HEAD
   7. **Campus Scope**: A campus-scoped role (housing manager, housekeeper supervisor) may only read or mutate data in their own campus. A token with `campus_id=0` is rejected rather than treated as "all campuses". Students remain scoped by their user id, not by campus.
+=======
+  7. **Campus Scope**: A housing manager may only create or mutate stays for units in their own campus. A manager token with `campus_id=0` is rejected rather than treated as "all campuses".
+>>>>>>> 783aab3 (Stay creation && student validation : fixed (see docs/domain-model.md))
 
 ---
 
@@ -147,24 +151,37 @@ Cleaning handles both routine common area sanitization and on-demand student roo
 
 #### 1. Student On-Demand Cleaning (`CleaningRequest`):
 - **Eligibility**: Only students with a currently `Active` Stay can request cleaning for their assigned unit.
-- **Weekly Quota**: Max **1 cleaning request per unit per calendar week** (Monday–Sunday).
-  - For `Room`: The occupant gets 1 cleaning per week.
-  - For `Apart`: Any roommate with an active stay can request it, but it counts for the **entire apartment** (the whole unit gets max 1 request per week).
-  - A request the scheduler cannot accept is marked `rejected` (`no_capacity`, `no_shift`, `expired`, `stay_ended`) and **releases** the unit's weekly quota. The student may submit a new request on a later day.
-- **Booking Window & Daily Cut-off**:
-  - Students can **only book for tomorrow (the next day)** into open operational slots.
-  - Daily booking window closes strictly at **00:00 (midnight)** for next-day cleaning.
+- **Rolling 7-day rule**: A living unit is cleaned at most once every **7 days**,
+  measured from `dorm_units.last_cleaned_at`. A request for a unit cleaned less
+  than 7 days ago is refused with `409 cleaning_too_soon`.
+- **One live request**: A unit can have at most one `pending` or `scheduled`
+  request at a time.
+  - For `Room`: the occupant requests for that room.
+  - For `Apart`: any roommate with an active stay can request, but it still
+    counts for the whole unit.
+  - A request the scheduler cannot accept is marked `rejected`
+    (`no_capacity`, `no_shift`, `expired`, `stay_ended`), which releases the
+    unit for a later request.
+- **Booking Window & Cut-off**:
+  - Students can **only book for tomorrow**.
+  - Requests are accepted only between **20:00 and 23:59 local time**;
+    outside that window → `422 outside_booking_window`.
+  - Requests stay `pending` until the **07:00 cutoff**, then become
+    `scheduled` or `rejected`. There is no live acceptance and no student
+    cancellation.
+  - Sunday is **common-only**: living-unit requests targeting Sunday are
+    refused (`422 sunday_no_living`).
 - **Operating Hours**: All cleanings are executed between **08:00 and 17:00**.
 
 #### 2. Worker Execution (`CleaningShift` & `CleaningTask`):
 - **`CleaningShift`**:
   - Scheduled session assigned to a **Housekeeper Operator** between 08:00 and 17:00.
   - Monitored by a **Housekeeper Supervisor**.
-  - Status: `Planned` → `InProgress` → `Completed`.
+  - Status: `Planned` → `Completed` (le statut `InProgress` existe mais n’est pas encore utilisé).
 - **`CleaningTask`**:
   - The cleaning of a single unit within a shift.
   - **Common Areas**: Generated automatically on a recurring schedule without student intervention.
-  - **Living Units**: Generated from student `CleaningRequest`s accepted before the 00:00 cut-off.
+  - **Living Units**: Generated from student `CleaningRequest`s accepted at the **07:00 cutoff**.
   - Status: `Pending` → `InProgress` → `Done` / `Skipped`.
 
 ---
@@ -173,10 +190,10 @@ Cleaning handles both routine common area sanitization and on-demand student roo
 
 | Role | Key Permissions & Responsibilities |
 |---|---|
-| **Student** | • View assigned Stay and room details.<br>• Book next-day unit cleaning (1x/week, before 00:00 cut-off).<br>• View cleaning request status. |
+| **Student** | • View assigned Stay and room details.<br>• Book a next-day cleaning between 20:00 and 23:59 (7-day rule, no Sunday living).<br>• View cleaning request status and rejection reason. |
 | **Maître d'internat** | • Assigned to supervise one or more specific `Building(s)`.<br>• Execute Check-in (`Planned` → `Active`).<br>• Execute physical Check-out (`Active` → `Ended`).<br>• View building unit occupancy and resident list. |
 | **Housing Manager** | • Plan and assign Stays to students.<br>• Manage Residence, Building, and Unit inventory.<br>• Cancel planned assignments. |
-| **Housekeeper Operator** | • View and execute assigned cleaning tasks between 08:00–17:00.<br>• Mark tasks `InProgress` and `Done`. |
+| **Housekeeper Operator** | • View and execute assigned cleaning tasks between 08:00–17:00.<br>• Mark tasks `InProgress`, `Done` or `Skipped`. |
 | **Housekeeper Supervisor** | • Monitor real-time shifts and floor cleaning execution.<br>• Handle task reassignments or exceptions. |
 
 ---

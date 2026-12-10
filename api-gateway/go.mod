@@ -1,12 +1,12 @@
 module github.com/transcandence/campusplusplus/api-gateway
 
-go 1.25.11
+go 1.26.11
 
 require (
 	github.com/google/uuid v1.6.0
 	github.com/joho/godotenv v1.5.1
 	github.com/prometheus/client_golang v1.23.2
-	github.com/transcandence/campusplusplus/platform/go v0.0.0-20261111170903-95bce0a2c899
+	github.com/transcandence/campusplusplus/platform/go v0.0.0-20261202030538-07f05a617369
 	go.yaml.in/yaml/v2 v2.4.2
 )
 
@@ -19,7 +19,7 @@ require (
 	github.com/prometheus/client_model v0.6.2 // indirect
 	github.com/prometheus/common v0.66.1 // indirect
 	github.com/prometheus/procfs v0.16.1 // indirect
-	golang.org/x/crypto v0.53.0 // indirect
-	golang.org/x/sys v0.46.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
 	google.golang.org/protobuf v1.36.8 // indirect
 )

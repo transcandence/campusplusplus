@@ -2,7 +2,7 @@ openapi: 3.0.3
 
 info:
   title: Campus Identity — Cleaning Partner Operators API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     Public, API-key-secured **operator roster** surface for the outsourced
     cleaning company.
@@ -25,11 +25,17 @@ info:
     - `status: active`
     - a bcrypt-hashed password (never returned by this API)
     - the campus of the calling company (the partner cannot choose a campus)
-    - the operator's residence, enforced by the Housing service
 
     Accounts created here behave like any other worker account: the operator
     logs in through `/identity/auth/login` with the email and password the
     partner supplied, and receives a JWT carrying the worker claims.
+
+    ## Residences
+    This API is **residence-blind**. It never accepts or returns a residence:
+    where an operator works is Housing data. A newly onboarded operator has no
+    residence, and therefore no shifts, until housing staff assign a
+    residence through the Housing service. Partners cannot read or change that
+    assignment here.
 
     ## Registration boundary
     `POST /identity/auth/register` only accepts `student` and `guest`. Worker
@@ -98,15 +104,13 @@ paths:
       operationId: onboardPartnerOperator
       summary: Onboard an operator
       description: |
-        Creates an operator account for the calling company and binds the
-        operator to a residence.
+        Creates an operator account for the calling company.
 
         The account is created as a `worker` with
-        `worker_role: housekeeper_operator` in this (Identity) service, then
-        the Housing service records the operator-to-residence assignment.
-        Both steps must succeed: if the assignment is rejected (for example
-        an unknown residence), the account is rolled back and the error is
-        returned here.
+        `worker_role: housekeeper_operator` in this (Identity) service, scoped
+        to the calling company's campus. No residence is set: assignment to a
+        residence is a Housing staff action, so the new operator has no shifts
+        until that assignment exists.
 
         The email must be globally unique. The password is optional in the
         sense that the partner chooses it, but it is required on creation; it
@@ -147,9 +151,10 @@ paths:
         Replaces the operator's profile fields. The operator must belong to
         the calling company's roster; otherwise `404`.
 
-        `residenceId` is the desired residence. If it differs from the
-        current one, the Housing assignment is moved before this call
-        succeeds.
+        This endpoint updates name, email and phone only (plus an optional
+        password). It is **residence-blind**: `residenceId` is not part of the
+        request schema, and because unknown properties are rejected, sending
+        it returns `422` naming the field.
 
         The password is **write-only and optional on update**: omit it (or
         send `null`) to keep the current password. Sending a new password
@@ -199,9 +204,12 @@ paths:
       description: |
         Removes an operator from the calling company's roster:
 
-        - the account is set to `inactive` (it is not deleted, for audit),
-        - all of the operator's active sessions are revoked, and
-        - the Housing residence assignment is released.
+        - the account is set to `inactive` (it is not deleted, for audit), and
+        - all of the operator's active sessions are revoked.
+
+        The Housing residence assignment is Housing staff data and is not
+        touched by this call; housing staff release it through the Housing
+        assignment API.
 
         Idempotent: deleting an operator that is unknown, already offboarded,
         or not on this company's roster returns `204`.
@@ -285,8 +293,9 @@ components:
             $ref: '#/components/schemas/Problem'
     ValidationError:
       description: |
-        Well-formed JSON that violates a business or format rule. Includes an
-        unknown or unavailable `residenceId` (the Housing assignment failed).
+        Well-formed JSON that violates a business or format rule. Unknown
+        properties — for example `residenceId` on an operator — are rejected
+        here with the offending field named.
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
@@ -355,7 +364,7 @@ components:
 
     Operator:
       type: object
-      required: [id, firstName, lastName, email, residenceId, status]
+      required: [id, firstName, lastName, email, status]
       properties:
         id:
           type: integer
@@ -372,10 +381,6 @@ components:
         phone:
           type: string
           nullable: true
-        residenceId:
-          type: integer
-          format: int64
-          description: The residence the operator is assigned to.
         status:
           $ref: '#/components/schemas/OperatorStatus'
         createdAt:
@@ -384,7 +389,7 @@ components:
 
     OperatorCreateRequest:
       type: object
-      required: [firstName, lastName, email, password, residenceId]
+      required: [firstName, lastName, email, password]
       additionalProperties: false
       properties:
         firstName:
@@ -413,16 +418,10 @@ components:
         phone:
           type: string
           maxLength: 20
-        residenceId:
-          type: integer
-          format: int64
-          description: |
-            Residence the operator will work in. Enforced by the Housing
-            service (one residence per operator).
 
     OperatorUpdateRequest:
       type: object
-      required: [firstName, lastName, email, residenceId]
+      required: [firstName, lastName, email]
       additionalProperties: false
       properties:
         firstName:
@@ -452,7 +451,3 @@ components:
           maxLength: 20
           nullable: true
           description: Send `null` to clear the phone number.
-        residenceId:
-          type: integer
-          format: int64
-          description: Desired residence; moved in Housing when it changes.

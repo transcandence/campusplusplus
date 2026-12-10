@@ -27,12 +27,20 @@ type CleaningRepository interface {
 		isoYear, isoWeek int,
 	) (*model.CleaningRequest, error)
 	ListRequestsByStudent(ctx context.Context, studentID int64) ([]model.CleaningRequest, error)
+	ListRequestsForCampus(ctx context.Context, campusID int64, filter model.CleaningRequestFilter) ([]model.CleaningRequest, error)
 	ListShiftsByOperator(ctx context.Context, operatorID int64, shiftDate time.Time) ([]model.CleaningShift, error)
+	ListShiftsForCampus(ctx context.Context, campusID int64, filter model.CleaningShiftFilter) ([]model.CleaningShift, error)
+	ListPartnerShifts(ctx context.Context, companyID int64, shiftDate time.Time, operatorID *int64) ([]model.CleaningShift, error)
+	GetShiftForCampus(ctx context.Context, shiftID, campusID int64) (*model.CleaningShift, error)
+	SetShiftOperator(ctx context.Context, shiftID, campusID int64, operatorID *int64) (*model.CleaningShift, error)
 	ListTasksForOperator(ctx context.Context, operatorID int64, filter model.TaskFilter) ([]model.CleaningTask, error)
 	ListTasksForSupervisor(ctx context.Context, campusID int64, filter model.TaskFilter) ([]model.CleaningTask, error)
 	StartTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
 	CompleteTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
+	SkipTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
 	AssignHousekeeper(ctx context.Context, userID, residenceID int64) (*model.HousekeeperAssignment, error)
+	ListHousekeeperAssignments(ctx context.Context, campusID int64, residenceID *int64) ([]model.HousekeeperAssignment, error)
+	DeleteHousekeeperAssignment(ctx context.Context, assignmentID, campusID int64) error
 	ResidenceCampus(ctx context.Context, residenceID int64) (int64, error)
 	RejectRequest(ctx context.Context, requestID int64, reason string, rejectedBy *int64) (*model.CleaningRequest, error)
 }
@@ -70,6 +78,9 @@ func (s *CleaningService) CreateCleaningRequest(
 	if err != nil {
 		return nil, err
 	}
+	if date.Weekday() == time.Sunday {
+		return nil, model.ErrSundayNoLiving
+	}
 
 	isoYear, isoWeek := date.ISOWeek()
 	return s.repo.CreateFromActiveStay(ctx, studentID, date, slot, isoYear, isoWeek)
@@ -77,6 +88,13 @@ func (s *CleaningService) CreateCleaningRequest(
 
 func (s *CleaningService) resolveScheduledDate(input *time.Time) (time.Time, error) {
 	now := s.now().In(s.loc)
+
+	// The booking window is 20:00-23:59 local time. Keeping it before
+	// midnight means the target date is always tomorrow, with no ambiguous
+	// "today" case in the early morning.
+	if now.Hour() < 20 {
+		return time.Time{}, model.ErrOutsideBookingWindow
+	}
 
 	ty, tm, td := now.Date()
 	tomorrow := time.Date(ty, tm, td+1, 0, 0, 0, 0, time.UTC)
@@ -95,6 +113,147 @@ func (s *CleaningService) resolveScheduledDate(input *time.Time) (time.Time, err
 
 func (s *CleaningService) ListCleaningRequests(ctx context.Context, studentID int64) ([]model.CleaningRequest, error) {
 	return s.repo.ListRequestsByStudent(ctx, studentID)
+}
+
+// ListCleaningRequestsForCampus is the supervisor/manager request view.
+func (s *CleaningService) ListCleaningRequestsForCampus(
+	ctx context.Context,
+	acct model.Account,
+	filter model.CleaningRequestFilter,
+) ([]model.CleaningRequest, error) {
+	if !acct.IsHousingManager() && !acct.IsHousekeeperSupervisor() {
+		return nil, model.Forbidden("housekeeper supervisor or housing manager only")
+	}
+	if err := acct.RequireCampus(); err != nil {
+		return nil, err
+	}
+	return s.repo.ListRequestsForCampus(ctx, acct.CampusID, filter)
+}
+
+// ListShiftsForCampus is the supervisor/manager shift view.
+func (s *CleaningService) ListShiftsForCampus(
+	ctx context.Context,
+	acct model.Account,
+	filter model.CleaningShiftFilter,
+) ([]model.CleaningShift, error) {
+	if !acct.IsHousingManager() && !acct.IsHousekeeperSupervisor() {
+		return nil, model.Forbidden("housekeeper supervisor or housing manager only")
+	}
+	if err := acct.RequireCampus(); err != nil {
+		return nil, err
+	}
+	if filter.Date == nil {
+		today := s.today()
+		filter.Date = &today
+	}
+	return s.repo.ListShiftsForCampus(ctx, acct.CampusID, filter)
+}
+
+// AssignShiftOperator assigns (or reassigns) an operator to a planned shift.
+// Only a housekeeper supervisor can do it, inside their own campus. The target
+// must be an active housekeeper_operator from the shift's campus, validated
+// against the Identity directory.
+func (s *CleaningService) AssignShiftOperator(
+	ctx context.Context,
+	acct model.Account,
+	shiftID, operatorID int64,
+) (*model.CleaningShift, error) {
+	if !acct.IsHousekeeperSupervisor() {
+		return nil, model.Forbidden("housekeeper supervisor only")
+	}
+	if err := acct.RequireCampus(); err != nil {
+		return nil, err
+	}
+	if operatorID <= 0 {
+		return nil, model.Invalid("operatorId", "invalid_operator_id", "operatorId must be positive")
+	}
+
+	shift, err := s.repo.GetShiftForCampus(ctx, shiftID, acct.CampusID)
+	if err != nil {
+		return nil, err
+	}
+	if shift.Status != model.CleaningShiftStatusPlanned {
+		return nil, model.ErrInvalidShiftTransition
+	}
+	if s.directory == nil {
+		return nil, model.ErrDirectoryMisconfigured
+	}
+
+	user, err := s.directory.Lookup(ctx, operatorID)
+	if err != nil {
+		if errors.Is(err, model.ErrStudentNotFound) {
+			return nil, model.ErrShiftOperatorNotFound
+		}
+		return nil, err
+	}
+
+	switch {
+	case user.ID <= 0:
+		return nil, model.ErrShiftOperatorNotFound
+	case user.Role != "worker" || user.WorkerRole != string(auth.WorkerRoleHousekeeperOperator):
+		return nil, model.ErrShiftOperatorNotOperator
+	case user.Status != "active":
+		return nil, model.ErrShiftOperatorInactive
+	case user.CampusID != shift.CampusID:
+		return nil, model.ErrShiftOperatorCampusMismatch
+	}
+
+	return s.repo.SetShiftOperator(ctx, shiftID, acct.CampusID, &operatorID)
+}
+
+// UnassignShiftOperator clears the operator of a planned shift. The shift and
+// its tasks are kept; they can be picked up again by a later assignment.
+func (s *CleaningService) UnassignShiftOperator(
+	ctx context.Context,
+	acct model.Account,
+	shiftID int64,
+) (*model.CleaningShift, error) {
+	if !acct.IsHousekeeperSupervisor() {
+		return nil, model.Forbidden("housekeeper supervisor only")
+	}
+	if err := acct.RequireCampus(); err != nil {
+		return nil, err
+	}
+
+	shift, err := s.repo.GetShiftForCampus(ctx, shiftID, acct.CampusID)
+	if err != nil {
+		return nil, err
+	}
+	if shift.Status != model.CleaningShiftStatusPlanned {
+		return nil, model.ErrInvalidShiftTransition
+	}
+
+	return s.repo.SetShiftOperator(ctx, shiftID, acct.CampusID, nil)
+}
+
+// ListHousekeeperAssignments is readable by supervisors and managers.
+func (s *CleaningService) ListHousekeeperAssignments(
+	ctx context.Context,
+	acct model.Account,
+	residenceID *int64,
+) ([]model.HousekeeperAssignment, error) {
+	if !acct.IsHousingManager() && !acct.IsHousekeeperSupervisor() {
+		return nil, model.Forbidden("housekeeper supervisor or housing manager only")
+	}
+	if err := acct.RequireCampus(); err != nil {
+		return nil, err
+	}
+	return s.repo.ListHousekeeperAssignments(ctx, acct.CampusID, residenceID)
+}
+
+// DeleteHousekeeperAssignment is a housing manager operation.
+func (s *CleaningService) DeleteHousekeeperAssignment(
+	ctx context.Context,
+	acct model.Account,
+	assignmentID int64,
+) error {
+	if !acct.IsHousingManager() {
+		return model.Forbidden("housing manager only")
+	}
+	if err := acct.RequireCampus(); err != nil {
+		return err
+	}
+	return s.repo.DeleteHousekeeperAssignment(ctx, assignmentID, acct.CampusID)
 }
 
 // Reject is the internal entry point used by the cleaning scheduler when a
@@ -122,6 +281,20 @@ func (s *CleaningService) ListShiftsForOperator(ctx context.Context, operatorID 
 	return s.repo.ListShiftsByOperator(ctx, operatorID, shiftDate)
 }
 
+func (s *CleaningService) ListPartnerShifts(
+	ctx context.Context,
+	companyID int64,
+	date *time.Time,
+	operatorID *int64,
+) ([]model.CleaningShift, error) {
+	shiftDate := s.today()
+	if date != nil {
+		y, m, d := date.UTC().Date()
+		shiftDate = time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	}
+	return s.repo.ListPartnerShifts(ctx, companyID, shiftDate, operatorID)
+}
+
 func (s *CleaningService) ListTasksForOperator(ctx context.Context, operatorID int64, filter model.TaskFilter) ([]model.CleaningTask, error) {
 	return s.repo.ListTasksForOperator(ctx, operatorID, filter)
 }
@@ -134,8 +307,8 @@ func (s *CleaningService) ListTasksForSupervisor(
 	if err := acct.RequireCampus(); err != nil {
 		return nil, err
 	}
-	if !acct.IsHousekeeperSupervisor() {
-		return nil, model.Forbidden("housekeeper supervisor only")
+	if !acct.IsHousekeeperSupervisor() && !acct.IsHousingManager() {
+		return nil, model.Forbidden("housekeeper supervisor or housing manager only")
 	}
 	return s.repo.ListTasksForSupervisor(ctx, acct.CampusID, filter)
 }
@@ -146,6 +319,10 @@ func (s *CleaningService) StartTask(ctx context.Context, taskID, operatorID int6
 
 func (s *CleaningService) CompleteTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error) {
 	return s.repo.CompleteTask(ctx, taskID, operatorID)
+}
+
+func (s *CleaningService) SkipTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error) {
+	return s.repo.SkipTask(ctx, taskID, operatorID)
 }
 
 // AssignHousekeeper validates the target against the Identity directory

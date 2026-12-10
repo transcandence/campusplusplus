@@ -12,13 +12,17 @@ var (
 	ErrDirectoryMisconfigured           = errors.New("identity client misconfigured")
 	ErrNoActiveStay                     = errors.New("no active stay")
 	ErrNotTomorrow                      = errors.New("scheduled date must be tomorrow")
+	ErrOutsideBookingWindow             = errors.New("cleaning requests are only accepted between 20:00 and 23:59")
 	ErrInvalidSlot                      = errors.New("invalid cleaning slot")
+	ErrUnitCleanedRecently              = errors.New("dorm unit was cleaned less than 7 days ago")
+	ErrSundayNoLiving                   = errors.New("no living-unit cleaning on Sunday")
 	ErrWeeklyQuotaExceeded              = errors.New("weekly cleaning quota exceeded")
 	ErrTaskNotFound                     = errors.New("cleaning task not found")
 	ErrInvalidTaskTransition            = errors.New("invalid cleaning task transition")
 	ErrCleaningRequestNotFound          = errors.New("cleaning request not found")
 	ErrInvalidCleaningRequestTransition = errors.New("invalid cleaning request transition")
 	ErrAssignmentExists                 = errors.New("housekeeper assignment already exists")
+	ErrAssignmentNotFound               = errors.New("housekeeper assignment not found")
 	ErrResidenceNotFound                = errors.New("residence not found")
 	ErrInvalidInput                     = errors.New("invalid input")
 
@@ -31,6 +35,16 @@ var (
 	ErrAssignmentUserInactive       = errors.New("housekeeper assignment target is not active")
 	ErrAssignmentCampusMismatch     = errors.New("housekeeper assignment target and residence are on different campuses")
 	ErrAssignmentResidenceForbidden = errors.New("residence is outside the manager's campus")
+
+	// Shift operator assignment. A shift can be unassigned (operator_id NULL)
+	// and reassigned by a housekeeper supervisor while it is still planned.
+	ErrShiftNotFound                = errors.New("cleaning shift not found")
+	ErrInvalidShiftTransition       = errors.New("cleaning shift is not planned")
+	ErrShiftOperatorNotFound        = errors.New("shift operator not found")
+	ErrShiftOperatorNotOperator     = errors.New("shift operator is not a housekeeper operator")
+	ErrShiftOperatorInactive        = errors.New("shift operator is not active")
+	ErrShiftOperatorCampusMismatch  = errors.New("shift operator is on another campus")
+	ErrShiftOperatorAlreadyAssigned = errors.New("operator already has a shift for this date and block")
 )
 
 var (

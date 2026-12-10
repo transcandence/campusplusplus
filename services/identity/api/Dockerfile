@@ -1,5 +1,5 @@
 # Stage 1: Build identity and shared platform/go
-FROM golang:1.25.11-alpine AS builder
+FROM golang:1.26.11-alpine AS builder
 ENV GOWORK=off GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=linux
 WORKDIR /src
 
@@ -19,7 +19,8 @@ COPY services/identity/api/ ./services/identity/api/
 WORKDIR /src/services/identity/api
 RUN go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server/ \
   && go build -trimpath -ldflags="-s -w" -o /out/migrate ./cmd/migrate \
-  && go build -trimpath -ldflags="-s -w" -o /out/seed ./cmd/seed
+  && go build -trimpath -ldflags="-s -w" -o /out/seed ./cmd/seed \
+  && go build -trimpath -ldflags="-s -w" -o  /out/partnercli ./cmd/partner-company
 
 # Stage 2: Minimal runtime image
 FROM alpine:3.22 AS runtime

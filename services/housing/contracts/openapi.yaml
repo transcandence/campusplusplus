@@ -68,7 +68,7 @@ paths:
         - name: status
           in: query
           schema:
-            $ref: '#/components/schemas/StayStatus'
+            $ref: "#/components/schemas/StayStatus"
         - name: studentId
           in: query
           schema:
@@ -85,21 +85,21 @@ paths:
             type: integer
             format: int64
       responses:
-        '200':
+        "200":
           description: List of stays matching the filters.
           headers:
             X-Request-Id:
-              $ref: '#/components/headers/RequestId'
+              $ref: "#/components/headers/RequestId"
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/Stay'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+                  $ref: "#/components/schemas/Stay"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     post:
       tags: [Stays]
       operationId: createStay
@@ -120,39 +120,40 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CreateStayRequest'
+              $ref: "#/components/schemas/CreateStayRequest"
       responses:
-        '201':
+        "201":
           description: Stay created (status `planned`).
           headers:
             X-Request-Id:
-              $ref: '#/components/headers/RequestId'
+              $ref: "#/components/headers/RequestId"
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Stay'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationError'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+                $ref: "#/components/schemas/Stay"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
 
   /housing/users/lookup:
     get:
       tags: [Stays]
       operationId: lookupHousingUser
-      summary: Lookup a student or guest by email
+      summary: Lookup a user by email
       description: |
-        Returns a student or guest Identity account by exact email match.
-        Used by housing managers/operators when assigning or checking in a stay.
-        Requires housing manager or housing operator role.
+        Returns an Identity account by exact email match.
+
+        - Housing manager/operator: can lookup `student` or `guest` (same campus).
+        - Housekeeper supervisor: can lookup active `housekeeper_operator` workers (same campus).
       security:
         - bearerAuth: []
       parameters:
@@ -163,25 +164,25 @@ paths:
             type: string
             format: email
       responses:
-        '200':
+        "200":
           description: Matching user.
           headers:
             X-Request-Id:
-              $ref: '#/components/headers/RequestId'
+              $ref: "#/components/headers/RequestId"
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HousingUserLookup'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+                $ref: "#/components/schemas/HousingUserLookup"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
 
   /housing/stays/{stayId}:
     get:
@@ -201,21 +202,21 @@ paths:
             type: integer
             format: int64
       responses:
-        '200':
+        "200":
           description: The stay.
           headers:
             X-Request-Id:
-              $ref: '#/components/headers/RequestId'
+              $ref: "#/components/headers/RequestId"
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Stay'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+                $ref: "#/components/schemas/Stay"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /housing/stays/{stayId}/check-in:
     post:
@@ -226,8 +227,10 @@ paths:
         Transitions a stay `planned → active` (the student physically arrived).
         Stamps `checkedInBy` + `checkedInAt`. Re-checks unit capacity, the
         single-active-stay invariant, and that the student is still an active
-        Identity user on the unit's campus. Performed by a housing manager or
-        housing operator.
+        Identity user on the unit's campus. Performed by a housing manager.
+        Stamps `checkedInBy` + `checkedInAt`. Re-checks unit capacity, the
+        single-active-stay invariant, and that the student is still an active
+        Identity user on the unit's campus. Performed by a housing manager.
       security:
         - bearerAuth: []
       parameters:
@@ -238,27 +241,27 @@ paths:
             type: integer
             format: int64
       responses:
-        '200':
+        "200":
           description: Stay is now `active`.
           headers:
             X-Request-Id:
-              $ref: '#/components/headers/RequestId'
+              $ref: "#/components/headers/RequestId"
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Stay'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationError'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+                $ref: "#/components/schemas/Stay"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
 
   /housing/stays/{stayId}/check-out:
     post:
@@ -280,23 +283,23 @@ paths:
             type: integer
             format: int64
       responses:
-        '200':
+        "200":
           description: Stay is now `ended`.
           headers:
             X-Request-Id:
-              $ref: '#/components/headers/RequestId'
+              $ref: "#/components/headers/RequestId"
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Stay'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
+                $ref: "#/components/schemas/Stay"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /housing/stays/{stayId}/cancel:
     post:
@@ -320,25 +323,25 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CancelStayRequest'
+              $ref: "#/components/schemas/CancelStayRequest"
       responses:
-        '200':
+        "200":
           description: Stay is now `cancelled`.
           headers:
             X-Request-Id:
-              $ref: '#/components/headers/RequestId'
+              $ref: "#/components/headers/RequestId"
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Stay'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
+                $ref: "#/components/schemas/Stay"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /housing/me/stay:
     get:
@@ -351,33 +354,76 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
+        "200":
           description: The caller's active stay.
           headers:
             X-Request-Id:
-              $ref: '#/components/headers/RequestId'
+              $ref: "#/components/headers/RequestId"
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Stay'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+                $ref: "#/components/schemas/Stay"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /housing/cleaning-requests:
+    get:
+      tags: [Cleaning]
+      operationId: listCleaningRequests
+      summary: List cleaning requests for the campus
+      description: |
+        Supervisor/manager view of requests. Filter by execution date, status
+        and residence. The caller's campus is always enforced.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/CleaningRequestStatus"
+        - name: residenceId
+          in: query
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Cleaning requests for the campus.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CleaningRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     post:
       tags: [Cleaning]
       operationId: createCleaningRequest
       summary: Book a next-day cleaning
       description: |
         Books a cleaning of the caller's assigned unit. Enforces: the caller
-        has an `active` stay, `scheduledDate` is strictly **tomorrow**, `slot`
-        is `morning` or `afternoon`, and at most **one request per unit per
-        week** (tracked via `year` + `isoWeek`). `dormUnitId` is derived from
-        the caller's active stay.
+        has an `active` stay, the request is made between **20:00 and 23:59**
+        in the campus timezone, `scheduledDate` is strictly **tomorrow**, `slot`
+        is `morning` or `afternoon`, the target date is **not Sunday** (Sunday
+        is common-only), the unit has **not been cleaned in the last 7 days**,
+        and it has **no other live request** (pending or scheduled).
+        `dormUnitId` is derived from the caller's active stay. `year` +
+        `isoWeek` are kept for reporting only.
       security:
         - bearerAuth: []
       requestBody:
@@ -385,25 +431,25 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CleaningRequestInput'
+              $ref: "#/components/schemas/CleaningRequestInput"
       responses:
-        '201':
+        "201":
           description: Cleaning request created (status `pending`).
           headers:
             X-Request-Id:
-              $ref: '#/components/headers/RequestId'
+              $ref: "#/components/headers/RequestId"
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CleaningRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationError'
+                $ref: "#/components/schemas/CleaningRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
 
   /housing/me/cleaning-requests:
     get:
@@ -414,21 +460,21 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
+        "200":
           description: The caller's cleaning requests.
           headers:
             X-Request-Id:
-              $ref: '#/components/headers/RequestId'
+              $ref: "#/components/headers/RequestId"
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/CleaningRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+                  $ref: "#/components/schemas/CleaningRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 
   /housing/me/shifts:
     get:
@@ -447,21 +493,145 @@ paths:
             type: string
             format: date
       responses:
-        '200':
+        "200":
           description: The operator's shifts.
           headers:
             X-Request-Id:
-              $ref: '#/components/headers/RequestId'
+              $ref: "#/components/headers/RequestId"
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/CleaningShift'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+                  $ref: "#/components/schemas/CleaningShift"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /housing/shifts:
+    get:
+      tags: [Cleaning]
+      operationId: listShifts
+      summary: List cleaning shifts for the campus
+      description: |
+        Supervisor/manager view of shifts. `date` defaults to today.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: residenceId
+          in: query
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Cleaning shifts for the campus.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CleaningShift"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /housing/shifts/{shiftId}/assign:
+    post:
+      tags: [Cleaning]
+      operationId: assignShiftOperator
+      summary: Assign or reassign an operator to a cleaning shift
+      description: |
+        Housekeeper supervisor only. Replaces the shift's current operator with
+        `operatorId`. The shift must belong to the caller's campus and be
+        `planned`. The target must be an active Identity `worker` with
+        `worker_role=housekeeper_operator` on the same campus.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: shiftId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignShiftOperatorRequest"
+      responses:
+        "200":
+          description: Cleaning shift with the new operator.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleaningShift"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /housing/shifts/{shiftId}/unassign:
+    post:
+      tags: [Cleaning]
+      operationId: unassignShiftOperator
+      summary: Remove the operator from a cleaning shift
+      description: |
+        Housekeeper supervisor only. Sets `operatorId` to null. The shift must
+        belong to the caller's campus and be `planned`. Idempotent: unassigning
+        an already unassigned shift returns 200 with the unchanged shift.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: shiftId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Cleaning shift without an operator (null `operatorId`).
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleaningShift"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /housing/cleaning-tasks:
     get:
@@ -482,28 +652,28 @@ paths:
         - name: status
           in: query
           schema:
-            $ref: '#/components/schemas/CleaningTaskStatus'
+            $ref: "#/components/schemas/CleaningTaskStatus"
         - name: dormUnitId
           in: query
           schema:
             type: integer
             format: int64
       responses:
-        '200':
+        "200":
           description: List of cleaning tasks.
           headers:
             X-Request-Id:
-              $ref: '#/components/headers/RequestId'
+              $ref: "#/components/headers/RequestId"
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/CleaningTask'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+                  $ref: "#/components/schemas/CleaningTask"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 
   /housing/cleaning-tasks/{taskId}/start:
     post:
@@ -521,23 +691,23 @@ paths:
             type: integer
             format: int64
       responses:
-        '200':
+        "200":
           description: Task is now `in_progress`.
           headers:
             X-Request-Id:
-              $ref: '#/components/headers/RequestId'
+              $ref: "#/components/headers/RequestId"
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CleaningTask'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
+                $ref: "#/components/schemas/CleaningTask"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /housing/cleaning-tasks/{taskId}/complete:
     post:
@@ -556,23 +726,59 @@ paths:
             type: integer
             format: int64
       responses:
-        '200':
+        "200":
           description: Task is now `done`.
           headers:
             X-Request-Id:
-              $ref: '#/components/headers/RequestId'
+              $ref: "#/components/headers/RequestId"
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CleaningTask'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
+                $ref: "#/components/schemas/CleaningTask"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /housing/cleaning-tasks/{taskId}/skip:
+    post:
+      tags: [Cleaning]
+      operationId: skipCleaningTask
+      summary: Skip a cleaning task
+      description: |
+        Operator-only. Marks the task `skipped`. A linked request becomes
+        `cancelled` so the unit can be booked again before the 7-day window.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Task is now `skipped`.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleaningTask"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /housing/residences:
     get:
@@ -591,21 +797,21 @@ paths:
             type: integer
             format: int64
       responses:
-        '200':
+        "200":
           description: List of residences.
           headers:
             X-Request-Id:
-              $ref: '#/components/headers/RequestId'
+              $ref: "#/components/headers/RequestId"
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/Residence'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+                  $ref: "#/components/schemas/Residence"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 
   /housing/dorm-units:
     get:
@@ -632,7 +838,7 @@ paths:
         - name: unitType
           in: query
           schema:
-            $ref: '#/components/schemas/DormUnitType'
+            $ref: "#/components/schemas/DormUnitType"
         - name: occupancy
           in: query
           description: Filter by occupancy. `free` returns living units with no planned or active stays; `occupied` returns living units with at least one planned or active stay.
@@ -640,23 +846,54 @@ paths:
             type: string
             enum: [free, occupied]
       responses:
-        '200':
+        "200":
           description: List of dorm units.
           headers:
             X-Request-Id:
-              $ref: '#/components/headers/RequestId'
+              $ref: "#/components/headers/RequestId"
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/DormUnit'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+                  $ref: "#/components/schemas/DormUnit"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 
   /housing/housekeeper-assignments:
+    get:
+      tags: [Assignments]
+      operationId: listHousekeeperAssignments
+      summary: List operator assignments
+      description: |
+        Supervisor/manager view. Scoped to the caller's campus, optionally
+        filtered by residence.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: residenceId
+          in: query
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Operator assignments.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HousekeeperAssignment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     post:
       tags: [Assignments]
       operationId: assignHousekeeper
@@ -675,27 +912,54 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CreateHousekeeperAssignmentRequest'
+              $ref: "#/components/schemas/CreateHousekeeperAssignmentRequest"
       responses:
-        '201':
+        "201":
           description: Assignment created.
           headers:
             X-Request-Id:
-              $ref: '#/components/headers/RequestId'
+              $ref: "#/components/headers/RequestId"
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HousekeeperAssignment'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/ValidationError'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+                $ref: "#/components/schemas/HousekeeperAssignment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /housing/housekeeper-assignments/{assignmentId}:
+    delete:
+      tags: [Assignments]
+      operationId: deleteHousekeeperAssignment
+      summary: Remove an operator assignment
+      description: |
+        Housing manager only. The assignment must belong to a residence in the
+        caller's campus.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: assignmentId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "204":
+          description: Assignment removed.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /housing/healthz:
     get:
@@ -704,7 +968,7 @@ paths:
       summary: Liveness probe
       security: []
       responses:
-        '200':
+        "200":
           description: Service is healthy.
 
 components:
@@ -742,7 +1006,7 @@ components:
       description: Missing, invalid or expired credentials/token.
       headers:
         X-Request-Id:
-          $ref: '#/components/headers/RequestId'
+          $ref: "#/components/headers/RequestId"
         WWW-Authenticate:
           description: Authentication scheme expected.
           schema:
@@ -751,61 +1015,61 @@ components:
       content:
         application/problem+json:
           schema:
-            $ref: '#/components/schemas/Problem'
+            $ref: "#/components/schemas/Problem"
     Forbidden:
       description: The caller's role does not allow this operation.
       headers:
         X-Request-Id:
-          $ref: '#/components/headers/RequestId'
+          $ref: "#/components/headers/RequestId"
       content:
         application/problem+json:
           schema:
-            $ref: '#/components/schemas/Problem'
+            $ref: "#/components/schemas/Problem"
     NotFound:
       description: The resource does not exist (or is not visible to the caller).
       headers:
         X-Request-Id:
-          $ref: '#/components/headers/RequestId'
+          $ref: "#/components/headers/RequestId"
       content:
         application/problem+json:
           schema:
-            $ref: '#/components/schemas/Problem'
+            $ref: "#/components/schemas/Problem"
     Conflict:
       description: The request violates a uniqueness or state invariant.
       headers:
         X-Request-Id:
-          $ref: '#/components/headers/RequestId'
+          $ref: "#/components/headers/RequestId"
       content:
         application/problem+json:
           schema:
-            $ref: '#/components/schemas/Problem'
+            $ref: "#/components/schemas/Problem"
     BadRequest:
       description: The request could not be understood (e.g. malformed JSON).
       headers:
         X-Request-Id:
-          $ref: '#/components/headers/RequestId'
+          $ref: "#/components/headers/RequestId"
       content:
         application/problem+json:
           schema:
-            $ref: '#/components/schemas/Problem'
+            $ref: "#/components/schemas/Problem"
     ServiceUnavailable:
       description: A dependency required to process the request is unavailable.
       headers:
         X-Request-Id:
-          $ref: '#/components/headers/RequestId'
+          $ref: "#/components/headers/RequestId"
       content:
         application/problem+json:
           schema:
-            $ref: '#/components/schemas/Problem'
+            $ref: "#/components/schemas/Problem"
     ValidationError:
       description: Well-formed JSON that violates a business or format rule.
       headers:
         X-Request-Id:
-          $ref: '#/components/headers/RequestId'
+          $ref: "#/components/headers/RequestId"
       content:
         application/problem+json:
           schema:
-            $ref: '#/components/schemas/ValidationProblem'
+            $ref: "#/components/schemas/ValidationProblem"
 
   schemas:
     Problem:
@@ -834,7 +1098,7 @@ components:
 
     ValidationProblem:
       allOf:
-        - $ref: '#/components/schemas/Problem'
+        - $ref: "#/components/schemas/Problem"
         - type: object
           required: [errors]
           properties:
@@ -884,7 +1148,18 @@ components:
 
     HousingUserLookup:
       type: object
-      required: [id, email, firstName, lastName, role, campusId, status, gender]
+      required:
+        [
+          id,
+          email,
+          firstName,
+          lastName,
+          role,
+          workerRole,
+          campusId,
+          status,
+          gender,
+        ]
       properties:
         id:
           type: integer
@@ -898,7 +1173,10 @@ components:
           type: string
         role:
           type: string
-          enum: [student, guest]
+          enum: [student, guest, worker]
+        workerRole:
+          type: string
+          description: Worker role when role=worker; empty string otherwise.
         campusId:
           type: integer
           format: int64
@@ -921,11 +1199,11 @@ components:
         code:
           type: string
           description: Numeric residence code (e.g. `12`).
-          example: '12'
+          example: "12"
         name:
           type: string
         genderPolicy:
-          $ref: '#/components/schemas/ResidenceGenderPolicy'
+          $ref: "#/components/schemas/ResidenceGenderPolicy"
 
     DormUnit:
       type: object
@@ -944,7 +1222,7 @@ components:
           type: string
           description: Canonical full code, e.g. `12A2-1`, `12A2-CORR`.
         unitType:
-          $ref: '#/components/schemas/DormUnitType'
+          $ref: "#/components/schemas/DormUnitType"
         capacity:
           type: integer
           description: Living capacity; `0` for common areas.
@@ -952,7 +1230,17 @@ components:
     Stay:
       type: object
       required:
-        [id, studentId, dormUnitId, startDate, endDate, status, assignedBy, createdAt, updatedAt]
+        [
+          id,
+          studentId,
+          dormUnitId,
+          startDate,
+          endDate,
+          status,
+          assignedBy,
+          createdAt,
+          updatedAt,
+        ]
       properties:
         id:
           type: integer
@@ -971,7 +1259,7 @@ components:
           type: string
           format: date
         status:
-          $ref: '#/components/schemas/StayStatus'
+          $ref: "#/components/schemas/StayStatus"
         assignedBy:
           type: integer
           format: int64
@@ -1040,7 +1328,20 @@ components:
 
     CleaningRequest:
       type: object
-      required: [id, dormUnitId, studentId, stayId, scheduledDate, slot, status, year, isoWeek, createdAt, updatedAt]
+      required:
+        [
+          id,
+          dormUnitId,
+          studentId,
+          stayId,
+          scheduledDate,
+          slot,
+          status,
+          year,
+          isoWeek,
+          createdAt,
+          updatedAt,
+        ]
       properties:
         id:
           type: integer
@@ -1059,14 +1360,26 @@ components:
           format: date
           description: Execution date (tomorrow).
         slot:
-          $ref: '#/components/schemas/CleaningSlot'
+          $ref: "#/components/schemas/CleaningSlot"
         status:
-          $ref: '#/components/schemas/CleaningRequestStatus'
+          $ref: "#/components/schemas/CleaningRequestStatus"
+        rejectionReason:
+          type: string
+          nullable: true
+          description: Why the scheduler rejected the request, when applicable.
+        rejectedAt:
+          type: string
+          format: date-time
+          nullable: true
+        rejectedBy:
+          type: integer
+          format: int64
+          nullable: true
         year:
           type: integer
         isoWeek:
           type: integer
-          description: ISO week number (1–53) for the weekly quota.
+          description: ISO week number (1–53), kept for reporting.
         createdAt:
           type: string
           format: date-time
@@ -1083,14 +1396,28 @@ components:
           type: string
           format: date
           description: |
-            Must be tomorrow. If omitted, defaults to tomorrow. `dormUnitId`
-            is always derived from the caller's active stay.
+            Must be tomorrow. If omitted, defaults to tomorrow. The request
+            itself is only accepted between 20:00 and 23:59 local time.
+            `dormUnitId` is always derived from the caller's active stay.
         slot:
-          $ref: '#/components/schemas/CleaningSlot'
+          $ref: "#/components/schemas/CleaningSlot"
 
     CleaningShift:
       type: object
-      required: [id, operatorId, supervisorId, campusId, shiftDate, startTime, endTime, status, createdAt, updatedAt]
+      required:
+        [
+          id,
+          supervisorId,
+          campusId,
+          residenceId,
+          shiftDate,
+          block,
+          startTime,
+          endTime,
+          status,
+          createdAt,
+          updatedAt,
+        ]
       properties:
         id:
           type: integer
@@ -1098,23 +1425,30 @@ components:
         operatorId:
           type: integer
           format: int64
+          nullable: true
+          description: Null when the shift is planned but not assigned.
         supervisorId:
           type: integer
           format: int64
         campusId:
           type: integer
           format: int64
+        residenceId:
+          type: integer
+          format: int64
         shiftDate:
           type: string
           format: date
+        block:
+          $ref: "#/components/schemas/CleaningSlot"
         startTime:
           type: string
-          example: '08:00:00'
+          example: "08:00:00"
         endTime:
           type: string
-          example: '17:00:00'
+          example: "12:00:00"
         status:
-          $ref: '#/components/schemas/CleaningShiftStatus'
+          $ref: "#/components/schemas/CleaningShiftStatus"
         createdAt:
           type: string
           format: date-time
@@ -1124,7 +1458,18 @@ components:
 
     CleaningTask:
       type: object
-      required: [id, shiftId, dormUnitId, taskOrder, status, createdAt, updatedAt]
+      required:
+        [
+          id,
+          shiftId,
+          dormUnitId,
+          block,
+          taskOrder,
+          status,
+          travelSeconds,
+          createdAt,
+          updatedAt,
+        ]
       properties:
         id:
           type: integer
@@ -1140,10 +1485,25 @@ components:
           format: int64
           nullable: true
           description: Null for common-area tasks.
+        block:
+          $ref: "#/components/schemas/CleaningSlot"
         taskOrder:
           type: integer
         status:
-          $ref: '#/components/schemas/CleaningTaskStatus'
+          $ref: "#/components/schemas/CleaningTaskStatus"
+        plannedStartTime:
+          type: string
+          nullable: true
+          example: "08:00:00"
+          description: Planned start inside the block.
+        plannedEndTime:
+          type: string
+          nullable: true
+          example: "08:30:00"
+          description: Planned end inside the block.
+        travelSeconds:
+          type: integer
+          description: Estimated walking time before this task.
         startedAt:
           type: string
           format: date-time
@@ -1196,3 +1556,13 @@ components:
         residenceId:
           type: integer
           format: int64
+
+    AssignShiftOperatorRequest:
+      type: object
+      required: [operatorId]
+      additionalProperties: false
+      properties:
+        operatorId:
+          type: integer
+          format: int64
+          description: Identity user id of the target housekeeper operator.

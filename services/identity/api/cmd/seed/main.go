@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/transcandence/campusplusplus/platform/go/auth"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/config"
@@ -157,9 +158,17 @@ func run() error {
 			WorkerRole: strPtr("housekeeper_supervisor"), Gender: "other",
 			Password: "Supervisor@123456",
 		},
+		{
+			FirstName: "Ahmed", LastName: "Sefrioui",
+			Email: "housing@campus.ma", Phone: "+212600000006",
+			Affiliation: "um6p", Role: "worker",
+			WorkerRole: strPtr("housing_operator"), Gender: "other",
+			Password: "housing@123456",
+		},
 	}
 
 	log.Println("Seeding named identity users...")
+	var partnerWorkerID int64
 	for _, u := range namedUsers {
 		hash, err := auth.HashPassword(u.Password)
 		if err != nil {
@@ -175,9 +184,100 @@ func run() error {
 		}
 		log.Printf("✔ [%s] %s (id: %d, worker_role: %s, password: %s)",
 			u.Role, u.Email, id, wr, u.Password)
+		if u.Email == "worker@campus.ma" {
+			partnerWorkerID = id
+		}
 	}
 
-	// 3. Bulk dev students. SEED_STUDENT_COUNT overrides the default.
+	// 3. Seed predictable partner companies, keys, and the demo roster.
+	// pgcrypto.digest is used only by this seed; the service stores and compares hashes.
+	if _, err := tx.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS pgcrypto`); err != nil {
+		return fmt.Errorf("ensuring pgcrypto: %w", err)
+	}
+
+	var partnerCompanyID int64
+	if err := tx.QueryRow(ctx, `
+		SELECT id FROM partner_companies WHERE name = 'Demo Cleaning Co'
+	`).Scan(&partnerCompanyID); err == pgx.ErrNoRows {
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO partner_companies (name, campus_id, status)
+			VALUES ('Demo Cleaning Co', $1, 'active')
+			RETURNING id
+		`, campusID).Scan(&partnerCompanyID); err != nil {
+			return fmt.Errorf("inserting demo partner company: %w", err)
+		}
+	} else if err != nil {
+		return fmt.Errorf("looking up demo partner company: %w", err)
+	} else {
+		if _, err := tx.Exec(ctx, `
+			UPDATE partner_companies SET campus_id = $1, status = 'active'
+			WHERE id = $2
+		`, campusID, partnerCompanyID); err != nil {
+			return fmt.Errorf("updating demo partner company: %w", err)
+		}
+	}
+
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO partner_api_keys (company_id, key_hash, label)
+		VALUES ($1, digest('demo-partner-key', 'sha256'), 'demo-partner-key')
+		ON CONFLICT (key_hash) DO UPDATE SET
+			company_id = EXCLUDED.company_id,
+			revoked_at = NULL,
+			label = EXCLUDED.label
+	`, partnerCompanyID); err != nil {
+		return fmt.Errorf("upserting demo partner key: %w", err)
+	}
+
+	if partnerWorkerID == 0 {
+		return fmt.Errorf("demo partner operator was not seeded")
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO partner_operators (user_id, company_id, offboarded_at)
+		VALUES ($1, $2, NULL)
+		ON CONFLICT (user_id) DO UPDATE SET
+			company_id = EXCLUDED.company_id,
+			offboarded_at = NULL
+	`, partnerWorkerID, partnerCompanyID); err != nil {
+		return fmt.Errorf("upserting demo partner roster: %w", err)
+	}
+
+	log.Printf("✔ partner company %d: Demo Cleaning Co, key: demo-partner-key, operator_id: %d",
+		partnerCompanyID, partnerWorkerID)
+
+	// 4. Seed a second company/key to make cross-tenant shift isolation explicit.
+	var otherCompanyID int64
+	if err := tx.QueryRow(ctx, `
+		SELECT id FROM partner_companies WHERE name = 'Other Cleaning Co'
+	`).Scan(&otherCompanyID); err == pgx.ErrNoRows {
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO partner_companies (name, campus_id, status)
+			VALUES ('Other Cleaning Co', $1, 'active')
+			RETURNING id
+		`, campusID).Scan(&otherCompanyID); err != nil {
+			return fmt.Errorf("inserting other partner company: %w", err)
+		}
+	} else if err != nil {
+		return fmt.Errorf("looking up other partner company: %w", err)
+	} else {
+		if _, err := tx.Exec(ctx, `
+			UPDATE partner_companies SET campus_id = $1, status = 'active'
+			WHERE id = $2
+		`, campusID, otherCompanyID); err != nil {
+			return fmt.Errorf("updating other partner company: %w", err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO partner_api_keys (company_id, key_hash, label)
+		VALUES ($1, digest('other-partner-key', 'sha256'), 'other-partner-key')
+		ON CONFLICT (key_hash) DO UPDATE SET
+			company_id = EXCLUDED.company_id,
+			revoked_at = NULL,
+			label = EXCLUDED.label
+	`, otherCompanyID); err != nil {
+		return fmt.Errorf("upserting other partner key: %w", err)
+	}
+
+	// 5. Bulk dev students. SEED_STUDENT_COUNT overrides the default.
 	// They all share the same password, so one bcrypt hash is enough: hashing
 	// 1000 times would exceed any reasonable seed timeout.
 	studentCount := envInt("SEED_STUDENT_COUNT", 1000)
@@ -212,10 +312,48 @@ func run() error {
 		}
 	}
 
+	// 4. Bulk dev housekeeper operators. SEED_OPERATOR_COUNT overrides the
+	// default (113 = the scheduler's N_MAX). One shared hash: hashing 113 times
+	// would slow the seed for no benefit. Phones use the +212710 range so they
+	// never collide with named (+212600) or student (+212700) numbers.
+	operatorCount := envInt("SEED_OPERATOR_COUNT", 113)
+	if operatorCount < 0 {
+		operatorCount = 0
+	}
+
+	if operatorCount > 0 {
+		operatorHash, err := auth.HashPassword("Operator@123456")
+		if err != nil {
+			return fmt.Errorf("hashing operator password: %w", err)
+		}
+
+		log.Printf("Seeding %d housekeeper operators...", operatorCount)
+		for i := 1; i <= operatorCount; i++ {
+			u := seedUser{
+				FirstName:   fmt.Sprintf("operator%d", i),
+				LastName:    fmt.Sprintf("operator%d", i),
+				Email:       fmt.Sprintf("operator%d@campus.ma", i),
+				Phone:       fmt.Sprintf("+212710%06d", i),
+				Affiliation: "um6p",
+				Role:        "worker",
+				WorkerRole:  strPtr("housekeeper_operator"),
+				Gender:      "other",
+				Password:    "Operator@123456",
+			}
+			if _, err := upsert(u, operatorHash); err != nil {
+				return fmt.Errorf("upserting operator %s: %w", u.Email, err)
+			}
+			if i%50 == 0 {
+				log.Printf("  ... %d/%d operators", i, operatorCount)
+			}
+		}
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit seed tx: %w", err)
 	}
 
-	log.Printf("Seeding completed: %d named users, %d students.", len(namedUsers), studentCount)
+	log.Printf("Seeding completed: %d named users, %d students, %d operators.",
+		len(namedUsers), studentCount, operatorCount)
 	return nil
 }
