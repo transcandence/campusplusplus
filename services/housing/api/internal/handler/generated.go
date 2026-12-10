@@ -215,6 +215,12 @@ func (e ListDormUnitsParamsOccupancy) Valid() bool {
 	}
 }
 
+// AssignShiftOperatorRequest defines model for AssignShiftOperatorRequest.
+type AssignShiftOperatorRequest struct {
+	// OperatorId Identity user id of the target housekeeper operator.
+	OperatorId int64 `json:"operatorId"`
+}
+
 // CancelStayRequest defines model for CancelStayRequest.
 type CancelStayRequest struct {
 	// Reason Why the assignment is being cancelled.
@@ -272,9 +278,11 @@ type CleaningShift struct {
 	CreatedAt time.Time    `json:"createdAt"`
 
 	// EndTime Example: 12:00:00
-	EndTime     string             `json:"endTime"`
-	Id          int64              `json:"id"`
-	OperatorId  int64              `json:"operatorId"`
+	EndTime string `json:"endTime"`
+	Id      int64  `json:"id"`
+
+	// OperatorId Null when the shift is planned but not assigned.
+	OperatorId  *int64             `json:"operatorId"`
 	ResidenceId int64              `json:"residenceId"`
 	ShiftDate   openapi_types.Date `json:"shiftDate"`
 
@@ -575,6 +583,9 @@ type CreateCleaningRequestJSONRequestBody = CleaningRequestInput
 // AssignHousekeeperJSONRequestBody defines body for AssignHousekeeper for application/json ContentType.
 type AssignHousekeeperJSONRequestBody = CreateHousekeeperAssignmentRequest
 
+// AssignShiftOperatorJSONRequestBody defines body for AssignShiftOperator for application/json ContentType.
+type AssignShiftOperatorJSONRequestBody = AssignShiftOperatorRequest
+
 // CreateStayJSONRequestBody defines body for CreateStay for application/json ContentType.
 type CreateStayJSONRequestBody = CreateStayRequest
 
@@ -631,6 +642,12 @@ type ServerInterface interface {
 	// ListShifts List cleaning shifts for the campus
 	// (GET /housing/shifts)
 	ListShifts(c *gin.Context, params ListShiftsParams)
+	// AssignShiftOperator Assign or reassign an operator to a cleaning shift
+	// (POST /housing/shifts/{shiftId}/assign)
+	AssignShiftOperator(c *gin.Context, shiftId int64)
+	// UnassignShiftOperator Remove the operator from a cleaning shift
+	// (POST /housing/shifts/{shiftId}/unassign)
+	UnassignShiftOperator(c *gin.Context, shiftId int64)
 	// ListStays List stays
 	// (GET /housing/stays)
 	ListStays(c *gin.Context, params ListStaysParams)
@@ -1111,6 +1128,60 @@ func (siw *ServerInterfaceWrapper) ListShifts(c *gin.Context) {
 	siw.Handler.ListShifts(c, params)
 }
 
+// AssignShiftOperator operation middleware
+func (siw *ServerInterfaceWrapper) AssignShiftOperator(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "shiftId" -------------
+	var shiftId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "shiftId", c.Param("shiftId"), &shiftId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter shiftId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	c.Set(string(BearerAuthScopes), []string{})
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.AssignShiftOperator(c, shiftId)
+}
+
+// UnassignShiftOperator operation middleware
+func (siw *ServerInterfaceWrapper) UnassignShiftOperator(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "shiftId" -------------
+	var shiftId int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "shiftId", c.Param("shiftId"), &shiftId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter shiftId: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	c.Set(string(BearerAuthScopes), []string{})
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.UnassignShiftOperator(c, shiftId)
+}
+
 // ListStays operation middleware
 func (siw *ServerInterfaceWrapper) ListStays(c *gin.Context) {
 
@@ -1356,6 +1427,8 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/housing/me/cleaning-requests", wrapper.ListMyCleaningRequests)
 	router.GET(options.BaseURL+"/housing/me/shifts", wrapper.ListMyShifts)
 	router.GET(options.BaseURL+"/housing/shifts", wrapper.ListShifts)
+	router.POST(options.BaseURL+"/housing/shifts/:shiftId/assign", wrapper.AssignShiftOperator)
+	router.POST(options.BaseURL+"/housing/shifts/:shiftId/unassign", wrapper.UnassignShiftOperator)
 	router.GET(options.BaseURL+"/housing/cleaning-tasks", wrapper.ListCleaningTasks)
 	router.POST(options.BaseURL+"/housing/cleaning-tasks/:taskId/start", wrapper.StartCleaningTask)
 	router.POST(options.BaseURL+"/housing/cleaning-tasks/:taskId/complete", wrapper.CompleteCleaningTask)

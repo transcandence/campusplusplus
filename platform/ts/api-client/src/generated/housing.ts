@@ -265,6 +265,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/housing/shifts/{shiftId}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Assign or reassign an operator to a cleaning shift
+         * @description Housekeeper supervisor only. Replaces the shift's current operator with
+         *     `operatorId`. The shift must belong to the caller's campus and be
+         *     `planned`. The target must be an active Identity `worker` with
+         *     `worker_role=housekeeper_operator` on the same campus.
+         */
+        post: operations["assignShiftOperator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/housing/shifts/{shiftId}/unassign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove the operator from a cleaning shift
+         * @description Housekeeper supervisor only. Sets `operatorId` to null. The shift must
+         *     belong to the caller's campus and be `planned`. Idempotent: unassigning
+         *     an already unassigned shift returns 200 with the unchanged shift.
+         */
+        post: operations["unassignShiftOperator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/housing/cleaning-tasks": {
         parameters: {
             query?: never;
@@ -648,8 +693,11 @@ export interface components {
         CleaningShift: {
             /** Format: int64 */
             id: number;
-            /** Format: int64 */
-            operatorId: number;
+            /**
+             * Format: int64
+             * @description Null when the shift is planned but not assigned.
+             */
+            operatorId?: number | null;
             /** Format: int64 */
             supervisorId: number;
             /** Format: int64 */
@@ -729,6 +777,13 @@ export interface components {
             userId: number;
             /** Format: int64 */
             residenceId: number;
+        };
+        AssignShiftOperatorRequest: {
+            /**
+             * Format: int64
+             * @description Identity user id of the target housekeeper operator.
+             */
+            operatorId: number;
         };
     };
     responses: {
@@ -1167,6 +1222,67 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    assignShiftOperator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shiftId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignShiftOperatorRequest"];
+            };
+        };
+        responses: {
+            /** @description Cleaning shift with the new operator. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleaningShift"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    unassignShiftOperator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shiftId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cleaning shift without an operator (null `operatorId`). */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CleaningShift"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     listCleaningTasks: {

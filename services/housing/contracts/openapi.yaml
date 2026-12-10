@@ -546,6 +546,93 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /housing/shifts/{shiftId}/assign:
+    post:
+      tags: [Cleaning]
+      operationId: assignShiftOperator
+      summary: Assign or reassign an operator to a cleaning shift
+      description: |
+        Housekeeper supervisor only. Replaces the shift's current operator with
+        `operatorId`. The shift must belong to the caller's campus and be
+        `planned`. The target must be an active Identity `worker` with
+        `worker_role=housekeeper_operator` on the same campus.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: shiftId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignShiftOperatorRequest"
+      responses:
+        "200":
+          description: Cleaning shift with the new operator.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleaningShift"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /housing/shifts/{shiftId}/unassign:
+    post:
+      tags: [Cleaning]
+      operationId: unassignShiftOperator
+      summary: Remove the operator from a cleaning shift
+      description: |
+        Housekeeper supervisor only. Sets `operatorId` to null. The shift must
+        belong to the caller's campus and be `planned`. Idempotent: unassigning
+        an already unassigned shift returns 200 with the unchanged shift.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: shiftId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Cleaning shift without an operator (null `operatorId`).
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleaningShift"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /housing/cleaning-tasks:
     get:
       tags: [Cleaning]
@@ -1320,7 +1407,6 @@ components:
       required:
         [
           id,
-          operatorId,
           supervisorId,
           campusId,
           residenceId,
@@ -1339,6 +1425,8 @@ components:
         operatorId:
           type: integer
           format: int64
+          nullable: true
+          description: Null when the shift is planned but not assigned.
         supervisorId:
           type: integer
           format: int64
@@ -1468,3 +1556,13 @@ components:
         residenceId:
           type: integer
           format: int64
+
+    AssignShiftOperatorRequest:
+      type: object
+      required: [operatorId]
+      additionalProperties: false
+      properties:
+        operatorId:
+          type: integer
+          format: int64
+          description: Identity user id of the target housekeeper operator.
