@@ -281,20 +281,17 @@ func run() error {
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO cleaning_shifts (
 				operator_id, supervisor_id, campus_id, shift_date,
-				start_time, end_time, status
+				start_time, end_time, status, residence_id, block
 			)
 			SELECT $1, $2, $3, (CURRENT_DATE AT TIME ZONE 'Africa/Casablanca')::date,
-				$4::time, $5::time, 'planned'
+				$4::time, $5::time, 'planned', $6, 'morning'::cleaning_slot
 			WHERE NOT EXISTS (
 				SELECT 1 FROM cleaning_shifts
 				WHERE operator_id = $1
-				  AND supervisor_id = $2
-				  AND campus_id = $3
 				  AND shift_date = (CURRENT_DATE AT TIME ZONE 'Africa/Casablanca')::date
-				  AND start_time = $4::time
-				  AND end_time = $5::time
+				  AND block = 'morning'::cleaning_slot
 			)
-		`, seedShift.operatorID, seedShift.supervisorID, campusID, seedShift.start, seedShift.end); err != nil {
+		`, seedShift.operatorID, seedShift.supervisorID, campusID, seedShift.start, seedShift.end, residenceID); err != nil {
 			return fmt.Errorf("inserting demo partner shift: %w", err)
 		}
 	}
