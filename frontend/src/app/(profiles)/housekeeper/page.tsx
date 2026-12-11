@@ -1,32 +1,178 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { MapPin } from "lucide-react";
 
 import AuthHeader from "@/components/auth/login-header/auth-header";
 import AuthFooter from "@/components/auth/page-footer/auth-footer";
-
+import type { CleaningShift, CleaningTask, DormUnit,} from "@platform/api-client";
+import { housingApi } from "@/lib/auth/api";
+import { useAuthRedirect } from "@/hooks/use-auth-redirect";
+import { getApiErrorMessage } from "@/lib/utils/problem-details";
 import styles from "./page.module.css";
 
-const tasks = [
-  { id: 1, residence: "Residence A", building: "Building 1", room: "Room 204" },
-  { id: 2, residence: "Residence B", building: "Building 2", room: "Room 105" },
-  { id: 3, residence: "Residence A", building: "Building 1", room: "Room 310" },
-];
+
+type HousekeeperTask = {
+  task: CleaningTask;
+  shift: CleaningShift;
+  unit: DormUnit | undefined;
+};
 
 export default function HousekeeperPage() {
-  const [currentTask, setCurrentTask] = useState(0);
+  
+    const [tasks, setTasks] = useState<HousekeeperTask[]>([]);
+    const [totalTasks, setTotalTasks] = useState(0);
+    const [processedTasks, setProcessedTasks] = useState(0);
 
-  function handleSkipTask() {
-    setCurrentTask((previous) => previous + 1);
-}
+    const [isLoading, setIsLoading] = useState(true);
+    const [isProcessing, setIsProcessing] = useState(false);
+    const [error, setError] = useState("");
 
-  const task = tasks[currentTask];
+    useAuthRedirect({
+    whenUnauthenticated: "/login?returnTo=%2Fhousekeeper",
+    requiredWorkerRole: "housekeeper_operator",
+    whenUnauthorized: "/",
+    });
 
-  function handleNextTask() {
-    setCurrentTask((previous) => previous + 1);
-  }
+    useEffect(() => {
+    async function loadTasks() {
+        try {
+        setIsLoading(true);
+        setError("");
 
+        const shifts = await housingApi.listMyShifts();
+        
+        const activeShifts = shifts.filter(
+        (shift) => shift.status !== "completed",
+        );
+
+        const tasksByShift = await Promise.all(
+        activeShifts.map(async (shift) => {
+            const shiftTasks = await housingApi.listCleaningTasks({
+            shiftId: shift.id,
+            });
+
+            return shiftTasks.filter((task) =>
+                task.status === "pending" ||
+                task.status === "in_progress",      );
+        }),
+        );
+
+        const combinedTasks: HousekeeperTask[] = [];
+
+        activeShifts.forEach((shift, index) => {
+        tasksByShift[index].forEach((task) => {
+            combinedTasks.push({
+            task,
+            shift,
+            unit: undefined,
+            });
+        });
+        });
+
+        const units = await housingApi.listDormUnits();
+
+        combinedTasks.forEach((item) => {
+        item.unit = units.find(
+            (unit) => unit.id === item.task.dormUnitId,
+        );
+        });
+
+        setTasks(combinedTasks);
+        setTotalTasks(combinedTasks.length);
+
+        console.log("My assigned shifts:", shifts);
+
+        }catch (err) {
+        setError(getApiErrorMessage(err, "Unable to load your tasks."),
+        );
+        } finally {
+        setIsLoading(false);
+        }
+    }
+
+    loadTasks();
+    }, []);
+
+    const currentTask = tasks[0];
+
+    if (isLoading) {
+    return (
+        <>
+        <AuthHeader variant="solid" />
+        <main className={styles.container}>
+            <h1>My Cleaning Tasks</h1>
+            <p className={styles.message}>Loading your tasks...</p>
+        </main>
+        <AuthFooter />
+        </>
+    );
+    }
+
+    if (error && tasks.length === 0) {
+    return (
+        <>
+        <AuthHeader variant="solid" />
+        <main className={styles.container}>
+            <h1>My Cleaning Tasks</h1>
+            <p className={styles.message}>{error}</p>
+        </main>
+        <AuthFooter />
+        </>
+    );
+    }
+
+
+    async function handleNextTask() {
+    if (!currentTask || isProcessing) 
+        return;
+
+    try {
+        setIsProcessing(true);
+        setError("");
+
+        const task = currentTask.task;
+
+        if (task.status === "pending") {
+            await housingApi.startCleaningTask(task.id);
+        }
+
+        await housingApi.completeCleaningTask(task.id);
+
+        setTasks((previous) => previous.filter((item) => item.task.id !== task.id),
+        );
+        setProcessedTasks((previous) => previous + 1);
+    } catch (err) {
+        setError(getApiErrorMessage(err, "Unable to complete this task."),);
+    } finally {
+        setIsProcessing(false);
+    }
+    }
+
+
+    async function handleSkipTask() {
+    if (!currentTask || isProcessing) 
+        return;
+
+    try {
+        setIsProcessing(true);
+        setError("");
+
+        const taskId = currentTask.task.id;
+
+        await housingApi.skipCleaningTask(taskId);
+
+        setTasks((previous) => previous.filter((item) => item.task.id !== taskId),
+        );
+        setProcessedTasks((previous) => previous + 1);
+    } catch (err) {
+        setError(getApiErrorMessage(err, "Unable to skip this task."),);
+    } finally {
+        setIsProcessing(false);
+    }
+    }
+ 
+  
   return (
     <>
       <AuthHeader variant="solid" />
@@ -34,21 +180,24 @@ export default function HousekeeperPage() {
       <main className={styles.container}>
         <h1>My Cleaning Tasks</h1>
 
-        {task ? (
+        {error && <p className={styles.message}>{error}</p>}
+
+        {currentTask ? (
           <section className={styles.card}>
             <MapPin size={24} />
-            <h2>{task.room}</h2>
-            <p>{task.residence}</p>
-            <p>{task.building}</p>
+            <h2>{currentTask.unit?.code ?? "Location unavailable"}</h2>
+            <p>{currentTask.shift.shiftDate}</p>
+            <p>{currentTask.shift.block}</p>
 
             <span>
-              Task {currentTask + 1} of {tasks.length}
+              Task {processedTasks + 1} of {totalTasks}
             </span>
 
             <div className={styles.actions}>
                 <button
                     onClick={handleSkipTask}
                     className={styles.skipButton}
+                    disabled={isProcessing}
                 >
                     Skip
                 </button>
@@ -56,8 +205,9 @@ export default function HousekeeperPage() {
                 <button
                     onClick={handleNextTask}
                     className={styles.nextButton}
+                    disabled={isProcessing}
                 >
-                    Next task
+                    Complete task
                 </button>
             </div>
           </section>

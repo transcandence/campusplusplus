@@ -1,4 +1,3 @@
-// Package main provides functionality for server.
 package main
 
 import (
