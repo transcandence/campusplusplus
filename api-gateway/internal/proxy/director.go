@@ -1,4 +1,3 @@
-// Package proxy provides functionality for proxy.
 package proxy
 
 import (
@@ -8,8 +7,6 @@ import (
 
 	"github.com/google/uuid"
 )
-
-
 
 var hopbyHeaders = []string{
 	"Connection",

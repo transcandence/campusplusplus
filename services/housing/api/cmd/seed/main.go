@@ -85,6 +85,18 @@ const (
 	apartmentCapacity  = 4 // four students share one apartment
 )
 
+func envInt64(key string, fallback int64) int64 {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil {
+		return fallback
+	}
+	return n
+}
+
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintf(os.Stderr, "housing seed error: %v\n", err)
@@ -187,10 +199,12 @@ func run() error {
 					units++
 				}
 
-				// One laundry room per building, on the ground floor.
-				if floor == 0 {
+				// One laundry room per residence, on the ground floor of the
+				// first building (the algorithm assumes one laundry per
+				// residence, not per building).
+				if floor == 0 && buildingCode == spec.Buildings[0] {
 					if err := upsertUnit(ctx, tx, floorID, "LAUND", "laundry", 0); err != nil {
-						return fmt.Errorf("laundry building %s of %s: %w", buildingCode, spec.Name, err)
+						return fmt.Errorf("laundry residence %s: %w", spec.Name, err)
 					}
 					units++
 				}
@@ -200,6 +214,90 @@ func run() error {
 		log.Printf("✔ %s (%s, %s, %d buildings, floor 0..%d)",
 			spec.Name, spec.Gender, layoutName(spec.Layout), len(spec.Buildings), floorCount-1)
 	}
+
+	if err := deleteExtraLaundries(ctx, tx); err != nil {
+		return fmt.Errorf("removing extra laundries: %w", err)
+	}
+
+	// Partner-shifts seed data. The operator and supervisor IDs come from the
+	// identity seed; the external partner company ID is carried explicitly.
+	partnerCompanyID := envInt64("SEED_PARTNER_COMPANY_ID", 0)
+	partnerOperatorID := envInt64("SEED_PARTNER_OPERATOR_ID", 0)
+	partnerSupervisorID := envInt64("SEED_PARTNER_SUPERVISOR_ID", 0)
+
+	if identityURL := os.Getenv("IDENTITY_DATABASE_URL"); identityURL != "" && (partnerCompanyID == 0 || partnerOperatorID == 0 || partnerSupervisorID == 0) {
+		identityPool, err := pgxpool.New(ctx, identityURL)
+		if err != nil {
+			return fmt.Errorf("connecting to identity database: %w", err)
+		}
+		defer identityPool.Close()
+		if partnerCompanyID == 0 {
+			if err := identityPool.QueryRow(ctx, `SELECT id FROM partner_companies WHERE name = 'Demo Cleaning Co'`).Scan(&partnerCompanyID); err != nil {
+				return fmt.Errorf("resolving demo partner company ID: %w", err)
+			}
+		}
+		if partnerOperatorID == 0 {
+			if err := identityPool.QueryRow(ctx, `SELECT id FROM users WHERE email = 'worker@campus.ma'`).Scan(&partnerOperatorID); err != nil {
+				return fmt.Errorf("resolving demo partner operator ID: %w", err)
+			}
+		}
+		if partnerSupervisorID == 0 {
+			if err := identityPool.QueryRow(ctx, `SELECT id FROM users WHERE email = 'supervisor@campus.ma'`).Scan(&partnerSupervisorID); err != nil {
+				return fmt.Errorf("resolving partner supervisor ID: %w", err)
+			}
+		}
+	}
+	if partnerCompanyID == 0 || partnerOperatorID == 0 || partnerSupervisorID == 0 {
+		return fmt.Errorf("partner seed IDs are required: set SEED_PARTNER_COMPANY_ID, SEED_PARTNER_OPERATOR_ID, SEED_PARTNER_SUPERVISOR_ID or IDENTITY_DATABASE_URL")
+	}
+
+	var residenceID int64
+	if err := tx.QueryRow(ctx, `
+		SELECT r.id
+		FROM residences r
+		WHERE r.campus_id = $1 AND r.code = '1'
+	`, campusID).Scan(&residenceID); err != nil {
+		return fmt.Errorf("resolving demo partner residence: %w", err)
+	}
+
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO housekeeper_assignments (user_id, residence_id, partner_company_id)
+		VALUES ($1, $2, $3)
+		ON CONFLICT (user_id) DO UPDATE SET
+			residence_id = EXCLUDED.residence_id,
+			partner_company_id = EXCLUDED.partner_company_id
+	`, partnerOperatorID, residenceID, partnerCompanyID); err != nil {
+		return fmt.Errorf("upserting demo partner assignment: %w", err)
+	}
+
+	for _, seedShift := range []struct {
+		operatorID   int64
+		supervisorID int64
+		start        string
+		end          string
+	}{
+		{partnerOperatorID, partnerSupervisorID, "08:00:00", "12:00:00"},
+	} {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO cleaning_shifts (
+				operator_id, supervisor_id, campus_id, shift_date,
+				start_time, end_time, status, residence_id, block
+			)
+			SELECT $1, $2, $3, (CURRENT_DATE AT TIME ZONE 'Africa/Casablanca')::date,
+				$4::time, $5::time, 'planned', $6, 'morning'::cleaning_slot
+			WHERE NOT EXISTS (
+				SELECT 1 FROM cleaning_shifts
+				WHERE operator_id = $1
+				  AND shift_date = (CURRENT_DATE AT TIME ZONE 'Africa/Casablanca')::date
+				  AND block = 'morning'::cleaning_slot
+			)
+		`, seedShift.operatorID, seedShift.supervisorID, campusID, seedShift.start, seedShift.end, residenceID); err != nil {
+			return fmt.Errorf("inserting demo partner shift: %w", err)
+		}
+	}
+
+	log.Printf("✔ partner shifts seed: company=%d operator=%d supervisor=%d residence=%d",
+		partnerCompanyID, partnerOperatorID, partnerSupervisorID, residenceID)
 
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit seed tx: %w", err)
@@ -215,6 +313,29 @@ func layoutName(l layout) string {
 		return fmt.Sprintf("apartments capacity %d", apartmentCapacity)
 	}
 	return "rooms"
+}
+
+// deleteExtraLaundries removes laundry units that are not in the first
+// building of their residence. Older seeds created one laundry per building;
+// the algorithm expects one per residence. Runs in the same transaction, so a
+// failure rolls the whole seed back.
+func deleteExtraLaundries(ctx context.Context, tx pgx.Tx) error {
+	const q = `
+		DELETE FROM dorm_units du
+		USING floors fl, buildings b
+		WHERE du.floor_id = fl.id
+		  AND fl.building_id = b.id
+		  AND du.unit_type = 'laundry'
+		  AND b.id <> (
+		      SELECT b2.id FROM buildings b2
+		      WHERE b2.residence_id = b.residence_id
+		      ORDER BY b2.code
+		      LIMIT 1
+		  );`
+	if _, err := tx.Exec(ctx, q); err != nil {
+		return err
+	}
+	return nil
 }
 
 func upsertResidence(ctx context.Context, tx pgx.Tx, campusID int64, spec residenceSpec) (int64, error) {

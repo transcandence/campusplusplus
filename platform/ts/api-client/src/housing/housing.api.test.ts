@@ -8,6 +8,7 @@ import type {
   CreateStayRequest,
   CleaningRequestInput,
   CreateHousekeeperAssignmentRequest,
+  AssignShiftOperatorRequest,
 } from "./housing.types";
 
 describe("Housing API", () => {
@@ -39,9 +40,7 @@ describe("Housing API", () => {
     it("should list stays with filters", async () => {
       request.mockResolvedValue([]);
 
-      await housingApi.listStays({
-        studentId: 10,
-      });
+      await housingApi.listStays({ studentId: 10 });
 
       expect(request).toHaveBeenCalledWith(
         "/housing/stays?studentId=10",
@@ -204,9 +203,20 @@ describe("Housing API", () => {
         { method: "POST" },
       );
     });
+
+    it("should skip a cleaning task", async () => {
+      request.mockResolvedValue({ id: 1, status: "skipped" });
+
+      await housingApi.skipCleaningTask(1);
+
+      expect(request).toHaveBeenCalledWith(
+        "/housing/cleaning-tasks/1/skip",
+        { method: "POST" },
+      );
+    });
   });
 
-   // -------------------------
+  // -------------------------
   // User lookup
   // -------------------------
 
@@ -273,6 +283,90 @@ describe("Housing API", () => {
           method: "POST",
           body: JSON.stringify(data),
         },
+      );
+    });
+
+    it("should list all housekeeper assignments", async () => {
+      request.mockResolvedValue([]);
+
+      await housingApi.listHousekeeperAssignments();
+
+      expect(request).toHaveBeenCalledWith(
+        "/housing/housekeeper-assignments",
+      );
+    });
+
+    it("should list housekeeper assignments by residence", async () => {
+      request.mockResolvedValue([]);
+
+      await housingApi.listHousekeeperAssignments({
+        residenceId: 3,
+      });
+
+      expect(request).toHaveBeenCalledWith(
+        "/housing/housekeeper-assignments?residenceId=3",
+      );
+    });
+  });
+
+  // -------------------------
+  // Shift management (Supervisor)
+  // -------------------------
+
+  describe("Shift management", () => {
+    it("should list shifts", async () => {
+      request.mockResolvedValue([]);
+
+      await housingApi.listShifts();
+
+      expect(request).toHaveBeenCalledWith("/housing/shifts");
+    });
+
+    it("should list shifts with date and residence filters", async () => {
+      request.mockResolvedValue([]);
+
+      await housingApi.listShifts({
+        date: "2026-12-10",
+        residenceId: 3,
+      });
+
+      expect(request).toHaveBeenCalledWith(
+        "/housing/shifts?date=2026-12-10&residenceId=3",
+      );
+    });
+
+    it("should assign an operator to a shift", async () => {
+      const data = {
+        operatorId: 15,
+      } as AssignShiftOperatorRequest;
+
+      request.mockResolvedValue({
+        id: 1,
+        operatorId: 15,
+      });
+
+      await housingApi.assignShiftOperator(1, data);
+
+      expect(request).toHaveBeenCalledWith(
+        "/housing/shifts/1/assign",
+        {
+          method: "POST",
+          body: JSON.stringify(data),
+        },
+      );
+    });
+
+    it("should unassign an operator from a shift", async () => {
+      request.mockResolvedValue({
+        id: 1,
+        operatorId: null,
+      });
+
+      await housingApi.unassignShiftOperator(1);
+
+      expect(request).toHaveBeenCalledWith(
+        "/housing/shifts/1/unassign",
+        { method: "POST" },
       );
     });
   });

@@ -1,4 +1,3 @@
-
 package proxy
 
 import (
@@ -53,8 +52,12 @@ func NewProxy(routesConfig []config.RouteConfig) (*httputil.ReverseProxy, error)
 		return len(routes[i].prefix) > len(routes[j].prefix)
 	})
 
+	upstreamTransport := NewUpstreamTransport()
+	circuitBreakerTransport := NewCircuitBreakerTransport(upstreamTransport, routes)
+
 	return &httputil.ReverseProxy{
 		Director:     newDirector(routes),
+		Transport:    circuitBreakerTransport,
 		ErrorHandler: newErrorHandeler(),
 	}, nil
 }

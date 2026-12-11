@@ -78,14 +78,15 @@ func (s *Server) LookupUserByEmail(ctx context.Context, req *identityv1.LookupUs
 	}
 
 	return &identityv1.LookupUserByEmailResponse{
-		Id:        u.ID,
-		Email:     deref(u.Email),
-		FirstName: u.FirstName,
-		LastName:  u.LastName,
-		Role:      string(u.Role),
-		CampusId:  u.CampusID,
-		Status:    string(u.Status),
-		Gender:    deref(u.Gender),
+		Id:         u.ID,
+		Email:      deref(u.Email),
+		FirstName:  u.FirstName,
+		LastName:   u.LastName,
+		Role:       string(u.Role),
+		CampusId:   u.CampusID,
+		Status:     string(u.Status),
+		Gender:     deref(u.Gender),
+		WorkerRole: workerRole(u),
 	}, nil
 }
 

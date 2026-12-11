@@ -16,10 +16,9 @@ import {
   UserRound,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { identityApi } from "../../../lib/auth/api";
 import { useAuth } from "@/providers/auth-provider";
 import styles from "./student-profile.module.css";
-import { housingApi } from "@/lib/auth/api";
+import { identityApi, housingApi } from "@/lib/auth/api";
 import { ApiError } from "@platform/api-client";
 
 
@@ -40,17 +39,16 @@ export default function StudentProfile(){
   const router = useRouter();
   const { user, isLoading, updateUser } = useAuth();
 
-  const isHousingManager = user?.role === "worker" &&
-  user?.workerRole === "housing_manager";
-
   const [stay, setStay] = useState<Stay | null>(null);
   const [stayError, setStayError] = useState<string | null>(null);
   const [stayLoading, setStayLoading] = useState(true);
 
   useEffect(() => {
 
-  if (isLoading) 
+  if (isLoading || !user || user.role !== "student") {
     return;
+  }
+
   let canceled = false;
 
   async function fetchStay() {
@@ -83,7 +81,7 @@ export default function StudentProfile(){
   return () => {
     canceled = true;
   };
-  }, []);
+  }, [isLoading, user]);
 
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -181,8 +179,7 @@ export default function StudentProfile(){
   }
   if (!user) 
     return null;
-
-  if (isHousingManager) {
+  if (user.role !== "student") {
   return (
     <div className={styles.page}>
       <div className={styles.container}>
@@ -192,15 +189,36 @@ export default function StudentProfile(){
 
           <button
             type="button"
-            onClick={() => router.push("/housingmanager")}
+            onClick={() => {
+              if (user.role === "worker") {
+                switch (user.workerRole) {
+                  case "housing_manager":
+                    router.push("/housingmanager");
+                    break;
+                  case "housing_operator":
+                    router.push("/housingoperator");
+                    break;
+                  case "housekeeper_supervisor":
+                    router.push("/housekeepersupervisor");
+                    break;
+                  case "housekeeper_operator":
+                    router.push("/housekeeper");
+                    break;
+                  default:
+                    router.push("/login");
+                }
+              } else {
+                router.push("/login");
+              }
+            }}
           >
-            Back to Housing Management
+            Back to Your Dashboard
           </button>
         </section>
       </div>
     </div>
-    );
-  }
+  );
+}
 
   const fullName = `${user.firstName} ${user.lastName}`;
 

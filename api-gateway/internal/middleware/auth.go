@@ -1,4 +1,3 @@
-// Package middleware provides functionality for middleware.
 package middleware
 
 import (
@@ -44,6 +43,19 @@ func isPublicRoute(Method, Path string) bool {
 	}
 }
 
+func isPartnerPath(Path string) bool {
+	return Path == "/api/v1/partner" || strings.HasPrefix(Path, "/api/v1/partner/")
+}
+
+func isInternalPath(Path string) bool {
+	for _, svc := range []string{"/api/v1/identity/internal", "/api/v1/housing/internal"} {
+		if Path == svc || strings.HasPrefix(Path, svc+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 func writeProblem401(w http.ResponseWriter, r *http.Request, detail string) {
 	requestID := r.Header.Get("X-Request-Id")
 
@@ -75,6 +87,22 @@ func JwtAuth(publicKey *rsa.PublicKey, next http.Handler) http.Handler {
 		r.Header.Del("X-User-Role")
 		r.Header.Del("X-Campus-Id")
 		r.Header.Del("X-Session-Id")
+
+		if isInternalPath(r.URL.Path) {
+			logger.Warn("internal path blocked at the edge", "method", r.Method, "path", r.URL.Path,
+				"remote_addr", r.RemoteAddr,
+			)
+			writeProblem(w, r, http.StatusNotFound, "not_found", "No upstream route matches the requested path")
+			return
+		}
+
+		// Partner routes authenticate with X-API-Key in PartnerAuth, which
+		// wraps this handler.
+		if isPartnerPath(r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
+
 		if isPublicRoute(r.Method, r.URL.Path) {
 			logger.Info("auth bypassed for public route", "method", r.Method, "path", r.URL.Path,
 				"remote_addr", r.RemoteAddr,

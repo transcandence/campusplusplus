@@ -9,8 +9,10 @@ services:
       - ../../api-gateway/.env.docker
     environment:
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
+      INTERNAL_API_TOKEN_PATH: /run/secrets/internal_api_token
     secrets:
       - jwt_public_key
+      - internal_api_token
     depends_on:
       identity:
         condition: service_healthy
@@ -44,10 +46,12 @@ services:
       JWT_PRIVATE_KEY_PATH: /run/secrets/jwt_private_key
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
       INTERNAL_TOKEN_PATH: /run/secrets/internal_token
+      INTERNAL_API_TOKEN_PATH: /run/secrets/internal_api_token
     secrets:
       - jwt_private_key
       - jwt_public_key
       - internal_token
+      - internal_api_token
     depends_on:
       identity-migrate:
         condition: service_completed_successfully
@@ -73,6 +77,9 @@ services:
       - ../../services/identity/api/.env.docker
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_identity?sslmode=disable
+      INTERNAL_API_TOKEN_PATH: /run/secrets/internal_api_token
+    secrets:
+      - internal_api_token
     depends_on:
       postgres:
         condition: service_healthy
@@ -87,6 +94,9 @@ services:
       - ../../services/identity/api/.env.docker
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_identity?sslmode=disable
+      INTERNAL_API_TOKEN_PATH: /run/secrets/internal_api_token
+    secrets:
+      - internal_api_token
     depends_on:
       identity-migrate:
         condition: service_completed_successfully
@@ -152,12 +162,56 @@ services:
       - ../../services/housing/api/.env.docker
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_housing?sslmode=disable
+      IDENTITY_DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_identity?sslmode=disable
     depends_on:
       housing-migrate:
         condition: service_completed_successfully
     command: ["./seed"]
     restart: "no"
     profiles: [seed]
+    networks: [app_net]
+
+  housing-seed-assignments:
+    image: campus_housing:local
+    env_file:
+      - ../../services/housing/api/.env.docker
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_housing?sslmode=disable
+      IDENTITY_DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_identity?sslmode=disable
+    depends_on:
+      housing-seed:
+        condition: service_completed_successfully
+      identity-seed:
+        condition: service_completed_successfully
+    command: ["./seed-assignments"]
+    restart: "no"
+    profiles: [seed]
+    networks: [app_net]
+
+  housing-scheduler:
+    image: campus_housing:local
+    env_file:
+      - ../../services/housing/api/.env.docker
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_housing?sslmode=disable
+      SCHEDULER_CAMPUS: ${SCHEDULER_CAMPUS:-rabat}
+      SCHEDULER_TZ: ${SCHEDULER_TZ:-Africa/Casablanca}
+      SCHEDULER_SUPERVISOR_ID: ${SCHEDULER_SUPERVISOR_ID:-0}
+    depends_on:
+      housing-migrate:
+        condition: service_completed_successfully
+    command:
+      - "./scheduler"
+      - "--daemon"
+      - "--write"
+      - "--campus"
+      - "${SCHEDULER_CAMPUS:-rabat}"
+      - "--tz"
+      - "${SCHEDULER_TZ:-Africa/Casablanca}"
+      - "--supervisor"
+      - "${SCHEDULER_SUPERVISOR_ID:-0}"
+    restart: unless-stopped
+    profiles: [scheduler]
     networks: [app_net]
 
   postgres:
@@ -314,6 +368,8 @@ secrets:
     file: ./secrets/jwt_public_key.pem
   internal_token:
     file: ./secrets/internal_token
+  internal_api_token:
+    file: ./secrets/internal_api_token
 
 volumes:
   postgres_data:

@@ -1,9 +1,12 @@
-// Package proxy provides functionality for proxy.
+
 package proxy
 
 import (
 	"encoding/json"
+	"errors"
+	"math"
 	"net/http"
+	"strconv"
 )
 
 type ProblemDetails struct {
@@ -18,6 +21,35 @@ type ProblemDetails struct {
 func newErrorHandeler() func(http.ResponseWriter, *http.Request, error) {
 	return func(w http.ResponseWriter, r *http.Request, err error) {
 		requestID := r.Header.Get("X-Request-Id")
+
+		var circuitErr *CircuitOpenError
+		if errors.As(err, &circuitErr) {
+			retryAfter := int(math.Ceil(circuitErr.RetryAfter.Seconds()))
+
+			if retryAfter < 1 {
+				retryAfter = 1
+			}
+
+			problem := ProblemDetails{
+				Type:      "about:blank",
+				Title:     "Service Unavailable",
+				Status:    http.StatusServiceUnavailable,
+				Code:      "circuit_breaker_open",
+				Detail:    "The upstream service is temporarily unavailable. Please retry later.",
+				RequestID: requestID,
+			}
+
+			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+
+			writeProblem(
+				w,
+				requestID,
+				http.StatusServiceUnavailable,
+				problem,
+			)
+			return
+		}
+
 		if r.URL.Host == "" {
 			problem := ProblemDetails{
 				Type:      "https://datatracker.ietf.org/doc/html/rfc9110#section-15.5.5",
@@ -27,12 +59,11 @@ func newErrorHandeler() func(http.ResponseWriter, *http.Request, error) {
 				Detail:    "No upstream route matches the requested path",
 				RequestID: requestID,
 			}
-			w.Header().Set("Content-Type", "application/problem+json")
-			w.Header().Set("X-Request-Id", requestID)
-			w.WriteHeader(http.StatusNotFound)
-			_ = json.NewEncoder(w).Encode(problem)
+
+			writeProblem(w, requestID, http.StatusNotFound, problem)
 			return
 		}
+
 		problem := ProblemDetails{
 			Type:      "about:blank",
 			Title:     "Bad Gateway",
@@ -41,9 +72,21 @@ func newErrorHandeler() func(http.ResponseWriter, *http.Request, error) {
 			Detail:    "Upstream service is unreachable",
 			RequestID: requestID,
 		}
-		w.Header().Set("Content-Type", "application/problem+json")
-		w.Header().Set("X-Request-Id", requestID)
-		w.WriteHeader(http.StatusBadGateway)
-		_ = json.NewEncoder(w).Encode(problem)
+
+		writeProblem(w, requestID, http.StatusBadGateway, problem)
 	}
+}
+
+func writeProblem(
+	w http.ResponseWriter,
+	requestID string,
+	status int,
+	problem ProblemDetails,
+) {
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.Header().Set("X-Request-Id", requestID)
+
+	w.WriteHeader(status)
+
+	_ = json.NewEncoder(w).Encode(problem)
 }

@@ -25,7 +25,7 @@ export interface paths {
          *
          *     **Self-service registration is limited to `student` and `guest`.**
          *     Worker accounts — including `housekeeper_operator`, and the other
-         *     staffed roles (`worker`, `staff`, `admin`) — cannot be created here.
+         *     privileged roles (`worker`, `admin`) — cannot be created here.
          *     Cleaning-company operators are provisioned exclusively through the
          *     partner Operators API (`contracts/openapi.public.yaml`). Any other
          *     `userType` returns `422` with code `invalid_role`.
@@ -277,6 +277,39 @@ export interface paths {
         patch: operations["updateUser"];
         trace?: never;
     };
+    "/identity/internal/partner-keys/introspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve a partner API key (gateway only)
+         * @description Service-to-service endpoint. The API gateway calls it on a partner
+         *     `X-API-Key` cache miss and uses the result to scope the request to the
+         *     calling company.
+         *
+         *     The caller sends the **SHA-256 of the raw key**, lowercase hex. The raw
+         *     key never leaves the gateway. The lookup succeeds only when the key is
+         *     not revoked and its company is `active`; every other case is `404`, so
+         *     the response does not reveal whether a hash exists.
+         *
+         *     A successful lookup updates `partner_api_keys.last_used_at`.
+         *
+         *     This path is internal: it is not part of the public partner contract,
+         *     and the gateway must reject external requests to
+         *     `/api/v1/identity/internal/*`.
+         */
+        post: operations["introspectPartnerKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -305,8 +338,8 @@ export interface components {
             password: string;
             /**
              * @description Self-registration roles only. Worker accounts (housekeeper
-             *     operators, supervisors, housing managers), staff and admin are
-             *     provisioned by the platform; `worker`, `staff` and `admin` are
+             *     operators, supervisors, housing managers) and admin are
+             *     provisioned by the platform; `worker` and `admin` are
              *     rejected with `422 invalid_role`.
              * @enum {string}
              */
@@ -373,12 +406,12 @@ export interface components {
             /** @enum {string} */
             affiliation: "1337" | "ABS" | "FGSES" | "SHBM" | "SAS" | "CC" | "AEM" | "um6p";
             /** @enum {string} */
-            role: "student" | "staff" | "admin" | "guest" | "worker";
+            role: "student" | "admin" | "guest" | "worker";
             /**
              * @description Worker function; present only when `role` is `worker`, null otherwise.
              * @enum {string}
              */
-            workerRole?: "housing_manager" | "housekeeper_supervisor" | "housekeeper_operator";
+            workerRole?: "housing_manager" | "housing_operator" | "housekeeper_supervisor" | "housekeeper_operator";
             /** @enum {string} */
             status: "pending_verification" | "active" | "suspended";
             /**
@@ -403,11 +436,11 @@ export interface components {
             current: boolean;
         };
         /** @enum {string} */
-        UserRole: "student" | "staff" | "admin" | "guest" | "worker";
+        UserRole: "student" | "admin" | "guest" | "worker";
         /** @enum {string} */
         UserStatus: "pending_verification" | "active" | "suspended";
         /** @enum {string} */
-        WorkerRole: "housing_manager" | "housekeeper_supervisor" | "housekeeper_operator";
+        WorkerRole: "housing_manager" | "housing_operator" | "housekeeper_supervisor" | "housekeeper_operator";
         PageMeta: {
             page: number;
             pageSize: number;
@@ -509,6 +542,31 @@ export interface components {
                 message?: string;
             }[];
         };
+        PartnerKeyIntrospectionRequest: {
+            /**
+             * @description SHA-256 of the raw partner API key, lowercase hex (64 characters).
+             *     The gateway computes it; the raw key never leaves the gateway.
+             * @example b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9
+             */
+            keyHash: string;
+        };
+        PartnerKeyIntrospection: {
+            /**
+             * Format: int64
+             * @description Identity id of the cleaning company the key belongs to.
+             */
+            companyId: number;
+            /**
+             * Format: int64
+             * @description Campus of that company, injected as `X-Partner-Campus-Id`.
+             */
+            campusId: number;
+            /**
+             * Format: int64
+             * @description The `partner_api_keys.id` value, injected as `X-Partner-Key-Id`.
+             */
+            keyId: number;
+        };
     };
     responses: {
         /**
@@ -583,6 +641,30 @@ export interface components {
          *     the self-modification / last-admin protection rules.
          */
         Forbidden: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Missing or invalid `X-Internal-Api-Token`. */
+        InternalUnauthorized: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
+         * @description The key hash is unknown, the key is revoked, or its company is not
+         *     `active`. Deliberately the same response for all three so the endpoint
+         *     cannot be used to probe key existence.
+         */
+        PartnerKeyNotFound: {
             headers: {
                 "X-Request-Id": components["headers"]["RequestId"];
                 [name: string]: unknown;
@@ -1019,6 +1101,36 @@ export interface operations {
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    introspectPartnerKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartnerKeyIntrospectionRequest"];
+            };
+        };
+        responses: {
+            /** @description The key is valid; the tenant is resolved. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Cache-Control": components["headers"]["CacheControlNoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartnerKeyIntrospection"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["InternalUnauthorized"];
+            404: components["responses"]["PartnerKeyNotFound"];
+            422: components["responses"]["ValidationError"];
         };
     };
 }

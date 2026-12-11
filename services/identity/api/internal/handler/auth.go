@@ -1,7 +1,10 @@
 package handler
 
 import (
+	"context"
 	"crypto/rsa"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"log"
 	"net/http"
@@ -10,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/model"
+	"github.com/transcandence/campusplusplus/services/identity/api/internal/repository"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/service"
 )
 
@@ -17,24 +21,66 @@ const refreshCookieName = "refresh_token"
 const refreshCookiePath = "/api/v1/identity/auth"
 
 type AuthHandler struct {
-    authService  *service.AuthService
-    publicKey    *rsa.PublicKey
-    cookieSecure bool
-    refreshTTL   time.Duration
+	authService    *service.AuthService
+	publicKey      *rsa.PublicKey
+	cookieSecure   bool
+	refreshTTL     time.Duration
+	partnerKeyRepo PartnerKeyIntrospector
 }
 
 func NewAuthHandler(
-    authService *service.AuthService,
-    publicKey *rsa.PublicKey,
-    cookieSecure bool,
-    refreshTTL time.Duration,
+	authService *service.AuthService,
+	partnerKeyRepo PartnerKeyIntrospector,
+	publicKey *rsa.PublicKey,
+	cookieSecure bool,
+	refreshTTL time.Duration,
 ) *AuthHandler {
-    return &AuthHandler{
-        authService:  authService,
-        publicKey:    publicKey,
-        cookieSecure: cookieSecure,
-        refreshTTL:   refreshTTL,
-    }
+	return &AuthHandler{
+		authService:    authService,
+		publicKey:      publicKey,
+		cookieSecure:   cookieSecure,
+		refreshTTL:     refreshTTL,
+		partnerKeyRepo: partnerKeyRepo,
+	}
+}
+
+type PartnerKeyIntrospector interface {
+	IntrospectByHash(ctx context.Context, keyHash []byte) (repository.IntrospectedPartnerKey, error)
+}
+
+func (h *AuthHandler) IntrospectPartnerKey(c *gin.Context) {
+	var req IntrospectPartnerKeyJSONRequestBody
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "Invalid request body")
+		return
+	}
+
+	rawHash, err := hex.DecodeString(req.KeyHash)
+	if err != nil || len(rawHash) != sha256.Size {
+		respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "keyHash must be a 64-character hex-encoded SHA-256 digest")
+		return
+	}
+
+	if h.partnerKeyRepo == nil {
+		respondProblem(c, http.StatusInternalServerError, model.ErrCodeInternalError, model.MsgInternalError)
+		return
+	}
+
+	info, err := h.partnerKeyRepo.IntrospectByHash(c.Request.Context(), rawHash)
+	if err != nil {
+		if errors.Is(err, repository.ErrPartnerKeyNotFound) {
+			respondProblem(c, http.StatusNotFound, "partner_key_not_found", "Partner key not found or inactive")
+			return
+		}
+		respondProblem(c, http.StatusInternalServerError, model.ErrCodeInternalError, model.MsgInternalError)
+		return
+	}
+
+	c.JSON(http.StatusOK, PartnerKeyIntrospection{
+		KeyId:     info.KeyID,
+		CompanyId: info.CompanyID,
+		CampusId:  info.CampusID,
+	})
 }
 
 func (h *AuthHandler) Login(c *gin.Context) {
@@ -73,10 +119,10 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	h.setRefreshCookie(c, tokens.RefreshToken)
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, TokenResponse{
-    AccessToken: tokens.AccessToken,
-    ExpiresIn:   tokens.ExpiresIn,
-    TokenType:   Bearer,
-})
+		AccessToken: tokens.AccessToken,
+		ExpiresIn:   tokens.ExpiresIn,
+		TokenType:   Bearer,
+	})
 }
 
 func (h *AuthHandler) Register(c *gin.Context) {
@@ -169,8 +215,8 @@ func (h *AuthHandler) Register(c *gin.Context) {
 func (h *AuthHandler) Refresh(c *gin.Context) {
 	refreshToken, err := c.Cookie(refreshCookieName)
 	if err != nil || strings.TrimSpace(refreshToken) == "" {
-    respondProblem(c, http.StatusUnauthorized, model.ErrCodeInvalidRefresh, "Invalid or expired refresh token")
-    return
+		respondProblem(c, http.StatusUnauthorized, model.ErrCodeInvalidRefresh, "Invalid or expired refresh token")
+		return
 	}
 	ipAddress := c.ClientIP()
 	var userAgent *string
@@ -192,9 +238,9 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 	h.setRefreshCookie(c, tokens.RefreshToken)
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, TokenResponse{
-		AccessToken:  tokens.AccessToken,
-		ExpiresIn:    tokens.ExpiresIn,
-		TokenType:    Bearer,
+		AccessToken: tokens.AccessToken,
+		ExpiresIn:   tokens.ExpiresIn,
+		TokenType:   Bearer,
 	})
 }
 
@@ -203,9 +249,9 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 
 	refreshToken, err := c.Cookie(refreshCookieName)
 	if err != nil || strings.TrimSpace(refreshToken) == "" {
-    	h.clearRefreshCookie(c)
-    	c.Status(http.StatusNoContent)
-    	return
+		h.clearRefreshCookie(c)
+		c.Status(http.StatusNoContent)
+		return
 	}
 
 	if err := h.authService.Logout(c.Request.Context(), refreshToken); err != nil {

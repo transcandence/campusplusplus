@@ -26,7 +26,7 @@ func NewStays(
 
 func (s *Stays) List(ctx context.Context, acct model.Account, f model.StayFilter) ([]model.Stay, error) {
 	if !acct.CanReadStays() {
-		return nil, model.Forbidden("housing manager or supervisor only")
+		return nil, model.Forbidden("housing staff role required")
 	}
 	if f.Status != nil && !model.IsValidStayStatus(*f.Status) {
 		return nil, model.Invalid("status", "unknown_status", "unknown stay status")
@@ -89,8 +89,8 @@ func (s *Stays) GetMyStay(ctx context.Context, acct model.Account) (*model.Stay,
 }
 
 func (s *Stays) LookupUserByEmail(ctx context.Context, acct model.Account, email string) (*model.DirectoryUserProfile, error) {
-	if !acct.CanManageStays() {
-		return nil, model.Forbidden("housing manager only")
+	if !acct.CanLookupHousingUsers() {
+		return nil, model.Forbidden("housing manager, housing operator, or housekeeper supervisor only")
 	}
 	if err := acct.RequireCampus(); err != nil {
 		return nil, err
@@ -108,7 +108,7 @@ func (s *Stays) LookupUserByEmail(ctx context.Context, acct model.Account, email
 	if err != nil {
 		switch {
 		case errors.Is(err, model.ErrStudentNotFound):
-			return nil, model.NotFound("user_not_found", "no student or guest with this email")
+			return nil, model.NotFound("user_not_found", "no matching user found")
 		case errors.Is(err, model.ErrDirectoryUnavailable), errors.Is(err, model.ErrDirectoryMisconfigured):
 			return nil, model.Unavailable("identity_unavailable", "cannot look up the user right now")
 		default:
@@ -116,11 +116,23 @@ func (s *Stays) LookupUserByEmail(ctx context.Context, acct model.Account, email
 		}
 	}
 
-	if user.Role != "student" && user.Role != "guest" {
-		return nil, model.NotFound("user_not_found", "no student or guest with this email")
-	}
 	if user.CampusID != acct.CampusID {
-		return nil, model.NotFound("user_not_found", "no student or guest with this email")
+		return nil, model.NotFound("user_not_found", "no matching user found")
+	}
+
+	allowed := false
+	switch {
+	case acct.IsHousingManager() || acct.IsHousingOperator():
+		allowed = user.Role == "student" || user.Role == "guest"
+	case acct.IsHousekeeperSupervisor():
+		allowed = user.Role == "worker" &&
+			user.WorkerRole == "housekeeper_operator" &&
+			user.Status == "active"
+	default:
+		return nil, model.Forbidden("housing manager, housing operator, or housekeeper supervisor only")
+	}
+	if !allowed {
+		return nil, model.NotFound("user_not_found", "no matching user found")
 	}
 
 	return user, nil
@@ -176,8 +188,8 @@ func (s *Stays) Create(ctx context.Context, acct model.Account, in model.CreateS
 }
 
 func (s *Stays) CheckIn(ctx context.Context, acct model.Account, id int64) (*model.Stay, error) {
-	if !acct.CanManageStays() {
-		return nil, model.Forbidden("housing manager only")
+	if !acct.CanCheckInOut() {
+		return nil, model.Forbidden("housing manager or housing operator only")
 	}
 	planned, err := s.authorizeStay(ctx, acct, id)
 	if err != nil {
@@ -219,8 +231,8 @@ func (s *Stays) CheckIn(ctx context.Context, acct model.Account, id int64) (*mod
 }
 
 func (s *Stays) CheckOut(ctx context.Context, acct model.Account, id int64) (*model.Stay, error) {
-	if !acct.CanManageStays() {
-		return nil, model.Forbidden("housing manager only")
+	if !acct.CanCheckInOut() {
+		return nil, model.Forbidden("housing manager or housing operator only")
 	}
 	if _, err := s.authorizeStay(ctx, acct, id); err != nil {
 		return nil, err
