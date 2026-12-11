@@ -20,15 +20,7 @@ export function useAuthRedirect({
 }: UseAuthRedirectOptions) {
   const router = useRouter();
   const { user, isAuthenticated, isLoading } = useAuth();
-<<<<<<< HEAD
-  
-=======
-<<<<<<< HEAD
 
-=======
-  
->>>>>>> origin/dev
->>>>>>> origin/dev
   useEffect(() => {
     if (isLoading) 
       return;
