@@ -1310,7 +1310,6 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/identity/auth/refresh", wrapper.Refresh)
 	router.POST(options.BaseURL+"/identity/auth/logout", wrapper.Logout)
 	router.POST(options.BaseURL+"/identity/auth/logout-all", wrapper.LogoutAll)
-	router.POST(options.BaseURL+"/identity/internal/partner-keys/introspect", wrapper.IntrospectPartnerKey)
 	router.GET(options.BaseURL+"/identity/me", wrapper.GetMe)
 	router.PUT(options.BaseURL+"/identity/me", wrapper.UpdateMe)
 	router.GET(options.BaseURL+"/identity/sessions", wrapper.ListSessions)
