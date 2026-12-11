@@ -22,7 +22,6 @@ func newErrorHandeler() func(http.ResponseWriter, *http.Request, error) {
 	return func(w http.ResponseWriter, r *http.Request, err error) {
 		requestID := r.Header.Get("X-Request-Id")
 
-		// Circuit breaker rejected the request.
 		var circuitErr *CircuitOpenError
 		if errors.As(err, &circuitErr) {
 			retryAfter := int(math.Ceil(circuitErr.RetryAfter.Seconds()))
