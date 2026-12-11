@@ -23,7 +23,7 @@ export function createIdentityApi(http: HttpClient) {
       );
     },
 
-    async login(credentials: LoginRequest,): Promise<TokenResponse>
+    async login(credentials: LoginRequest,): Promise<void>
     {
       const tokens = await http.request<TokenResponse>(
         "/identity/auth/login",
@@ -34,9 +34,7 @@ export function createIdentityApi(http: HttpClient) {
         },
         false,
       );
-
       http.setTokens(tokens);
-      return tokens;
     },
     
     refresh(): Promise<TokenResponse> {
@@ -69,7 +67,7 @@ export function createIdentityApi(http: HttpClient) {
         false,
       );
     } finally {
-    http.clearTokens();
+      http.clearTokens();
     }
     },
 
