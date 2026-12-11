@@ -1,6 +1,6 @@
 module github.com/transcandence/campusplusplus/platform/go
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/gin-gonic/gin v1.10.1
