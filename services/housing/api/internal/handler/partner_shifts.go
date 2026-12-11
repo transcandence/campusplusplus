@@ -79,8 +79,11 @@ func (h *PartnerShiftsHandler) ListPartnerShifts(c *gin.Context, params partner.
 func toPartnerShift(s *model.CleaningShift) partner.CleaningShift {
 	campusID := s.CampusID
 	return partner.CleaningShift{
-		Id:         s.ID,
-		OperatorId: s.OperatorID,
+		Id: s.ID,
+		// ListPartnerShifts inner-joins housekeeper_assignments on
+		// ha.user_id = cs.operator_id, so every returned shift is assigned
+		// and OperatorID is non-nil.
+		OperatorId: *s.OperatorID,
 		ShiftDate:  openapi_types.Date{Time: s.ShiftDate},
 		StartTime:  s.StartTime,
 		EndTime:    s.EndTime,
