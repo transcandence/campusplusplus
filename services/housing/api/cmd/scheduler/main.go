@@ -57,6 +57,7 @@ func run() error {
 	tz := flag.String("tz", "Africa/Casablanca", "IANA timezone used by the daemon and the default planning date")
 	write := flag.Bool("write", false, "write the plan to the database")
 	daemon := flag.Bool("daemon", false, "run every day at 07:00 and write the plan for that day")
+	verbose := flag.Bool("verbose", false, "print every shift with its ordered tasks (dry-run only)")
 	flag.Parse()
 
 	if (*write || *daemon) && *supervisor <= 0 {
@@ -116,7 +117,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	printPlan(date, *campus, input, scheduler.BuildPlan(input))
+	printPlan(date, *campus, input, scheduler.BuildPlan(input), *verbose)
 	return nil
 }
 
@@ -290,7 +291,7 @@ func resolveDate(value string, loc *time.Location) (time.Time, error) {
 	return date, nil
 }
 
-func printPlan(date time.Time, campus string, input scheduler.PlanInput, plan scheduler.Plan) {
+func printPlan(date time.Time, campus string, input scheduler.PlanInput, plan scheduler.Plan, verbose bool) {
 	commonPlaced := 0
 	fillMinutes := 0
 	travelMinutes := 0
@@ -369,5 +370,48 @@ func printPlan(date time.Time, campus string, input scheduler.PlanInput, plan sc
 	for _, id := range ids {
 		c := counts[id]
 		fmt.Printf("    residence %d: %d / %d\n", id, c[0], c[1])
+	}
+
+	if !verbose {
+		return
+	}
+	printShifts(plan.Shifts)
+}
+
+// printShifts prints every half-day shift with its ordered task list, so a
+// dry-run shows exactly what each operator does. Shifts are sorted by
+// residence, block (morning first) and operator slot for a stable output.
+func printShifts(shifts []*scheduler.Shift) {
+	if len(shifts) == 0 {
+		fmt.Println("  detailed shifts  : none")
+		return
+	}
+
+	sorted := make([]*scheduler.Shift, len(shifts))
+	copy(sorted, shifts)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		a, b := sorted[i], sorted[j]
+		if a.Residence != b.Residence {
+			return a.Residence < b.Residence
+		}
+		if a.Block != b.Block {
+			return a.Block == scheduler.BlockMorning
+		}
+		return a.OperatorSlot < b.OperatorSlot
+	})
+
+	fmt.Println("  detailed shifts (task order within each half-day):")
+	for _, s := range sorted {
+		fmt.Printf("    residence %d %-9s slot %-2d | fill %d/%d, travel %d | %d task(s)\n",
+			s.Residence, s.Block, s.OperatorSlot,
+			s.Fill(), scheduler.ShiftCapacity, s.Travel(), len(s.Tasks))
+		for i, t := range s.Tasks {
+			kind := "common"
+			if !t.IsCommon() {
+				kind = fmt.Sprintf("living req=%d", *t.RequestID)
+			}
+			fmt.Printf("      %2d. %-14s %-8s %2d min  (%s)\n",
+				i+1, t.UnitCode, t.UnitType, t.Duration, kind)
+		}
 	}
 }
