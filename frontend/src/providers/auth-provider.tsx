@@ -70,7 +70,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(null);
       } 
       finally {
-         clearTokens();
         setIsLoading(false);
       }
     }
