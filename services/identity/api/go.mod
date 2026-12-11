@@ -1,6 +1,6 @@
 module github.com/transcandence/campusplusplus/services/identity/api
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/gin-gonic/gin v1.12.0
@@ -12,7 +12,7 @@ require (
 	github.com/transcandence/campusplusplus/platform/go v0.0.0-20261108164900-888af186ae38
 	golang.org/x/crypto v0.60.0
 	golang.org/x/sync v0.25.0
-	google.golang.org/grpc v1.83.2
+	google.golang.org/grpc v1.86.0
 )
 
 require (
@@ -57,8 +57,8 @@ require (
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20260630182238-925bb5da69e7 // indirect
-	google.golang.org/protobuf v1.36.11 // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20260921155816-b14227669459 // indirect
+	google.golang.org/protobuf v1.36.12 // indirect
 )
 
 replace github.com/transcandence/campusplusplus/platform/go => ../../../platform/go
