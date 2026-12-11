@@ -5,7 +5,19 @@ MAKEFILE="${1:-Makefile}"
 SERVICES="${SERVICES:-identity housing}"
 TOPIC="${TOPIC:-${topic:-}}"
 
-if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+# Page like a manual when interactive (Enter/Space/arrows, q to quit).
+# Re-exec once under the pager; the inner run sees _CAMPUS_HELP_PAGED=1 so it
+# prints instead of paging again. stdout is a pipe in the inner run, so color
+# detection below also honors the flag to keep ANSI colors for less -R.
+if [ -t 1 ] && [ -z "${_CAMPUS_HELP_PAGED:-}" ] && [ -z "${NO_PAGER:-}" ]; then
+	_pager="${PAGER:-less -R}"
+	if command -v ${_pager%% *} >/dev/null 2>&1; then
+		_CAMPUS_HELP_PAGED=1 "$0" "$@" | ${_pager}
+		exit "${PIPESTATUS[0]}"
+	fi
+fi
+
+if { [ -t 1 ] || [ -n "${_CAMPUS_HELP_PAGED:-}" ]; } && [ -z "${NO_COLOR:-}" ]; then
 	B=$'\033[1m'; D=$'\033[2m'; R=$'\033[0m'
 	C=$'\033[36m'; G=$'\033[32m'; Y=$'\033[33m'; M=$'\033[35m'
 	E=$'\033[32m' # examples: green (widely supported)
@@ -20,8 +32,14 @@ examples_for() {
 	case "$1" in
 		help)
 			printf '%s\n' "make" "make help" "make help topic=up" "make help topic=migrate" ;;
+		env)
+			printf '%s\n' "make env" ;;
+		env-check)
+			printf '%s\n' "make env-check" ;;
 		secrets)
 			printf '%s\n' "make secrets" "make secrets JWT_BITS=4096" ;;
+		secrets-check)
+			printf '%s\n' "make secrets-check" ;;
 		secrets-clean)
 			printf '%s\n' "make secrets-clean" ;;
 		build)
