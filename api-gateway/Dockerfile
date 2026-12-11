@@ -21,6 +21,6 @@ COPY --from=builder --chown=app:app /out/ ./
 COPY --from=builder --chown=app:app /src/api-gateway/config/ ./config/
 USER app
 EXPOSE 8080
-# HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
-#     CMD wget -qO- http://127.0.0.1:8080/healthz >/dev/null|| exit 1
+HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
+    CMD wget -qO- http://127.0.0.1:8080/healthz >/dev/null|| exit 1
 CMD ["./api_gateway"]
