@@ -1,23 +1,16 @@
-@import "tailwindcss";
-
 @import "../styles/generated/tokens.css";
 
 
-@theme inline {
-  /* Brand colors */
-  --color-blackberry: var(--core-color-blackberry);
-  --color-amethyst: var(--core-color-amethyst);
-  --color-air-force-blue: var(--core-color-air-force-blue);
-  --color-turquoise: var(--core-color-turquoise);
-  --color-turquoise-deep: var(--core-color-turquoise-deep);
-
-  /* Semantic colors */
-  --color-background: var(--color-background-page);
-  --color-surface: var(--color-background-surface);
-  --color-foreground: var(--color-text-primary);
-  --color-muted: var(--color-text-secondary);
-  --color-border: var(--color-border-default);
-
-  /* Typography */
-  --font-sans: var(--typography-font-family-primary);
+html {
+  min-height: 100%;
 }
+
+body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--typography-font-family-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+

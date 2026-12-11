@@ -38,3 +38,10 @@ export type ListDormUnitsQuery = NonNullable<operations["listDormUnits"]["parame
 export type HousingUserLookup = components["schemas"]["HousingUserLookup"];
 
 export type LookupHousingUserQuery = NonNullable<operations["lookupHousingUser"]["parameters"]["query"]>;
+
+export type ListHousekeeperAssignmentsQuery = NonNullable<
+    operations["listHousekeeperAssignments"]["parameters"]["query"]>;
+
+export type ListShiftsQuery = NonNullable<operations["listShifts"]["parameters"]["query"]>;
+
+export type AssignShiftOperatorRequest = components["schemas"]["AssignShiftOperatorRequest"];

@@ -8,7 +8,7 @@ import { useAuth } from "@/providers/auth-provider";
 type UseAuthRedirectOptions = {
   whenAuthenticated?: string;
   whenUnauthenticated?: string;
-  requiredWorkerRole?: "housing_manager" | "housing_operator";
+  requiredWorkerRole?: "housing_manager" | "housing_operator" | "housekeeper_supervisor" | "housekeeper_operator";
   whenUnauthorized?: string;
 };
 
@@ -20,14 +20,11 @@ export function useAuthRedirect({
 }: UseAuthRedirectOptions) {
   const router = useRouter();
   const { user, isAuthenticated, isLoading } = useAuth();
+<<<<<<< HEAD
 
-  console.log("AUTH DEBUG:", {
-  isLoading,
-  isAuthenticated,
-  user,
-  role: user?.role,
-  workerRole: user?.workerRole,
-  });
+=======
+  
+>>>>>>> origin/dev
   useEffect(() => {
     if (isLoading) 
       return;
