@@ -16,7 +16,7 @@ export default function LegalPage({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className={styles.legalLayout}>
       <AuthHeader />
 
       <main className={styles.page}>
