@@ -18,6 +18,9 @@ import type {
   ListDormUnitsQuery,
   HousingUserLookup,
   LookupHousingUserQuery,
+  ListHousekeeperAssignmentsQuery,
+  ListShiftsQuery,
+  AssignShiftOperatorRequest,
 } from "./housing.types";
 
 export function createHousingApi(http: HttpClient) {
@@ -156,6 +159,15 @@ export function createHousingApi(http: HttpClient) {
       );
     },
 
+    async skipCleaningTask(taskId: number): Promise<CleaningTask> {
+        return http.request<CleaningTask>(
+        `/housing/cleaning-tasks/${taskId}/skip`,
+        {
+            method: "POST",
+        },
+    );    
+    },
+
     async listResidences(
       filters?: ListResidencesQuery,
     ): Promise<Residence[]> {
@@ -206,6 +218,66 @@ export function createHousingApi(http: HttpClient) {
           body: JSON.stringify(data),
         },
       );
+    },
+
+    async listHousekeeperAssignments(
+        filters?: ListHousekeeperAssignmentsQuery,
+        ): Promise<HousekeeperAssignment[]> {
+        const query = new URLSearchParams();
+
+        if (filters?.residenceId !== undefined) {
+            query.set("residenceId", String(filters.residenceId));
+        }
+
+        const queryString = query.toString();
+
+        return http.request<HousekeeperAssignment[]>(
+            `/housing/housekeeper-assignments${queryString ? `?${queryString}` : ""}`,
+        );  
+    },
+
+    async listShifts(
+    filters?: ListShiftsQuery,
+    ): Promise<CleaningShift[]> {
+        const query = new URLSearchParams();
+
+        if (filters?.date !== undefined) {
+            query.set("date", filters.date);
+        }
+
+        if (filters?.residenceId !== undefined) {
+            query.set("residenceId", String(filters.residenceId));
+        }
+
+        const queryString = query.toString();
+
+        return http.request<CleaningShift[]>(
+            `/housing/shifts${queryString ? `?${queryString}` : ""}`,
+        );
+    },
+
+    async assignShiftOperator(
+    shiftId: number,
+    data: AssignShiftOperatorRequest,
+    ): Promise<CleaningShift> {
+        return http.request<CleaningShift>(
+            `/housing/shifts/${shiftId}/assign`,
+            {
+                method: "POST",
+                body: JSON.stringify(data),
+            },
+        );
+    },
+
+    async unassignShiftOperator(
+        shiftId: number,
+        ): Promise<CleaningShift> {
+        return http.request<CleaningShift>(
+            `/housing/shifts/${shiftId}/unassign`,
+            {
+            method: "POST",
+            },
+        );
     },
   };
 }
