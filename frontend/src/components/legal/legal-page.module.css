@@ -7,6 +7,12 @@
   font-family: var(--typography-font-family-primary);
 }
 
+.legalLayout {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+}
+
 .container {
   max-width: 44rem;
   margin: 0 auto;

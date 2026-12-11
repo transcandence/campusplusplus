@@ -4,6 +4,7 @@ import AuthHeader from "../../../components/auth/login-header/auth-header";
 import AuthFooter from "../../../components/auth/page-footer/auth-footer";
 import StudentProfile from "./student-profile";
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
+import styles from "./page.module.css";
 
 export default function ProfilePage() {
   const { shouldWait } = useAuthRedirect({ whenUnauthenticated: "/login" });
@@ -13,10 +14,10 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className={styles.profileLayout}>
       <AuthHeader variant="solid" />
 
-      <main className="flex-1">
+      <main className={styles.main}>
         <StudentProfile />
       </main>
 
