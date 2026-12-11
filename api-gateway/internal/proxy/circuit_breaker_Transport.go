@@ -70,9 +70,7 @@ func isUpstreamFailure(statusCode int) bool {
 		statusCode == http.StatusServiceUnavailable
 }
 
-func (cbt *CircuitBreakerTransport) RoundTrip(
-	req *http.Request,
-) (*http.Response, error) {
+func (cbt *CircuitBreakerTransport) RoundTrip(req *http.Request,) (*http.Response, error) {
 	key := upstreamKey(req.URL)
 
 	breaker, exists := cbt.breakers[key]

@@ -70,6 +70,13 @@ func (h *PartnerShiftsHandler) ListPartnerShifts(c *gin.Context, params partner.
 
 	out := make([]partner.CleaningShift, 0, len(shifts))
 	for i := range shifts {
+		// The partner contract requires operatorId, and the partner query inner
+		// joins housekeeper_assignments on operator_id, so an unassigned shift
+		// can never be returned here. Skip one defensively rather than
+		// fabricate an operator id.
+		if shifts[i].OperatorID == nil {
+			continue
+		}
 		out = append(out, toPartnerShift(&shifts[i]))
 	}
 	c.Header("Cache-Control", "no-store")
@@ -79,10 +86,7 @@ func (h *PartnerShiftsHandler) ListPartnerShifts(c *gin.Context, params partner.
 func toPartnerShift(s *model.CleaningShift) partner.CleaningShift {
 	campusID := s.CampusID
 	return partner.CleaningShift{
-		Id: s.ID,
-		// ListPartnerShifts inner-joins housekeeper_assignments on
-		// ha.user_id = cs.operator_id, so every returned shift is assigned
-		// and OperatorID is non-nil.
+		Id:         s.ID,
 		OperatorId: *s.OperatorID,
 		ShiftDate:  openapi_types.Date{Time: s.ShiftDate},
 		StartTime:  s.StartTime,

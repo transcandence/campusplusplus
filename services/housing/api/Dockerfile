@@ -1,4 +1,5 @@
-FROM golang:1.26.11-alpine AS builder
+
+FROM golang:1.26.12-alpine AS builder
 
 ENV GOWORK=off \
     GOTOOLCHAIN=local \

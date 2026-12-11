@@ -1,4 +1,3 @@
-// Package config provides functionality for config.
 package config
 
 import (

@@ -36,12 +36,23 @@ WITH_SVC_ENV = cd $(SVC_API) && set -a && . ./.env && set +a
 MAKE_CMD     := $(MAKE)
 
 
+# -- Environment files --
+# Local, gitignored env files and the tracked templates they come from.
+ENV_FILES := infra/compose/.env api-gateway/.env \
+             $(SERVICES_DIR)/identity/api/.env $(SERVICES_DIR)/housing/api/.env
+ENV_DOCKER_FILES := api-gateway/.env.docker \
+                    $(SERVICES_DIR)/identity/api/.env.docker \
+                    $(SERVICES_DIR)/housing/api/.env.docker
+
 # -- Secrets --
 SECRETS_DIR ?= infra/compose/secrets
-JWT_PRIV       := $(SECRETS_DIR)/jwt_private_key.pem
-JWT_PUB        := $(SECRETS_DIR)/jwt_public_key.pem
-INTERNAL_TOKEN := $(SECRETS_DIR)/internal_token
 JWT_BITS       ?= 2048
+
+JWT_PRIV       			:= $(SECRETS_DIR)/jwt_private_key.pem
+JWT_PUB        			:= $(SECRETS_DIR)/jwt_public_key.pem
+INTERNAL_TOKEN			:= $(SECRETS_DIR)/internal_token
+INTERNAL_API_TOKEN	:= $(SECRETS_DIR)/internal_api_token
+
 NGINX_CERTS_DIR ?= infra/compose/nginx/certs
 NGINX_CERT      := $(NGINX_CERTS_DIR)/cert.pem
 NGINX_KEY       := $(NGINX_CERTS_DIR)/key.pem
@@ -57,6 +68,12 @@ CAMPUS          ?= rabat
 SUPERVISOR_ID   ?= 0
 SCHEDULER_TZ    ?= Africa/Casablanca
 NMAX            ?= 0
+
+# Identity's DSN, needed by the housing seeds to resolve partner ids (they read
+# partner_companies/users from the identity database, exactly as compose wires
+# it for housing-seed). Defaults to whatever the identity service .env points at.
+IDENTITY_DATABASE_URL ?= $(shell sed -n 's/^DATABASE_URL=//p' \
+	$(SERVICES_DIR)/identity/api/.env 2>/dev/null | head -1)
 
 # --- Tools & Binaries ---
 DOCKER_COMPOSE ?= docker compose
@@ -77,7 +94,7 @@ BUF            ?= buf
 .DEFAULT_GOAL := help
 .DELETE_ON_ERROR:
 
-.PHONY: help secrets secrets-clean \
+.PHONY: help env env-check secrets secrets-check secrets-clean \
         build up down logs ps shell restart run \
         test \
         gen \
@@ -96,8 +113,37 @@ help: ## Show commands and recipes (topic=<target|all>)
 		bash tools/make-help.sh $(firstword $(MAKEFILE_LIST))
 
 
+##@ Environment
+env: ## Create missing local .env files from the tracked .env.example templates
+	@for f in $(ENV_FILES) $(ENV_DOCKER_FILES); do \
+		if [ ! -f "$$f" ]; then cp "$$f.example" "$$f"; echo "created $$f from $$f.example"; fi; \
+	done; \
+	echo "env files present (existing files were left untouched)"
+
+env-check: env ## Fail if a required .env value is missing or empty
+	@missing=0; \
+	need() { f="$$1"; shift; for k in "$$@"; do \
+		v=$$(sed -n "s/^$${k}=//p" "$$f" | head -n1); \
+		[ -n "$$v" ] || { echo "$$f: $$k is missing or empty"; missing=1; }; \
+	done; }; \
+	need infra/compose/.env POSTGRES_USER POSTGRES_PASSWORD POSTGRES_PORT; \
+	need api-gateway/.env IDENTITY_URL HOUSING_URL JWT_PUBLIC_KEY_PATH; \
+	need $(SERVICES_DIR)/identity/api/.env DATABASE_URL JWT_PRIVATE_KEY_PATH JWT_PUBLIC_KEY_PATH; \
+	need $(SERVICES_DIR)/housing/api/.env DATABASE_URL; \
+	[ $$missing -eq 0 ] || { echo "fix the values above (compare against the matching .env.example)"; exit 1; }
+
+
 ##@ Secrets
-secrets: $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN) $(NGINX_CERT) $(NGINX_KEY) ## Generate dev JWT keys, internal token and nginx cert (idempotent)
+secrets: $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN) $(INTERNAL_API_TOKEN) $(NGINX_CERT) $(NGINX_KEY) ## Generate dev JWT keys, internal tokens and nginx cert (idempotent)
+
+# Compose bind-mounts these files, so a missing one only surfaces much later as
+# "bind source path does not exist" at container-create time. Fail early.
+secrets-check: ## Verify every file-backed compose secret exists (run: make secrets)
+	@missing=0; \
+	for f in $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN) $(INTERNAL_API_TOKEN) $(NGINX_CERT) $(NGINX_KEY); do \
+		[ -s "$$f" ] || { echo "missing secret file: $$f"; missing=1; }; \
+	done; \
+	[ $$missing -eq 0 ] || { echo "run: make secrets"; exit 1; }
 
 $(JWT_PRIV):
 	@mkdir -p $(SECRETS_DIR)
@@ -116,6 +162,12 @@ $(INTERNAL_TOKEN):
 	@openssl rand -hex 32 | tr -d '\n' > $@
 	@chmod 600 $@
 
+$(INTERNAL_API_TOKEN):
+	@mkdir -p $(SECRETS_DIR)
+	@echo "Generating internal API token -> $@"
+	@openssl rand -hex 32 | tr -d '\n' > $@
+	@chmod 600 $@
+
 $(NGINX_KEY):
 	@mkdir -p $(NGINX_CERTS_DIR)
 	@echo "Generating self-signed nginx cert -> $(NGINX_CERTS_DIR)"
@@ -128,15 +180,15 @@ $(NGINX_KEY):
 
 $(NGINX_CERT): $(NGINX_KEY)
 
-secrets-clean: ## Delete dev keys and the internal token (invalidates issued tokens)
-	rm -f $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN) $(NGINX_CERT) $(NGINX_KEY)
+secrets-clean: ## Delete dev keys and the internal tokens (invalidates issued tokens)
+	rm -f $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN) $(INTERNAL_API_TOKEN) $(NGINX_CERT) $(NGINX_KEY)
 
 
 ##@ Lifecycle
-build: secrets ## Build images (profile=all|identity|housing|infra|seed)
+build: env-check secrets secrets-check ## Build images (profile=all|identity|housing|infra|seed)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) build
 
-up: secrets ## Start stack (profile=all|identity|housing|infra|seed build=0|1)
+up: env-check secrets secrets-check ## Start stack (profile=all|identity|housing|infra|seed build=0|1)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) up -d $(if $(filter 1,$(build)),--build,)
 
 down: ## Stop/remove containers (profile=... volumes=0|1 images=0|1)
@@ -201,17 +253,20 @@ gen: ## Regenerate/check code (target=go|ts|proto|all service=<svc> check=0|1 li
 	    if [ -n "$(SERVICE)" ]; then \
 	      echo "$(GEN_SERVICES)" | tr ' ' '\n' | grep -qx '$(SERVICE)' || { echo "unknown service='$(SERVICE)'. allowed: $(GEN_SERVICES)"; exit 1; }; \
 	      echo "==> gen go $(SERVICE)"; \
-	      mkdir -p $(SERVICES_DIR)/$(SERVICE)/api/internal/handler; \
+	      mkdir -p $(SERVICES_DIR)/$(SERVICE)/api/internal/handler $(SERVICES_DIR)/$(SERVICE)/api/internal/partner; \
 	      $(CODEGEN) -config $(CODEGEN_CONFIG) -o $(SERVICES_DIR)/$(SERVICE)/api/internal/handler/generated.go $(SERVICES_DIR)/$(SERVICE)/contracts/openapi.yaml; \
+	      tmp=$$(mktemp); printf 'package: partner\ngenerate:\n  - types\n  - gin-server\n\ncompatibility:\n  enable-auth-scopes-on-context: true\n' > "$$tmp"; \
+	      $(CODEGEN) -config "$$tmp" -o $(SERVICES_DIR)/$(SERVICE)/api/internal/partner/generated.go $(SERVICES_DIR)/$(SERVICE)/contracts/openapi.public.yaml; \
+	      rm -f "$$tmp"; \
 	    else \
 	      for s in $(GEN_SERVICES); do $(MAKE_CMD) --no-print-directory gen target=go service=$$s; done; \
 	    fi; \
 	    if [ "$$check" = "1" ]; then \
 	      echo "==> check go generated"; \
 	      if [ -n "$(SERVICE)" ]; then \
-	        git diff --exit-code -- $(SERVICES_DIR)/$(SERVICE)/api/internal/handler/generated.go || { echo "generated code is stale, run: make gen target=go service=$(SERVICE)"; exit 1; }; \
+	        git diff --exit-code -- $(SERVICES_DIR)/$(SERVICE)/api/internal/handler/generated.go $(SERVICES_DIR)/$(SERVICE)/api/internal/partner/generated.go || { echo "generated code is stale, run: make gen target=go service=$(SERVICE)"; exit 1; }; \
 	      else \
-	        git diff --exit-code -- $(GEN_FILES) || { echo "generated code is stale, run: make gen target=go"; exit 1; }; \
+	        git diff --exit-code -- $(GEN_FILES) $(GEN_PUBLIC_FILES) || { echo "generated code is stale, run: make gen target=go"; exit 1; }; \
 	      fi; \
 	    fi ;; \
 	  ts) \
@@ -275,7 +330,7 @@ docs: ## Build/serve API docs (mode=serve|build)
 
 
 ##@ Database migrations
-migrate: ## Run DB migration (service=<svc> action=up|down|version step=1)
+migrate: secrets ## Run DB migration (service=<svc> action=up|down|version step=1)
 	@set -eu; \
 	action="$(or $(action),up)"; \
 	echo "$(SERVICES)" | tr ' ' '\n' | grep -qx '$(SERVICE)' || { echo "unknown service='$(SERVICE)'. allowed: $(SERVICES)"; exit 1; }; \
@@ -286,7 +341,10 @@ migrate: ## Run DB migration (service=<svc> action=up|down|version step=1)
 	  *) echo "unknown action='$$action'. allowed: up down version"; exit 1 ;; \
 	esac; \
 	echo "==> migrate $(SERVICE) $$cmd"; \
-	cd $(SERVICES_DIR)/$(SERVICE)/api && set -a && . ./.env && set +a && $(GO_MIGRATE) $$cmd
+	cd $(SERVICES_DIR)/$(SERVICE)/api && set -a && . ./.env && set +a && \
+		INTERNAL_TOKEN_PATH=$(abspath $(INTERNAL_TOKEN)) \
+		INTERNAL_API_TOKEN_PATH=$(abspath $(INTERNAL_API_TOKEN)) \
+		$(GO_MIGRATE) $$cmd
 
 
 ##@ Database
@@ -323,15 +381,21 @@ db: ## Postgres shell/queries (service=identity|housing action=shell|dbs|tables|
 
 
 ##@ Seeding
-seed: ## Seed local DB (service=identity|housing|assignments)
+seed: secrets ## Seed local DB (service=identity|housing|assignments)
 	@set -eu; \
 	case "$(SERVICE)" in \
 	  identity|housing) \
 	    echo "==> seed $(SERVICE)"; \
-	    cd $(SERVICES_DIR)/$(SERVICE)/api && set -a && . ./.env && set +a && $(GO) run ./cmd/seed ;; \
+	    cd $(SERVICES_DIR)/$(SERVICE)/api && set -a && . ./.env && set +a && \
+	      INTERNAL_TOKEN_PATH=$(abspath $(INTERNAL_TOKEN)) \
+	      INTERNAL_API_TOKEN_PATH=$(abspath $(INTERNAL_API_TOKEN)) \
+	      IDENTITY_DATABASE_URL="$(IDENTITY_DATABASE_URL)" \
+	      $(GO) run ./cmd/seed ;; \
 	  assignments) \
 	    echo "==> seed housing assignments"; \
-	    cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && $(GO) run ./cmd/seed-assignments ;; \
+	    cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && \
+	      IDENTITY_DATABASE_URL="$(IDENTITY_DATABASE_URL)" \
+	      $(GO) run ./cmd/seed-assignments ;; \
 	  *) echo "unknown service='$(SERVICE)'. allowed: identity housing assignments"; exit 1 ;; \
 	esac
 
@@ -347,7 +411,7 @@ seed-docker: ## Seed via one-shot container (service=identity|housing)
 
 
 ##@ Scheduler
-scheduler: ## Run housing scheduler (mode=dry|write|daemon CAMPUS=... NMAX=... SUPERVISOR_ID=...)
+scheduler: secrets ## Run housing scheduler (mode=dry|write|daemon CAMPUS=... NMAX=... SUPERVISOR_ID=...)
 	@set -eu; \
 	flags="--campus $(CAMPUS) --nmax $(NMAX) --tz $(SCHEDULER_TZ)"; \
 	case "$(mode)" in \
@@ -362,5 +426,6 @@ scheduler: ## Run housing scheduler (mode=dry|write|daemon CAMPUS=... NMAX=... S
 	esac; \
 	echo "==> scheduler $(mode) (campus=$(CAMPUS))"; \
 	cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && \
+		INTERNAL_TOKEN_PATH=$(abspath $(INTERNAL_TOKEN)) \
 		$(GO) run ./cmd/scheduler $$flags
 
