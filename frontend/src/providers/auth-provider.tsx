@@ -28,6 +28,7 @@ type AuthContextType = {
   login: (credentials: Credentials) => Promise<User>;
   logout: () => Promise<void>;
   updateUser: (user: User) => void;
+  logoutAll: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -102,6 +103,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  async function logoutAll() {
+  try {
+    await identityApi.logoutAll();
+  } finally {
+    setUser(null);
+  }
+  }
+
   return (
     <AuthContext.Provider
       value={{
@@ -111,6 +120,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         login,
         logout,
         updateUser: setUser,
+        logoutAll,
       }}
     >
       {children}
