@@ -69,17 +69,17 @@ export default function AuthHeader({
       </button>
     ;
   }
-  else if (pathname === "/register") {
+  else if (pathname === "/login") {
   authButton = 
-    <Link href="/login" className={styles.loginPill}>
-      Log In
+    <Link href="/register" className={styles.loginPill}>
+      Register
     </Link>
   }
   else 
   {
     authButton =
-      <Link href="/register" className={styles.loginPill}>
-        register
+      <Link href="/login" className={styles.loginPill}>
+        Log In
       </Link>;
   }
 
