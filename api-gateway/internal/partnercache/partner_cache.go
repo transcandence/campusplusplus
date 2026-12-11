@@ -79,6 +79,21 @@ func (c *Cache) Set(hash string, info KeyInfo) {
 	c.entries[hash] = entry{info: info, expiresAt: c.now().Add(c.ttl)}
 }
 
+// Delete removes a key, e.g. when Identity reports it is revoked.
+func (c *Cache) Delete(hash string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.entries, hash)
+}
+
+// Len returns the number of entries, including not-yet-swept expired ones.
+// Tests use it to assert bounded growth.
+func (c *Cache) Len() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.entries)
+}
+
 func (c *Cache) evictSoonest() {
 	var victim string
 	var victimExpiry time.Time

@@ -3,24 +3,30 @@ FROM golang:1.26.12-alpine AS builder
 ENV GOWORK=off GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=linux
 WORKDIR /src
 
-# 1. Copy workspace manifests and target module definition files
 COPY platform/go/go.mod platform/go/go.sum* ./platform/go/
 COPY services/identity/api/go.mod services/identity/api/go.sum* ./services/identity/api/
 
-# 2. Download dependencies per-module with GOWORK=off to bypass missing sibling modules
-RUN cd platform/go && go mod download
-RUN cd services/identity/api && go mod download
+RUN --mount=type=cache,target=/go/pkg/mod \
+    cd platform/go && go mod download
+RUN --mount=type=cache,target=/go/pkg/mod \
+    cd services/identity/api && go mod download
 
-# 3. Copy source trees needed for the identity service
 COPY platform/go/ ./platform/go/
 COPY services/identity/api/ ./services/identity/api/
 
-# 4. Compile with GOWORK=off
 WORKDIR /src/services/identity/api
-RUN go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server/ \
-  && go build -trimpath -ldflags="-s -w" -o /out/migrate ./cmd/migrate \
-  && go build -trimpath -ldflags="-s -w" -o /out/seed ./cmd/seed \
-  && go build -trimpath -ldflags="-s -w" -o  /out/partnercli ./cmd/partner-company
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go build -trimpath -ldflags="-s -w" -o /out/migrate ./cmd/migrate
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server/
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go build -trimpath -ldflags="-s -w" -o /out/seed ./cmd/seed
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go build -trimpath -ldflags="-s -w" -o /out/partnercli ./cmd/partner-company
 
 # Stage 2: Minimal runtime image
 FROM alpine:3.22 AS runtime
