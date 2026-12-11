@@ -253,17 +253,20 @@ gen: ## Regenerate/check code (target=go|ts|proto|all service=<svc> check=0|1 li
 	    if [ -n "$(SERVICE)" ]; then \
 	      echo "$(GEN_SERVICES)" | tr ' ' '\n' | grep -qx '$(SERVICE)' || { echo "unknown service='$(SERVICE)'. allowed: $(GEN_SERVICES)"; exit 1; }; \
 	      echo "==> gen go $(SERVICE)"; \
-	      mkdir -p $(SERVICES_DIR)/$(SERVICE)/api/internal/handler; \
+	      mkdir -p $(SERVICES_DIR)/$(SERVICE)/api/internal/handler $(SERVICES_DIR)/$(SERVICE)/api/internal/partner; \
 	      $(CODEGEN) -config $(CODEGEN_CONFIG) -o $(SERVICES_DIR)/$(SERVICE)/api/internal/handler/generated.go $(SERVICES_DIR)/$(SERVICE)/contracts/openapi.yaml; \
+	      tmp=$$(mktemp); printf 'package: partner\ngenerate:\n  - types\n  - gin-server\n\ncompatibility:\n  enable-auth-scopes-on-context: true\n' > "$$tmp"; \
+	      $(CODEGEN) -config "$$tmp" -o $(SERVICES_DIR)/$(SERVICE)/api/internal/partner/generated.go $(SERVICES_DIR)/$(SERVICE)/contracts/openapi.public.yaml; \
+	      rm -f "$$tmp"; \
 	    else \
 	      for s in $(GEN_SERVICES); do $(MAKE_CMD) --no-print-directory gen target=go service=$$s; done; \
 	    fi; \
 	    if [ "$$check" = "1" ]; then \
 	      echo "==> check go generated"; \
 	      if [ -n "$(SERVICE)" ]; then \
-	        git diff --exit-code -- $(SERVICES_DIR)/$(SERVICE)/api/internal/handler/generated.go || { echo "generated code is stale, run: make gen target=go service=$(SERVICE)"; exit 1; }; \
+	        git diff --exit-code -- $(SERVICES_DIR)/$(SERVICE)/api/internal/handler/generated.go $(SERVICES_DIR)/$(SERVICE)/api/internal/partner/generated.go || { echo "generated code is stale, run: make gen target=go service=$(SERVICE)"; exit 1; }; \
 	      else \
-	        git diff --exit-code -- $(GEN_FILES) || { echo "generated code is stale, run: make gen target=go"; exit 1; }; \
+	        git diff --exit-code -- $(GEN_FILES) $(GEN_PUBLIC_FILES) || { echo "generated code is stale, run: make gen target=go"; exit 1; }; \
 	      fi; \
 	    fi ;; \
 	  ts) \
