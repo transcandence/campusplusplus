@@ -296,8 +296,8 @@ func (r *EmailVerificationRepository) ConsumeVerificationTokenAndActivateStudent
 	if err != nil {
 		return err
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	// hello
+ 	defer func() { _ = tx.Rollback(ctx) }()
+
 	const lockUser = `
 		SELECT status, role, (deleted_at IS NOT NULL)
 		FROM users
