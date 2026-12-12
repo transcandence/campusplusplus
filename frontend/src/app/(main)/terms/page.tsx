@@ -27,9 +27,9 @@ export default function TermsOfServicePage() {
           2. Campus Services
         </h2>
         <p className={styles.paragraph}>
-          Room cleaning and housing requests submitted through Campus++ are
-          subject to staff availability, active residence status, and campus
-          policies.
+          Room cleaning and housing requests submitted through Campus++ 
+          are subject to staff availability, active residence status, 
+          and applicable campus policies. Submitting a request does not guarantee immediate service or approval.
         </p>
       </section>
 
@@ -38,10 +38,21 @@ export default function TermsOfServicePage() {
           3. Acceptable Use
         </h2>
         <p className={styles.paragraph}>
-          You agree not to abuse the platform, submit false requests,
-          impersonate other users, or attempt to bypass authentication and
-          role-based access controls.
+          You agree Not to:
         </p>
+        <ul className={styles.paragraph}>
+          <li>Misuse or disrupt the platform.</li>
+          <li>Submit false or misleading requests.</li>
+          <li>
+            Impersonate other users or access accounts without authorization.
+          </li>
+          <li>
+            Attempt to bypass authentication or role-based access controls.
+          </li>
+          <li>
+            Interfere with the platform's security or normal operation.
+          </li>
+        </ul>
       </section>
 
       <section>

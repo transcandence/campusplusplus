@@ -5,8 +5,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, LoaderCircle, ArrowRight } from "lucide-react";
 
-import AuthHeader from "@/components/auth/login-header/auth-header";
-import AuthFooter from "@/components/auth/page-footer/auth-footer";
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 
 import { housingApi } from "@/lib/auth/api";
@@ -127,8 +125,6 @@ export default function CleaningRequestPage() {
 
   return (
     <>
-      <AuthHeader variant="solid" />
-
       <main className={styles.container}>
         <div className={styles.header}>
           <h1>Request Cleaning</h1>
@@ -211,8 +207,6 @@ export default function CleaningRequestPage() {
           )}
         </section>
       </main>
-
-      <AuthFooter />
     </>
   );
 }
