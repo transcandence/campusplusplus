@@ -73,6 +73,14 @@ func getenvBool(key string, fallback bool) bool {
 }
 
 func Load() (*Config, error) {
+	return load(false)
+}
+
+func LoadServer() (*Config, error) {
+	return load(true)
+}
+
+func load(requireEmailVerification bool) (*Config, error) {
 	if err := platformconfig.LoadDotenv(); err != nil {
 		return nil, err
 	}
@@ -166,45 +174,47 @@ func Load() (*Config, error) {
 		}
 	}
 
-	if c.SMTPHost == "" {
-		return nil, fmt.Errorf("SMTP_HOST is required")
-	}
-	if c.SMTPPort <= 0 || c.SMTPPort > 65535 {
-		return nil, fmt.Errorf("SMTP_PORT must be a valid port")
-	}
-	if c.SMTPUsername == "" {
-		return nil, fmt.Errorf("SMTP_USERNAME is required")
-	}
-	if c.SMTPPassword == "" {
-		return nil, fmt.Errorf("SMTP_PASSWORD (or SMTP_PASSWORD_PATH) is required")
-	}
-	if c.SMTPFrom == "" {
-		return nil, fmt.Errorf("SMTP_FROM is required")
-	}
-	if c.AppVerifyEmailURL == "" {
-		return nil, fmt.Errorf("APP_VERIFY_EMAIL_URL is required")
-	}
-	parsedVerifyURL, err := url.Parse(c.AppVerifyEmailURL)
-	if err != nil || !parsedVerifyURL.IsAbs() || parsedVerifyURL.Scheme == "" || parsedVerifyURL.Host == "" {
-		return nil, fmt.Errorf("APP_VERIFY_EMAIL_URL must be an absolute URL")
-	}
-	if c.EmailVerificationTTL <= 0 {
-		return nil, fmt.Errorf("EMAIL_VERIFICATION_TTL must be positive")
-	}
-	if c.EmailVerificationCleanupInterval <= 0 {
-		return nil, fmt.Errorf("EMAIL_VERIFICATION_CLEANUP_INTERVAL must be positive")
-	}
-	if c.EmailVerificationResendCooldown <= 0 {
-		return nil, fmt.Errorf("EMAIL_VERIFICATION_RESEND_COOLDOWN must be positive")
-	}
-	if c.EmailVerificationDailyCap < 1 {
-		return nil, fmt.Errorf("EMAIL_VERIFICATION_DAILY_CAP must be at least 1")
-	}
-	if c.RateLimitRegisterPerMin < 1 || c.RateLimitVerifyPerMin < 1 || c.RateLimitResendPerMin < 1 {
-		return nil, fmt.Errorf("rate limits must be at least 1")
-	}
-	if len(c.TrustedProxies) == 0 {
-		return nil, fmt.Errorf("TRUSTED_PROXIES is required (set to the gateway's real network address)")
+	if requireEmailVerification {
+		if c.SMTPHost == "" {
+			return nil, fmt.Errorf("SMTP_HOST is required")
+		}
+		if c.SMTPPort <= 0 || c.SMTPPort > 65535 {
+			return nil, fmt.Errorf("SMTP_PORT must be a valid port")
+		}
+		if c.SMTPUsername == "" {
+			return nil, fmt.Errorf("SMTP_USERNAME is required")
+		}
+		if c.SMTPPassword == "" {
+			return nil, fmt.Errorf("SMTP_PASSWORD (or SMTP_PASSWORD_PATH) is required")
+		}
+		if c.SMTPFrom == "" {
+			return nil, fmt.Errorf("SMTP_FROM is required")
+		}
+		if c.AppVerifyEmailURL == "" {
+			return nil, fmt.Errorf("APP_VERIFY_EMAIL_URL is required")
+		}
+		parsedVerifyURL, err := url.Parse(c.AppVerifyEmailURL)
+		if err != nil || !parsedVerifyURL.IsAbs() || parsedVerifyURL.Scheme == "" || parsedVerifyURL.Host == "" {
+			return nil, fmt.Errorf("APP_VERIFY_EMAIL_URL must be an absolute URL")
+		}
+		if c.EmailVerificationTTL <= 0 {
+			return nil, fmt.Errorf("EMAIL_VERIFICATION_TTL must be positive")
+		}
+		if c.EmailVerificationCleanupInterval <= 0 {
+			return nil, fmt.Errorf("EMAIL_VERIFICATION_CLEANUP_INTERVAL must be positive")
+		}
+		if c.EmailVerificationResendCooldown <= 0 {
+			return nil, fmt.Errorf("EMAIL_VERIFICATION_RESEND_COOLDOWN must be positive")
+		}
+		if c.EmailVerificationDailyCap < 1 {
+			return nil, fmt.Errorf("EMAIL_VERIFICATION_DAILY_CAP must be at least 1")
+		}
+		if c.RateLimitRegisterPerMin < 1 || c.RateLimitVerifyPerMin < 1 || c.RateLimitResendPerMin < 1 {
+			return nil, fmt.Errorf("rate limits must be at least 1")
+		}
+		if len(c.TrustedProxies) == 0 {
+			return nil, fmt.Errorf("TRUSTED_PROXIES is required (set to the gateway's real network address)")
+		}
 	}
 
 	return c, nil
