@@ -282,12 +282,21 @@ curl -sk -i "$API/housing/cleaning-tasks" \
 
 `200` : uniquement les tâches de ses shifts.
 
+La réponse embarque la localisation de l'unité (`dormUnitCode`, `dormUnitType`,
+`residenceName`, `buildingCode`, `floorNumber`) : un opérateur n'a pas besoin
+d'appeler `/housing/dorm-units` (qui lui renvoie `403`) pour savoir où aller.
+
 ```json
 [
   {
     "id": 1,
     "shiftId": 1,
     "dormUnitId": 100,
+    "dormUnitCode": "1A0-1",
+    "dormUnitType": "room",
+    "residenceName": "R1",
+    "buildingCode": "A",
+    "floorNumber": 0,
     "cleaningRequestId": null,
     "taskOrder": 1,
     "status": "pending",
@@ -298,6 +307,11 @@ curl -sk -i "$API/housing/cleaning-tasks" \
     "id": 2,
     "shiftId": 1,
     "dormUnitId": 101,
+    "dormUnitCode": "1A0-CORR",
+    "dormUnitType": "corridor",
+    "residenceName": "R1",
+    "buildingCode": "A",
+    "floorNumber": 0,
     "cleaningRequestId": null,
     "taskOrder": 2,
     "status": "in_progress",

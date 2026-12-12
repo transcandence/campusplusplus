@@ -407,21 +407,40 @@ func (r *CleaningRepository) SetShiftOperator(
 	return shift, nil
 }
 
+// taskLocationProjection and taskLocationJoins denormalise the unit location
+// into the task read model. The operator task list is the only place a
+// housekeeper learns where to go, and operators are not allowed to read the
+// inventory endpoint, so the location must travel with the task itself.
+//
+// The projection expects the task table to be aliased as "t".
+const taskLocationProjection = `
+	t.id, t.shift_id, t.dorm_unit_id, t.cleaning_request_id,
+	t.block::text, t.task_order, t.status,
+	to_char(t.planned_start_time, 'HH24:MI:SS'),
+	to_char(t.planned_end_time, 'HH24:MI:SS'),
+	t.travel_seconds, t.started_at, t.completed_at,
+	t.actual_duration_seconds, t.notes,
+	t.created_at, t.updated_at,
+	du.code, du.unit_type::text, b.code, fl.floor_number, r.name
+`
+
+const taskLocationJoins = `
+	JOIN dorm_units du ON du.id = t.dorm_unit_id
+	JOIN floors     fl ON fl.id = du.floor_id
+	JOIN buildings  b  ON b.id  = fl.building_id
+	JOIN residences r  ON r.id  = b.residence_id
+`
+
 func (r *CleaningRepository) ListTasksForOperator(
 	ctx context.Context,
 	operatorID int64,
 	filter model.TaskFilter,
 ) ([]model.CleaningTask, error) {
 	const listTasksForOperatorQuery = `
-		SELECT t.id, t.shift_id, t.dorm_unit_id, t.cleaning_request_id,
-		       t.block::text, t.task_order, t.status,
-		       to_char(t.planned_start_time, 'HH24:MI:SS'),
-		       to_char(t.planned_end_time, 'HH24:MI:SS'),
-		       t.travel_seconds, t.started_at, t.completed_at,
-		       t.actual_duration_seconds, t.notes,
-		       t.created_at, t.updated_at
+		SELECT ` + taskLocationProjection + `
 		FROM cleaning_tasks t
 		JOIN cleaning_shifts s ON s.id = t.shift_id
+		` + taskLocationJoins + `
 		WHERE s.operator_id = $1
 		  AND ($2::bigint IS NULL OR t.shift_id = $2)
 		  AND ($3::cleaning_task_status IS NULL OR t.status = $3)
@@ -440,15 +459,10 @@ func (r *CleaningRepository) ListTasksForSupervisor(
 	filter model.TaskFilter,
 ) ([]model.CleaningTask, error) {
 	const listTasksForSupervisorQuery = `
-		SELECT t.id, t.shift_id, t.dorm_unit_id, t.cleaning_request_id,
-		       t.block::text, t.task_order, t.status,
-		       to_char(t.planned_start_time, 'HH24:MI:SS'),
-		       to_char(t.planned_end_time, 'HH24:MI:SS'),
-		       t.travel_seconds, t.started_at, t.completed_at,
-		       t.actual_duration_seconds, t.notes,
-		       t.created_at, t.updated_at
+		SELECT ` + taskLocationProjection + `
 		FROM cleaning_tasks t
 		JOIN cleaning_shifts s ON s.id = t.shift_id
+		` + taskLocationJoins + `
 		WHERE s.campus_id = $1
 		  AND ($2::bigint IS NULL OR t.shift_id = $2)
 		  AND ($3::cleaning_task_status IS NULL OR t.status = $3)
@@ -476,18 +490,11 @@ func (r *CleaningRepository) listTasks(
 
 	tasks := make([]model.CleaningTask, 0)
 	for rows.Next() {
-		var t model.CleaningTask
-		if err := rows.Scan(
-			&t.ID, &t.ShiftID, &t.DormUnitID, &t.CleaningRequestID,
-			&t.Block, &t.TaskOrder, &t.Status,
-			&t.PlannedStartTime, &t.PlannedEndTime, &t.TravelSeconds,
-			&t.StartedAt, &t.CompletedAt,
-			&t.ActualDurationSeconds, &t.Notes,
-			&t.CreatedAt, &t.UpdatedAt,
-		); err != nil {
+		t, err := scanTask(rows)
+		if err != nil {
 			return nil, fmt.Errorf("scan cleaning task: %w", err)
 		}
-		tasks = append(tasks, t)
+		tasks = append(tasks, *t)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate cleaning tasks: %w", err)
@@ -500,16 +507,16 @@ func (r *CleaningRepository) StartTask(
 	taskID, operatorID int64,
 ) (*model.CleaningTask, error) {
 	const startTaskUpdateQuery = `
-		UPDATE cleaning_tasks
-		   SET status = 'in_progress',
-		       started_at = now()
-		 WHERE id = $1
-		RETURNING id, shift_id, dorm_unit_id, cleaning_request_id,
-		          block::text, task_order, status,
-		          to_char(planned_start_time, 'HH24:MI:SS'),
-		          to_char(planned_end_time, 'HH24:MI:SS'),
-		          travel_seconds, started_at, completed_at,
-		          actual_duration_seconds, notes, created_at, updated_at;
+		WITH t AS (
+			UPDATE cleaning_tasks
+			   SET status = 'in_progress',
+			       started_at = now()
+			 WHERE id = $1
+			RETURNING *
+		)
+		SELECT ` + taskLocationProjection + `
+		FROM t
+		` + taskLocationJoins + `;
 	`
 
 	return r.transitionTask(ctx, taskID, operatorID,
@@ -555,20 +562,20 @@ func (r *CleaningRepository) markTaskDone(
 	taskID int64,
 ) (*model.CleaningTask, error) {
 	const query = `
-		UPDATE cleaning_tasks
-		   SET status = 'done',
-		       completed_at = now(),
-		       actual_duration_seconds = CASE
-		           WHEN started_at IS NULL THEN NULL
-		           ELSE EXTRACT(EPOCH FROM (now() - started_at))::int
-		       END
-		 WHERE id = $1
-		RETURNING id, shift_id, dorm_unit_id, cleaning_request_id,
-		          block::text, task_order, status,
-		          to_char(planned_start_time, 'HH24:MI:SS'),
-		          to_char(planned_end_time, 'HH24:MI:SS'),
-		          travel_seconds, started_at, completed_at,
-		          actual_duration_seconds, notes, created_at, updated_at;
+		WITH t AS (
+			UPDATE cleaning_tasks
+			   SET status = 'done',
+			       completed_at = now(),
+			       actual_duration_seconds = CASE
+			           WHEN started_at IS NULL THEN NULL
+			           ELSE EXTRACT(EPOCH FROM (now() - started_at))::int
+			       END
+			 WHERE id = $1
+			RETURNING *
+		)
+		SELECT ` + taskLocationProjection + `
+		FROM t
+		` + taskLocationJoins + `;
 	`
 	updated, err := scanTask(tx.QueryRow(ctx, query, taskID))
 	if err != nil {
@@ -627,7 +634,7 @@ func (r *CleaningRepository) resolveShiftAfterTask(
 ) error {
 	const query = `
 		UPDATE cleaning_shifts s
-		   SET status = CASE
+		   SET status = (CASE
 		       WHEN EXISTS (
 		           SELECT 1 FROM cleaning_tasks t
 		            WHERE t.shift_id = s.id
@@ -639,7 +646,7 @@ func (r *CleaningRepository) resolveShiftAfterTask(
 		              AND t.status = 'done'
 		       ) THEN 'completed'
 		       ELSE 'cancelled'
-		   END
+		   END)::cleaning_shift_status
 		 WHERE s.id = $1
 		   AND s.status IN ('planned', 'in_progress')
 	`
@@ -672,15 +679,15 @@ func (r *CleaningRepository) SkipTask(
 	}
 
 	const skipQuery = `
-		UPDATE cleaning_tasks
-		   SET status = 'skipped'
-		 WHERE id = $1
-		RETURNING id, shift_id, dorm_unit_id, cleaning_request_id,
-		          block::text, task_order, status,
-		          to_char(planned_start_time, 'HH24:MI:SS'),
-		          to_char(planned_end_time, 'HH24:MI:SS'),
-		          travel_seconds, started_at, completed_at,
-		          actual_duration_seconds, notes, created_at, updated_at;
+		WITH t AS (
+			UPDATE cleaning_tasks
+			   SET status = 'skipped'
+			 WHERE id = $1
+			RETURNING *
+		)
+		SELECT ` + taskLocationProjection + `
+		FROM t
+		` + taskLocationJoins + `;
 	`
 	updated, err := scanTask(tx.QueryRow(ctx, skipQuery, taskID))
 	if err != nil {
@@ -862,15 +869,10 @@ func (r *CleaningRepository) loadTaskForUpdate(
 	taskID, operatorID int64,
 ) (*model.CleaningTask, error) {
 	const query = `
-		SELECT t.id, t.shift_id, t.dorm_unit_id, t.cleaning_request_id,
-		       t.block::text, t.task_order, t.status,
-		       to_char(t.planned_start_time, 'HH24:MI:SS'),
-		       to_char(t.planned_end_time, 'HH24:MI:SS'),
-		       t.travel_seconds, t.started_at, t.completed_at,
-		       t.actual_duration_seconds, t.notes,
-		       t.created_at, t.updated_at
+		SELECT ` + taskLocationProjection + `
 		FROM cleaning_tasks t
 		JOIN cleaning_shifts s ON s.id = t.shift_id
+		` + taskLocationJoins + `
 		WHERE t.id = $1
 		  AND s.operator_id = $2
 		FOR UPDATE OF t;
@@ -1019,6 +1021,8 @@ func scanTask(row pgx.Row) (*model.CleaningTask, error) {
 		&t.StartedAt, &t.CompletedAt,
 		&t.ActualDurationSeconds, &t.Notes,
 		&t.CreatedAt, &t.UpdatedAt,
+		&t.DormUnitCode, &t.DormUnitType, &t.BuildingCode,
+		&t.FloorNumber, &t.ResidenceName,
 	)
 	if err != nil {
 		return nil, err

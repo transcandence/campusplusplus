@@ -5,7 +5,7 @@ import { MapPin } from "lucide-react";
 
 import AuthHeader from "@/components/auth/login-header/auth-header";
 import AuthFooter from "@/components/auth/page-footer/auth-footer";
-import type { CleaningShift, CleaningTask, DormUnit,} from "@platform/api-client";
+import type { CleaningShift, CleaningTask } from "@platform/api-client";
 import { housingApi } from "@/lib/auth/api";
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 import { getApiErrorMessage } from "@/lib/utils/problem-details";
@@ -15,7 +15,6 @@ import styles from "./page.module.css";
 type HousekeeperTask = {
   task: CleaningTask;
   shift: CleaningShift;
-  unit: DormUnit | undefined;
 };
 
 export default function HousekeeperPage() {
@@ -28,13 +27,15 @@ export default function HousekeeperPage() {
     const [isProcessing, setIsProcessing] = useState(false);
     const [error, setError] = useState("");
 
-    useAuthRedirect({
+    const { shouldWait } = useAuthRedirect({
     whenUnauthenticated: "/login?returnTo=%2Fhousekeeper",
     requiredWorkerRole: "housekeeper_operator",
     whenUnauthorized: "/",
     });
 
     useEffect(() => {
+    if (shouldWait) return;
+
     async function loadTasks() {
         try {
         setIsLoading(true);
@@ -65,23 +66,12 @@ export default function HousekeeperPage() {
             combinedTasks.push({
             task,
             shift,
-            unit: undefined,
             });
         });
         });
 
-        const units = await housingApi.listDormUnits();
-
-        combinedTasks.forEach((item) => {
-        item.unit = units.find(
-            (unit) => unit.id === item.task.dormUnitId,
-        );
-        });
-
         setTasks(combinedTasks);
         setTotalTasks(combinedTasks.length);
-
-        console.log("My assigned shifts:", shifts);
 
         }catch (err) {
         setError(getApiErrorMessage(err, "Unable to load your tasks."),
@@ -92,9 +82,22 @@ export default function HousekeeperPage() {
     }
 
     loadTasks();
-    }, []);
+    }, [shouldWait]);
 
     const currentTask = tasks[0];
+
+    if (shouldWait) {
+    return (
+        <>
+        <AuthHeader variant="solid" />
+        <main className={styles.container}>
+            <h1>My Cleaning Tasks</h1>
+            <p className={styles.message}>Checking access permission...</p>
+        </main>
+        <AuthFooter />
+        </>
+    );
+    }
 
     if (isLoading) {
     return (
@@ -185,7 +188,12 @@ export default function HousekeeperPage() {
         {currentTask ? (
           <section className={styles.card}>
             <MapPin size={24} />
-            <h2>{currentTask.unit?.code ?? "Location unavailable"}</h2>
+            <h2>{currentTask.task.dormUnitCode}</h2>
+            <p>
+              {currentTask.task.residenceName} · Building{" "}
+              {currentTask.task.buildingCode} · Floor{" "}
+              {currentTask.task.floorNumber} · {currentTask.task.dormUnitType}
+            </p>
             <p>{currentTask.shift.shiftDate}</p>
             <p>{currentTask.shift.block}</p>
 
