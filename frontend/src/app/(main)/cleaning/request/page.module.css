@@ -157,13 +157,6 @@
   animation: spin var(--motion-spinner-duration) linear infinite;
 }
 
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-
 @media (max-width: 550px) {
   .container {
     min-height: calc(100vh - 140px);

@@ -249,12 +249,6 @@
   animation: spin var(--motion-spinner-duration) linear infinite;
 }
 
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .signupPrompt {
   margin: var(--spacing-2) 0 0;
   color: var(--color-text-secondary);
