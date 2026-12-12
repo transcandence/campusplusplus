@@ -14,8 +14,7 @@ export function createHttpClient(
     if (response.status === 204) {
       return undefined as T;
     }
-
-    // null if backend sends something that isn't valid JSON or empty body
+    
     let data;
     try {
       data = await response.json();
@@ -58,12 +57,10 @@ export function createHttpClient(
           {
             method: "POST",
             credentials: "include",
-            // body: JSON.stringify({ refreshToken }),
           },
           null,
         );
 
-        // Refresh rotates the token: always persist the new pair.
         config.setTokens(tokens);
         return tokens;
       })();
@@ -101,8 +98,7 @@ export function createHttpClient(
 
       const currentToken = config.getAccessToken();
 
-      // Another request may already have refreshed the token.
-      // Instead of refreshing the token again, retry with the new token.
+     
       if (currentToken && currentToken !== tokenUsed) {
         return send<T>(path, options, currentToken);
       }
@@ -114,16 +110,13 @@ export function createHttpClient(
       }
       catch (refreshError) {
         config.clearTokens();
-        config.onAuthFailure?.();
         throw refreshError;
       }
 
-      // Retry: this request refreshed the token itself.
       try {
         return await send<T>(path, options, tokens.accessToken,);
       }
       catch (retryError) {
-        // The new access token was rejected.
         if (
           retryError instanceof ApiError &&
           retryError.status === 401

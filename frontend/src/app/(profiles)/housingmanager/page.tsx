@@ -3,7 +3,7 @@
     import { useEffect, useState } from "react";
     import { housingApi } from "@/lib/auth/api";
 
-    import { type Residence, type DormUnit,type HousingUserLookup, type Stay, ApiError } from "@platform/api-client";
+    import { type Residence, type DormUnit,type HousingUserLookup, type Stay} from "@platform/api-client";
     import { useAuthRedirect } from "@/hooks/use-auth-redirect";
     import AuthHeader from "@/components/auth/login-header/auth-header";
     import AuthFooter from "@/components/auth/page-footer/auth-footer";
@@ -455,13 +455,9 @@
                     }`}
                     value={unitType}
                     disabled={!selectedResidence || existingStay !== null || unitsLoading || cancelling}
-                    // onClick={() => {
-                    //   if (!cancelling) {
-                    //     setError("Please select a residence first.");
-                    //   }
-                    // }}
                     onChange={(event) => {
-                    if (!selectedResidence) return;
+                    if (!selectedResidence) 
+                        return;
 
                     const value = event.target.value as
                         | DormUnit["unitType"]
@@ -495,13 +491,9 @@
                     }`}
                     value={floorId}
                     disabled={!selectedResidence || existingStay !== null || unitsLoading || cancelling}
-                    // onClick={() => {
-                    //   if (!cancelling) {
-                    //     setError("Please select a residence first.");
-                    //   }
-                    // }}
                     onChange={(event) => {
-                    if (!selectedResidence) return;
+                    if (!selectedResidence) 
+                        return;
 
                     const value = event.target.value;
 
