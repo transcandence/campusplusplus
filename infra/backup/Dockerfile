@@ -16,9 +16,9 @@ RUN apt-get update \
     && apt-get purge -y --auto-remove curl \
     && rm -rf /var/lib/apt/lists/*
 
-COPY entrypoint.sh backup.sh /usr/local/bin/
+COPY entrypoint.sh backup.sh restore.sh /usr/local/bin/
 COPY crontab /etc/crontab
 
-RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/backup.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/backup.sh /usr/local/bin/restore.sh
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
