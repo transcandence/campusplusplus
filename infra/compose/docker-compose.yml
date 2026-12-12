@@ -55,6 +55,7 @@ services:
     depends_on:
       identity-migrate:
         condition: service_completed_successfully
+    restart: unless-stopped
     healthcheck:
       test:
         [
@@ -279,6 +280,19 @@ services:
     networks:
       - app_net
 
+  gatus:
+    image: ghcr.io/twin/gatus:v5.38.0
+    container_name: campus-gatus
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3002:8080"
+    volumes:
+      - ./gatus/config.yaml:/config/config.yaml:ro
+      - gatus_data:/data
+    profiles: [monitoring, all]
+    networks:
+      - app_net
+
   prometheus:
     image: prom/prometheus
     container_name: prometheus
@@ -375,6 +389,7 @@ volumes:
   postgres_data:
   prometheus_data:
   grafana_data:
+  gatus_data:
   frontend_root_modules:
   frontend_modules:
   frontend_next_cache:

@@ -1,0 +1,52 @@
+storage:
+  type: sqlite
+  path: /data/data.db
+
+web:
+  port: 8080
+
+metrics: true
+
+ui:
+  title: Campus++ Status
+  description: Current status of the Campus++ services.
+  header: Campus++ Status
+  dashboard-heading: Campus++ Status
+  dashboard-subheading: Current status of the Campus++ services.
+
+endpoints:
+  - name: Identity readiness
+    group: Campus services
+    url: http://identity:8080/readyz
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].status == ok"
+      - "[BODY].database == ok"
+      - "[RESPONSE_TIME] < 1500"
+
+  - name: Housing readiness
+    group: Campus services
+    url: http://housing:8080/readyz
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].status == ok"
+      - "[BODY].database == ok"
+      - "[RESPONSE_TIME] < 1500"
+
+  - name: API Gateway liveness
+    group: Campus services
+    url: http://api-gateway:8080/livez
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].status == ok"
+      - "[RESPONSE_TIME] < 1500"
+
+  - name: Frontend
+    group: Campus services
+    url: http://frontend:3000/
+    interval: 60s
+    conditions:
+      - "[STATUS] == 200"
