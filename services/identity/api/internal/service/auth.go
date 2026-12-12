@@ -467,7 +467,7 @@ func (s *AuthService) VerifyEmail(ctx context.Context, rawToken string, password
 		return model.ErrInvalidVerificationToken
 	}
 
-	state, err := s.emailRepo.GetVerificationStateByTokenHash(ctx, auth.HashRefreshToken(rawToken))
+	state, err := s.evRepo.GetVerificationStateByTokenHash(ctx, auth.HashRefreshToken(rawToken))
 	if err != nil {
 		return err
 	}
