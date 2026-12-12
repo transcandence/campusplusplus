@@ -5,8 +5,6 @@
 
     import { type Residence, type DormUnit,type HousingUserLookup, type Stay} from "@platform/api-client";
     import { useAuthRedirect } from "@/hooks/use-auth-redirect";
-    import AuthHeader from "@/components/auth/login-header/auth-header";
-    import AuthFooter from "@/components/auth/page-footer/auth-footer";
     import styles from "./page.module.css";
     import { getApiErrorMessage } from "@/lib/utils/problem-details";
 
@@ -279,9 +277,6 @@
 
     return (
         <section className={styles.layout}>
-        <div className={styles.navbar}>
-            <AuthHeader variant="solid" />
-        </div>
         <main className={styles.page}>
         <div className={styles.container}>
             <header className={styles.header}>
@@ -664,7 +659,6 @@
 
         </div>
         </main>
-        <AuthFooter />
         </section>
     );
     }

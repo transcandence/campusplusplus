@@ -10,13 +10,14 @@ import styles from "./auth-header.module.css";
 
 
 export default function AuthHeader({
-  variant = "solid",
+  variant,
 }: 
 {
   variant?: "solid" | "overlay";
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const headerVariant = variant ?? (pathname === "/" ? "overlay" : "solid");
   const auth = useAuth();
 
   const isHousingManager =
@@ -105,7 +106,7 @@ export default function AuthHeader({
 
   return (
     <header
-      className={`${styles.header} ${variant === "overlay" ? styles.overlay : ""}`}
+      className={`${styles.header} ${headerVariant === "overlay" ? styles.overlay : ""}`}
     >
       <div className={styles.inner}>
         <Link href="/" className={styles.brand} title="Campus++ Home">

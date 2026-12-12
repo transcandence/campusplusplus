@@ -6,8 +6,6 @@ import { housingApi } from "@/lib/auth/api";
 
 import { type HousingUserLookup, type Stay } from "@platform/api-client";
 import { getApiErrorMessage } from "@/lib/utils/problem-details";
-import AuthHeader from "@/components/auth/login-header/auth-header";
-import AuthFooter from "@/components/auth/page-footer/auth-footer";
 import styles from "./page.module.css";
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 
@@ -130,8 +128,6 @@ export default function HousingOperatorPage() {
 
   return (
     <section className={styles.layout}>
-      <AuthHeader variant="solid" />
-
       <main className={styles.page}>
         <div className={styles.container}>
           <h1 className={styles.title}>Housing Operator</h1>
@@ -287,8 +283,6 @@ export default function HousingOperatorPage() {
         </section>
         </div>
       </main>
-
-      <AuthFooter />
     </section>
   );
 }

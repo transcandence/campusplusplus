@@ -3,8 +3,6 @@
 import { useState, useEffect } from "react";
 import { MapPin } from "lucide-react";
 
-import AuthHeader from "@/components/auth/login-header/auth-header";
-import AuthFooter from "@/components/auth/page-footer/auth-footer";
 import type { CleaningShift, CleaningTask, DormUnit,} from "@platform/api-client";
 import { housingApi } from "@/lib/auth/api";
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
@@ -99,12 +97,10 @@ export default function HousekeeperPage() {
     if (isLoading) {
     return (
         <>
-        <AuthHeader variant="solid" />
         <main className={styles.container}>
             <h1>My Cleaning Tasks</h1>
             <p className={styles.message}>Loading your tasks...</p>
         </main>
-        <AuthFooter />
         </>
     );
     }
@@ -112,12 +108,10 @@ export default function HousekeeperPage() {
     if (error && tasks.length === 0) {
     return (
         <>
-        <AuthHeader variant="solid" />
         <main className={styles.container}>
             <h1>My Cleaning Tasks</h1>
             <p className={styles.message}>{error}</p>
         </main>
-        <AuthFooter />
         </>
     );
     }
@@ -175,8 +169,6 @@ export default function HousekeeperPage() {
   
   return (
     <>
-      <AuthHeader variant="solid" />
-
       <main className={styles.container}>
         <h1>My Cleaning Tasks</h1>
 
@@ -215,8 +207,6 @@ export default function HousekeeperPage() {
           <p className={styles.message}>All tasks completed!</p>
         )}
       </main>
-
-      <AuthFooter />
     </>
   );
 }

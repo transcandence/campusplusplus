@@ -5,8 +5,6 @@ import { useState} from "react";
 import { housingApi } from "@/lib/auth/api";
 import type { HousingUserLookup, Residence,  CleaningShift } from "@platform/api-client";
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
-import AuthHeader from "@/components/auth/login-header/auth-header";
-import AuthFooter from "@/components/auth/page-footer/auth-footer";
 import { getApiErrorMessage } from "@/lib/utils/problem-details";
 
 import styles from "./page.module.css";
@@ -200,7 +198,6 @@ export default function HousekeeperSupervisorPage() {
   return (
     <section className={styles.layout}>
       <div className={styles.navbar}>
-        <AuthHeader variant="solid" />
       </div>
 
       <main className={styles.page}>
@@ -470,8 +467,6 @@ export default function HousekeeperSupervisorPage() {
             </section>
         </div>
       </main>
-
-      <AuthFooter />
     </section>
   );
 }
