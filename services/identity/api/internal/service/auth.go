@@ -207,9 +207,11 @@ func (s *AuthService) Register(ctx context.Context, input model.RegisterInput) (
 		return nil, err
 	}
 	firstName, lastName := splitFullName(input.FullName)
-	affiliation := model.Affiliation(input.Affiliation)
+	affiliation := input.Affiliation
 	if affiliation == "" {
 		affiliation = model.AffiliationUM6P
+	} else if !affiliation.Valid() {
+		return nil, model.ErrInvalidInput
 	}
 	newUser := model.User{
 		FirstName:    firstName,
