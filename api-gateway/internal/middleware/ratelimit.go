@@ -52,22 +52,22 @@ func (rl *RateLimiter) cleanupInactive(now time.Time) {
 		return
 	}
 
-	for campusID, b := range rl.buckets {
+	for userID, b := range rl.buckets {
 		if now.Sub(b.lastSeen) >= bucketIdTimeout {
-			delete(rl.buckets, campusID)
+			delete(rl.buckets, userID)
 		}
 	}
 
 	rl.lastCleanup = now
 }
 
-func (rl *RateLimiter) allow(campusID string, now time.Time) (bool, time.Duration) {
+func (rl *RateLimiter) allow(userID string, now time.Time) (bool, time.Duration) {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
 	rl.cleanupInactive(now)
 
-	b, exists := rl.buckets[campusID]
+	b, exists := rl.buckets[userID]
 
 	if !exists {
 		b = &bucket{
@@ -75,7 +75,7 @@ func (rl *RateLimiter) allow(campusID string, now time.Time) (bool, time.Duratio
 			lastRefill: now,
 			lastSeen:   now,
 		}
-		rl.buckets[campusID] = b
+		rl.buckets[userID] = b
 	}
 
 	elapsed := now.Sub(b.lastRefill).Seconds()
@@ -115,7 +115,7 @@ func writeProblem429(w http.ResponseWriter, r *http.Request, retryAfter time.Dur
 	}
 
 	problem := ProblemDetails{
-		Type:      "https://api.campus.ma/errors/rate-limit-exceeded",
+		Type:      "https://api.user.ma/errors/rate-limit-exceeded",
 		Title:     "Too Many Requests",
 		Status:    http.StatusTooManyRequests,
 		Code:      "rate_limit_exceeded",
@@ -139,18 +139,18 @@ func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
 			return
 		}
 
-		campusID := r.Header.Get("X-Campus-Id")
-		if campusID == "" {
-			writeProblem401(w, r, "Missing authenticated campus identity.")
+		userID := r.Header.Get("X-User-Id")
+		if userID == "" {
+			writeProblem401(w, r, "Missing authenticated user identity.")
 			return
 		}
 
-		if _, err := strconv.ParseInt(campusID, 10, 64); err != nil {
-			writeProblem401(w, r, "Invalid authenticated campus identity.")
+		if _, err := strconv.ParseInt(userID, 10, 64); err != nil {
+			writeProblem401(w, r, "Invalid authenticated user identity.")
 			return
 		}
 
-		allowed, retryAfter := rl.allow(campusID, time.Now())
+		allowed, retryAfter := rl.allow(userID, time.Now())
 
 		if !allowed {
 			writeProblem429(w, r, retryAfter)
