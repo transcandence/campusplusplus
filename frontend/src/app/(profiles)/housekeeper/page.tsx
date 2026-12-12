@@ -43,7 +43,7 @@ export default function HousekeeperPage() {
         const shifts = await housingApi.listMyShifts();
         
         const activeShifts = shifts.filter(
-        (shift) => shift.status !== "completed",
+        (shift) => shift.status !== "completed" && shift.status !== "cancelled",
         );
 
         const tasksByShift = await Promise.all(

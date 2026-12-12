@@ -605,22 +605,47 @@ func (r *CleaningRepository) completeCleaning(
 		return fmt.Errorf("stamp last cleaned unit %d: %w", task.DormUnitID, err)
 	}
 
-	if _, err := tx.Exec(ctx,
-		`UPDATE cleaning_shifts
-		    SET status = 'completed'
-		  WHERE id = $1
-		    AND status IN ('planned', 'in_progress')
-		    AND NOT EXISTS (
-		        SELECT 1
-		          FROM cleaning_tasks
-		         WHERE shift_id = $1
-		           AND status IN ('pending', 'in_progress')
-		    )`,
-		task.ShiftID,
-	); err != nil {
-		return fmt.Errorf("complete cleaning shift %d: %w", task.ShiftID, err)
+	if err := r.resolveShiftAfterTask(ctx, tx, task.ShiftID); err != nil {
+		return fmt.Errorf("resolve cleaning shift %d: %w", task.ShiftID, err)
 	}
 
+	return nil
+}
+
+// resolveShiftAfterTask recomputes a shift's status after one of its tasks
+// reaches a terminal state:
+//
+//   - pending/in_progress work remains -> in_progress
+//   - no work remains and at least one task is done -> completed
+//   - no work remains and every task is skipped -> cancelled
+//
+// The WHERE clause makes this a no-op for shifts already completed/cancelled.
+func (r *CleaningRepository) resolveShiftAfterTask(
+	ctx context.Context,
+	tx pgx.Tx,
+	shiftID int64,
+) error {
+	const query = `
+		UPDATE cleaning_shifts s
+		   SET status = CASE
+		       WHEN EXISTS (
+		           SELECT 1 FROM cleaning_tasks t
+		            WHERE t.shift_id = s.id
+		              AND t.status IN ('pending', 'in_progress')
+		       ) THEN 'in_progress'
+		       WHEN EXISTS (
+		           SELECT 1 FROM cleaning_tasks t
+		            WHERE t.shift_id = s.id
+		              AND t.status = 'done'
+		       ) THEN 'completed'
+		       ELSE 'cancelled'
+		   END
+		 WHERE s.id = $1
+		   AND s.status IN ('planned', 'in_progress')
+	`
+	if _, err := tx.Exec(ctx, query, shiftID); err != nil {
+		return fmt.Errorf("resolve shift %d status: %w", shiftID, err)
+	}
 	return nil
 }
 
@@ -671,6 +696,9 @@ func (r *CleaningRepository) SkipTask(
 		); err != nil {
 			return nil, fmt.Errorf("cancel skipped request %d: %w", *task.CleaningRequestID, err)
 		}
+	}
+	if err := r.resolveShiftAfterTask(ctx, tx, task.ShiftID); err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("commit task skip: %w", err)
@@ -816,6 +844,9 @@ func (r *CleaningRepository) transitionTask(
 	updated, err := scanTask(tx.QueryRow(ctx, updateQuery, taskID))
 	if err != nil {
 		return nil, fmt.Errorf("update task status: %w", err)
+	}
+	if err := r.resolveShiftAfterTask(ctx, tx, task.ShiftID); err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("commit task transition: %w", err)

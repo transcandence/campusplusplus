@@ -13,7 +13,7 @@
 |---|---|
 | `go vet ./...` (gateway, platform, identity, housing) | clean |
 | `go test ./...` (gateway, platform, identity) | pass |
-| `go test ./...` (housing) | **FAIL**: 3 booking-window tests in `internal/service` |
+| `go test ./...` (housing) | pass |
 | `tsc --noEmit` (frontend) | pass |
 | `staticcheck -checks=U1000 ./...` | no findings (does not report dead exported symbols) |
 | `golangci-lint run --default=none --enable-only unused ./...` | no findings (same limitation) |
@@ -25,57 +25,17 @@ The branch already fixed the merge-conflict markers that used to break the front
 
 ## 1. Blockers — must fix before stable
 
-### B1. Booking window is `10:00–19:59` instead of `20:00–23:59`
+### B1. Booking window is `10:00–19:59` instead of `20:00–23:59` — ✅ fixed
 
-- **File:** `services/housing/api/internal/service/cleaning.go:95`
-- **Regression commit:** `5f21120` changed `< 20` to `< 10`.
-- **Impact:** students can book during the whole working day; the documented `422 outside_booking_window` is wrong for 10:00–19:59.
-- **Evidence:**
-
-```text
---- FAIL: TestResolveScheduledDateBookingWindow/before_window
---- FAIL: TestResolveScheduledDateBookingWindow/daytime_closed
---- FAIL: TestCreateCleaningRequestRejectsOutsideWindowBeforeRepo
-```
-
-**Fix:**
-
-```go
-if now.Hour() < 20 {
-    return time.Time{}, model.ErrOutsideBookingWindow
-}
-```
-
-The same commit deleted `services/housing/api/internal/handler/handler_cleaning_test.go`. Restore that test (or an equivalent) and keep the service tests.
+The window check is back to `now.Hour() < 20` in
+`services/housing/api/internal/service/cleaning.go`, and the service tests pass.
 
 ---
 
-### B2. Partner API is unreachable through the gateway
+### B2. Partner API is unreachable through the gateway — ✅ fixed
 
-- **Files:** `api-gateway/cmd/server/main.go:43-46`, `api-gateway/internal/middleware/ratelimit.go:142-145`
-- **Cause:** middleware order is `PartnerAuth -> JwtAuth -> RateLimiter -> proxy`. `PartnerAuth` injects `X-Partner-Campus-Id`, but `RateLimiter` requires `X-Campus-Id`.
-- **Result:** every `/api/v1/partner/*` request returns `401`:
-
-```text
-{"code":"invalid_token","detail":"Missing authenticated campus identity."}
-```
-
-**Fix (choose one):**
-
-1. In `PartnerAuth`, also set the header expected by the limiter:
-
-```go
-r.Header.Set("X-Campus-Id", strconv.FormatInt(info.CampusID, 10))
-```
-
-2. Or skip partner paths in the gateway limiter (they already have a per-key limiter):
-
-```go
-if isPartnerPath(r.URL.Path) {
-    next.ServeHTTP(w, r)
-    return
-}
-```
+`RateLimiter.Middleware` now skips partner paths, because they are authenticated
+and limited per key by `PartnerAuth`:
 
 ---
 
@@ -120,19 +80,18 @@ to the header button as well.
 
 ---
 
-### F2. `GET /identity/me` never returns `phone` or `gender`
+### F2. `GET /identity/me` never returns `phone` or `gender` — ✅ fixed
 
-- **Files:** `services/identity/api/internal/repository/user.go:230-247`, `services/identity/api/internal/model/user.go:105-118`
-- **Problem:** `FindMeByID` selects neither `phone_number` nor `gender`. The profile page always shows empty values and cannot edit them; `UpdateMe` accepts both fields but its response omits them.
-- **Fix:** add `u.phone_number, u.gender` to the `SELECT` and `Scan`.
+`FindMeByID` now selects `phone_number` and `gender` in addition to the profile
+fields (`b3d3b6f`).
 
 ---
 
-### F3. Affiliation chosen at registration is silently ignored
+### F3. Affiliation chosen at registration is silently ignored — ✅ fixed
 
-- **Files:** `services/identity/api/internal/handler/auth.go:184-193`, `services/identity/api/internal/service/auth.go:210-213`, `frontend/src/app/(auth)/register/register-form.tsx:229-233`
-- **Problem:** the frontend sends `subtypeAttributes.affiliation`, but the handler only reads `campus_code` and `Affiliation` is commented out. Every self-registered user falls back to `um6p`.
-- **Fix:** parse and validate `subtypeAttributes.affiliation` (string, one of the enum values), assign it to `RegisterInput.Affiliation`, and keep the `um6p` fallback when omitted.
+The registration handler now reads and validates
+`subtypeAttributes.affiliation`, the service keeps the `um6p` fallback, and
+invalid values return `422` (`b3d3b6f`).
 
 ---
 
@@ -158,21 +117,33 @@ Missing gender is still rejected by the housing policy.
 
 ---
 
-### F6. Check-in/check-out do not validate stay dates
+### F6. Check-in/check-out do not validate stay dates — ✅ fixed
 
-- **File:** `services/housing/api/internal/repository/stay.go:194-267`
-- **Problem:** a planned stay can be checked in months early or after `end_date`; an active stay can be checked out outside its window.
+`Stays.CheckIn` and `Stays.CheckOut` now validate the stay window using the
+service timezone and the half-open `[start_date, end_date)` range:
 
-**Fix:** enforce `start_date <= today <= end_date` on check-in and `today >= start_date` on check-out.
+- check-in is allowed only when `start_date <= today < end_date`;
+- check-out is rejected before `start_date` and allows late check-out;
+- `CreateStay` now rejects `end_date == start_date`, since a zero-length
+  half-open stay could never be checked in.
+
+New unit tests cover both boundaries and zero-length stays.
 
 ---
 
-### F7. Shift statuses are inconsistent
+### F7. Shift statuses are inconsistent — ✅ fixed
 
-- **Files:** `services/housing/api/internal/repository/cleaning.go:498-518` and `629-678`
-- **Problem:** `cleaning_shift_status.in_progress` is never written. `SkipTask` does not complete/cancel the shift, so a shift whose tasks are all skipped stays `planned` forever.
+Shift status is now resolved after every task transition:
 
-**Fix:** move the shift to `in_progress` on first task start; complete it when no `pending`/`in_progress` task remains after skip/complete.
+- `StartTask` moves a `planned` shift to `in_progress`;
+- completing the last remaining task moves it to `completed`;
+- skipping the last remaining task moves it to `cancelled` when no task was
+  ever done, or to `completed` when at least one task was done;
+- if pending work remains, the shift stays `in_progress`;
+- the 19:55 `CloseStaleShifts` job remains the fallback for shifts abandoned
+  with pending work.
+
+The operator page also excludes `cancelled` shifts from its active list.
 
 ---
 
@@ -401,9 +372,7 @@ These have no direct call site but are used implicitly or are entry points:
 ### Step 3 — Fix functional gaps
 1. `FindMeByID` phone/gender (F2).
 2. Registration affiliation (F3).
-3. Stay date checks (F6).
-4. Shift status transitions (F7).
-5. Scheduler active-operator filtering (F10).
+3. Scheduler active-operator filtering (F10).
 
 ### Step 4 — Remove dead code
 1. Delete the `CleaningService.Reject` chain (§4.1).

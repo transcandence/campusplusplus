@@ -80,7 +80,7 @@ func run() error {
 	}
 	defer func() { _ = identityClient.Close() }()
 
-	stayService := service.NewStays(stayRepo, inventoryRepo, identityClient)
+	stayService := service.NewStays(stayRepo, inventoryRepo, identityClient, loc)
 	inventoryService := service.NewInventory(inventoryRepo)
 	cleaningService := service.NewCleaningService(cleaningRepo, identityClient, loc)
 
