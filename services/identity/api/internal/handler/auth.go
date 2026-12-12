@@ -17,8 +17,10 @@ import (
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/service"
 )
 
-const refreshCookieName = "refresh_token"
-const refreshCookiePath = "/api/v1/identity/auth"
+const (
+	refreshCookieName = "refresh_token"
+	refreshCookiePath = "/api/v1/identity/auth"
+)
 
 type AuthHandler struct {
 	authService    *service.AuthService
@@ -167,12 +169,27 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		}
 		phoneStr = &p
 	}
-	// Campus code is passed via subtypeAttributes.campus_code or defaults to "rabat".
 	campusCodeStr := "rabat"
+	affiliation := model.AffiliationUM6P
 	if req.SubtypeAttributes != nil {
 		if v, ok := (*req.SubtypeAttributes)["campus_code"]; ok {
 			if s, ok := v.(string); ok && s != "" {
 				campusCodeStr = s
+			}
+		}
+		if v, ok := (*req.SubtypeAttributes)["affiliation"]; ok {
+			s, ok := v.(string)
+			if !ok {
+				respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "affiliation must be a string")
+				return
+			}
+			if strings.TrimSpace(s) != "" {
+				a := model.Affiliation(strings.TrimSpace(s))
+				if !a.Valid() {
+					respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "affiliation must be one of: 1337, ABS, FGSES, SHBM, SAS, CC, AEM, um6p")
+					return
+				}
+				affiliation = a
 			}
 		}
 	}
@@ -181,15 +198,16 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "Invalid campus code")
 		return
 	}
+
 	input := model.RegisterInput{
-		FullName: fullName,
-		Email:    &emailStr,
-		Phone:    phoneStr,
-		Password: req.Password,
-		UserType: string(req.UserType),
-		Gender:   genderStr,
-		CampusID: campusID,
-		// Affiliation: model.Affiliation,
+		FullName:    fullName,
+		Email:       &emailStr,
+		Phone:       phoneStr,
+		Password:    req.Password,
+		UserType:    string(req.UserType),
+		Gender:      genderStr,
+		CampusID:    campusID,
+		Affiliation: affiliation,
 	}
 	result, err := h.authService.Register(c.Request.Context(), input)
 	if err != nil {
