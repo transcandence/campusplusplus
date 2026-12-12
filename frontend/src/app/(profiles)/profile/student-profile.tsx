@@ -24,7 +24,7 @@ import { ApiError } from "@platform/api-client";
 
 type Stay = Awaited<ReturnType<typeof housingApi.getMyStay>>;
 
-type Gender = "male" | "female" | "other" | "";
+type Gender = "male" | "female" | "";
 
 type ProfileForm = {
   fullName: string;
@@ -103,7 +103,10 @@ export default function StudentProfile(){
       fullName: `${user.firstName} ${user.lastName}`,
       email: user.email,
       phone: user.phone ?? "",
-      gender: user.gender ?? "",
+      gender:
+        user.gender === "male" || user.gender === "female"
+          ? user.gender
+          : "",
     });
 
     setSaveError("");
@@ -368,7 +371,6 @@ export default function StudentProfile(){
                   <option value="">Select gender</option>
                   <option value="male">Male</option>
                   <option value="female">Female</option>
-                  <option value="other">Other</option>
                 </select>
               </div>
 

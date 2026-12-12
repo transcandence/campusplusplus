@@ -73,7 +73,7 @@ paths:
         registration succeeds. The phone number is optional profile data and
         cannot be used as a login identifier.
 
-        **Self-service registration is limited to `student` and `guest`.**
+        **Self-service registration is limited to `student`.**
         Worker accounts — including `housekeeper_operator`, and the other
         privileged roles (`worker`, `admin`) — cannot be created here.
         Cleaning-company operators are provisioned exclusively through the
@@ -1033,7 +1033,7 @@ components:
           maxLength: 150
         gender:
           type: string
-          enum: [male, female, other]
+          enum: [male, female]
         email:
           type: string
           format: email
@@ -1051,12 +1051,11 @@ components:
           maxLength: 72
         userType:
           type: string
-          enum: [student, worker]
+          enum: [student]
           description: |
-            Self-registration roles only. Worker accounts (housekeeper
-            operators, supervisors, housing managers) and admin are
-            provisioned by the platform; `worker` and `admin` are
-            rejected with `422 invalid_role`.
+            Self-registration role. Only `student` is accepted here. Worker
+            accounts (housekeeper operators, supervisors, housing managers),
+            guests and admin are provisioned by the platform.
         subtypeAttributes:
           type: object
           additionalProperties: true
@@ -1072,7 +1071,7 @@ components:
           maxLength: 150
         gender:
           type: string
-          enum: [male, female, other]
+          enum: [male, female]
         email:
           type: string
           format: email
@@ -1156,7 +1155,7 @@ components:
           description: Phone number, if set.
         gender:
           type: string
-          enum: [male, female, other]
+          enum: [male, female]
           nullable: true
           description: Gender, if set.
         affiliation:
@@ -1279,7 +1278,7 @@ components:
           nullable: true
         gender:
           type: string
-          enum: [male, female, other]
+          enum: [male, female]
           nullable: true
         birthday:
           type: string
@@ -1344,7 +1343,7 @@ components:
           maxLength: 20
         gender:
           type: string
-          enum: [male, female, other]
+          enum: [male, female]
         affiliation:
           type: string
           enum: ["1337", "ABS", "FGSES", "SHBM", "SAS", "CC", "AEM", "um6p"]
@@ -1382,7 +1381,7 @@ components:
           nullable: true
         gender:
           type: string
-          enum: [male, female, other]
+          enum: [male, female]
           nullable: true
         affiliation:
           type: string

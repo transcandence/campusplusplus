@@ -1132,7 +1132,7 @@ components:
 
     CleaningShiftStatus:
       type: string
-      enum: [planned, in_progress, completed]
+      enum: [planned, in_progress, completed, cancelled]
 
     CleaningTaskStatus:
       type: string

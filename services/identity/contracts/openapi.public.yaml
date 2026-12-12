@@ -38,8 +38,8 @@ info:
     assignment here.
 
     ## Registration boundary
-    `POST /identity/auth/register` only accepts `student` and `guest`. Worker
-    accounts — including `housekeeper_operator` — are **never** created by
+    `POST /identity/auth/register` only accepts `student`. Worker accounts —
+    including `housekeeper_operator` — are **never** created by
     self-registration; they are provisioned here or by an administrator.
 
     ## Conventions

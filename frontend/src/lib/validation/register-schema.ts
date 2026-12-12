@@ -13,8 +13,8 @@ export const registerSchema = z
       .string()
       .trim()
       .min(1, "Email is required")
-      .email("Enter a valid email address")
-      .max(254, "Email must be at most 254 characters"),
+      .max(254, "Email must be at most 254 characters")
+      .pipe(z.email("Please enter a valid email address")),
 
     phone: z.preprocess(
       (value) =>
@@ -31,11 +31,9 @@ export const registerSchema = z
 
     confirmPassword: z.string(),
 
-    userType: z.enum(["student", "worker"]),
-
     gender: z.preprocess(
       (value) => value === "" ? undefined : value,
-      z.enum(["male", "female", "other"]).optional(),
+      z.enum(["male", "female"]).optional(),
     ),
 
     affiliation: z.preprocess(
@@ -51,6 +49,8 @@ export const registerSchema = z
         "um6p",
       ]).optional(),
     ),
+
+    userType: z.literal("student"),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: "Passwords do not match",

@@ -18,6 +18,7 @@ const (
 
 // Defines values for ShiftStatus.
 const (
+	Cancelled  ShiftStatus = "cancelled"
 	Completed  ShiftStatus = "completed"
 	InProgress ShiftStatus = "in_progress"
 	Planned    ShiftStatus = "planned"
@@ -26,6 +27,8 @@ const (
 // Valid indicates whether the value is a known member of the ShiftStatus enum.
 func (e ShiftStatus) Valid() bool {
 	switch e {
+	case Cancelled:
+		return true
 	case Completed:
 		return true
 	case InProgress:

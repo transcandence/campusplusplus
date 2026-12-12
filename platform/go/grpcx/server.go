@@ -28,12 +28,7 @@ func ServerRequestID() grpc.UnaryServerInterceptor {
 }
 
 func ServerRecover(log *slog.Logger) grpc.UnaryServerInterceptor {
-	return func(
-		ctx context.Context,
-		req any,
-		info *grpc.UnaryServerInfo,
-		h grpc.UnaryHandler,
-	) (resp any, err error) {
+	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, h grpc.UnaryHandler) (resp any, err error) {
 		defer func() {
 			if r := recover(); r != nil {
 				log.Error("panic in grpc handler", "method", info.FullMethod, "stack", string(debug.Stack()))
