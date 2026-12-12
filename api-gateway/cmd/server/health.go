@@ -11,5 +11,4 @@ func registerHealthRoutes(mux *http.ServeMux) {
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	})
 	mux.Handle("GET /livez", livez)
-	mux.Handle("GET /healthz", livez)
 }

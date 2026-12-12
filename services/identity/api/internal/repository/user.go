@@ -228,7 +228,7 @@ func (r *UserRepository) GetAuthState(ctx context.Context, id int64) (model.Role
 
 func (r *UserRepository) FindMeByID(ctx context.Context, userID int64) (*model.UserMe, error) {
 	const query = `
-		SELECT u.id, COALESCE(u.email::text, ''), u.first_name, u.last_name, u.affiliation, u.role, u.worker_role, u.status, c.code, u.created_at
+		SELECT u.id, COALESCE(u.email::text, ''), u.first_name, u.last_name, u.phone_number, u.gender, u.affiliation, u.role, u.worker_role, u.status, c.code, u.created_at
 		FROM users u
 		JOIN  campuses c ON c.id = u.campus_id
 		WHERE u.id = $1;
@@ -239,6 +239,8 @@ func (r *UserRepository) FindMeByID(ctx context.Context, userID int64) (*model.U
 		&me.Email,
 		&me.FirstName,
 		&me.LastName,
+		&me.Phone,
+		&me.Gender,
 		&me.Affiliation,
 		&me.Role,
 		&me.WorkerRole,

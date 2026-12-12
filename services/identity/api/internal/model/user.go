@@ -118,11 +118,7 @@ type UserMe struct {
 }
 
 func IsSelfRegisterRole(r Role) bool {
-	switch r {
-	case RoleStudent, RoleGuest:
-		return true
-	}
-	return false
+	return r == RoleStudent
 }
 
 func (u *User) WorkerRoleOrZero() auth.WorkerRole {

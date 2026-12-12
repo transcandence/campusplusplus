@@ -23,7 +23,7 @@ var (
 
 const (
 	MsgInvalidBody        = "Invalid request body"
-	MsgInvalidRole        = "Role must be 'student' or 'guest'"
+	MsgInvalidRole        = "Role must be 'student'"
 	MsgEmailPasswordReq   = "Email and password are required"
 	MsgInvalidCredentials = "Invalid email or password"
 	MsgAccountSuspended   = "This account is suspended. Contact the administration."

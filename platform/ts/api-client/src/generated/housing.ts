@@ -542,7 +542,7 @@ export interface components {
          */
         CleaningSlot: "morning" | "afternoon";
         /** @enum {string} */
-        CleaningShiftStatus: "planned" | "in_progress" | "completed";
+        CleaningShiftStatus: "planned" | "in_progress" | "completed" | "cancelled";
         /** @enum {string} */
         CleaningTaskStatus: "pending" | "in_progress" | "done" | "skipped";
         /** @enum {string} */

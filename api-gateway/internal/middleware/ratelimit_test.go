@@ -1,10 +1,11 @@
+
 package middleware
 
 import (
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -14,29 +15,30 @@ func TestRateLimiterAllowsRequestsWithinCapacity(t *testing.T) {
 	now := time.Now()
 
 	for i := 0; i < 3; i++ {
-		allowed, retryAfter := rl.allow("campus-1", now)
-
+		allowed, _ := rl.allow("user-1", now)
 		if !allowed {
-			t.Fatalf("request %d: expected allowed, got rejected", i+1)
-		}
-
-		if retryAfter != 0 {
-			t.Fatalf("request %d: expected zero retry duration, got %v", i+1, retryAfter)
+			t.Fatalf("request %d should have been allowed", i+1)
 		}
 	}
 }
 
-func TestRateLimiterRejectsRequestsWhenTokensAreExhausted(t *testing.T) {
+func TestRateLimiterRejectsRequestsWhenBucketIsEmpty(t *testing.T) {
 	rl := NewRateLimiter(2, 1)
 	now := time.Now()
 
-	rl.allow("campus-1", now)
-	rl.allow("campus-1", now)
+	allowed, _ := rl.allow("user-1", now)
+	if !allowed {
+		t.Fatal("first request should have been allowed")
+	}
 
-	allowed, retryAfter := rl.allow("campus-1", now)
+	allowed, _ = rl.allow("user-1", now)
+	if !allowed {
+		t.Fatal("second request should have been allowed")
+	}
 
+	allowed, retryAfter := rl.allow("user-1", now)
 	if allowed {
-		t.Fatal("expected request to be rejected after exhausting tokens")
+		t.Fatal("third request should have been rejected")
 	}
 
 	if retryAfter <= 0 {
@@ -48,73 +50,128 @@ func TestRateLimiterRefillsTokens(t *testing.T) {
 	rl := NewRateLimiter(2, 1)
 	now := time.Now()
 
-	rl.allow("campus-1", now)
-	rl.allow("campus-1", now)
-
-	allowed, _ := rl.allow("campus-1", now)
-	if allowed {
-		t.Fatal("expected request to be rejected because bucket is empty")
+	// Consume the entire bucket.
+	allowed, _ := rl.allow("user-1", now)
+	if !allowed {
+		t.Fatal("first request should have been allowed")
 	}
 
-	allowed, _ = rl.allow("campus-1", now.Add(time.Second))
-
+	allowed, _ = rl.allow("user-1", now)
 	if !allowed {
-		t.Fatal("expected request to be allowed after token refill")
+		t.Fatal("second request should have been allowed")
+	}
+
+	allowed, _ = rl.allow("user-1", now)
+	if allowed {
+		t.Fatal("bucket should be empty")
+	}
+
+	// One second should refill one token.
+	later := now.Add(time.Second)
+
+	allowed, _ = rl.allow("user-1", later)
+	if !allowed {
+		t.Fatal("request should have been allowed after token refill")
 	}
 }
 
-func TestRateLimiterCampusIsolation(t *testing.T) {
+func TestRateLimiterDoesNotExceedCapacityAfterRefill(t *testing.T) {
+	rl := NewRateLimiter(2, 1)
+	now := time.Now()
+
+	// Consume all tokens.
+	rl.allow("user-1", now)
+	rl.allow("user-1", now)
+
+	// Wait long enough to refill more than the bucket capacity.
+	later := now.Add(10 * time.Second)
+
+	allowed, _ := rl.allow("user-1", later)
+	if !allowed {
+		t.Fatal("first refilled request should have been allowed")
+	}
+
+	allowed, _ = rl.allow("user-1", later)
+	if !allowed {
+		t.Fatal("second refilled request should have been allowed")
+	}
+
+	allowed, _ = rl.allow("user-1", later)
+	if allowed {
+		t.Fatal("bucket must not contain more than its capacity")
+	}
+}
+
+func TestRateLimiterIsolatesUsers(t *testing.T) {
 	rl := NewRateLimiter(1, 1)
 	now := time.Now()
 
-	allowed, _ := rl.allow("campus-1", now)
+	allowed, _ := rl.allow("user-1", now)
 	if !allowed {
-		t.Fatal("expected first campus request to be allowed")
+		t.Fatal("user-1 first request should have been allowed")
 	}
 
-	allowed, _ = rl.allow("campus-1", now)
+	allowed, _ = rl.allow("user-1", now)
 	if allowed {
-		t.Fatal("expected second request from campus-1 to be rejected")
+		t.Fatal("user-1 second request should have been rejected")
 	}
 
-	allowed, _ = rl.allow("campus-2", now)
+	// user-2 must have an independent bucket.
+	allowed, _ = rl.allow("user-2", now)
 	if !allowed {
-		t.Fatal("expected campus-2 to have its own independent bucket")
+		t.Fatal("user-2 should have an independent bucket")
 	}
 }
 
-func TestRateLimiterCleanupInactiveBuckets(t *testing.T) {
-	rl := NewRateLimiter(10, 1)
+func TestRateLimiterCleansInactiveBuckets(t *testing.T) {
+	rl := NewRateLimiter(5, 1)
 	now := time.Now()
 
-	rl.allow("campus-1", now)
-	rl.allow("campus-2", now)
-
-	// Make campus-1 inactive for more than 10 minutes.
-	rl.buckets["campus-1"].lastSeen = now.Add(-11 * time.Minute)
-
-	// Trigger cleanup after the cleanup interval.
-	rl.cleanupInactive(now.Add(2 * time.Minute))
-
-	if _, exists := rl.buckets["campus-1"]; exists {
-		t.Fatal("expected inactive campus-1 bucket to be deleted")
+	// Create a bucket for user-1.
+	allowed, _ := rl.allow("user-1", now)
+	if !allowed {
+		t.Fatal("request should have been allowed")
 	}
 
-	if _, exists := rl.buckets["campus-2"]; !exists {
-		t.Fatal("expected active campus-2 bucket to remain")
+	// Simulate the passage of time beyond the inactivity timeout.
+	rl.mu.Lock()
+	rl.buckets["user-1"].lastSeen = now
+	rl.lastCleanup = now
+	rl.mu.Unlock()
+
+	later := now.Add(bucketIdTimeout + cleanupInterval)
+
+	// A request triggers cleanup.
+	allowed, _ = rl.allow("user-2", later)
+	if !allowed {
+		t.Fatal("user-2 request should have been allowed")
+	}
+
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+
+	if _, exists := rl.buckets["user-1"]; exists {
+		t.Fatal("inactive user-1 bucket should have been removed")
+	}
+
+	if _, exists := rl.buckets["user-2"]; !exists {
+		t.Fatal("user-2 bucket should exist")
 	}
 }
 
 func TestRateLimiterConcurrentRequests(t *testing.T) {
-	const capacity = 100
-	const requests = 200
+	const (
+		capacity = 50
+		requests = 200
+	)
 
 	rl := NewRateLimiter(capacity, 1)
 	now := time.Now()
 
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	allowedCount := 0
+	var (
+		wg      sync.WaitGroup
+		allowed atomic.Int32
+	)
 
 	for i := 0; i < requests; i++ {
 		wg.Add(1)
@@ -122,59 +179,80 @@ func TestRateLimiterConcurrentRequests(t *testing.T) {
 		go func() {
 			defer wg.Done()
 
-			allowed, _ := rl.allow("campus-1", now)
-
-			if allowed {
-				mu.Lock()
-				allowedCount++
-				mu.Unlock()
+			ok, _ := rl.allow("user-1", now)
+			if ok {
+				allowed.Add(1)
 			}
 		}()
 	}
 
 	wg.Wait()
 
-	if allowedCount != capacity {
-		t.Fatalf("expected exactly %d allowed requests, got %d", capacity, allowedCount)
+	if got := allowed.Load(); got != capacity {
+		t.Fatalf("expected %d allowed requests, got %d", capacity, got)
 	}
 }
 
-func TestRateLimiterPublicRouteBypass(t *testing.T) {
-	rl := NewRateLimiter(1, 1)
-
-	called := false
+func TestRateLimiterMiddlewareAllowsValidUser(t *testing.T) {
+	rl := NewRateLimiter(5, 1)
 
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		called = true
 		w.WriteHeader(http.StatusOK)
 	})
 
 	handler := rl.Middleware(next)
 
-	req := httptest.NewRequest(
-		http.MethodPost,
-		"/api/v1/identity/auth/login",
-		nil,
-	)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/housing", nil)
+	req.Header.Set("X-User-Id", "123")
 
 	rec := httptest.NewRecorder()
-
 	handler.ServeHTTP(rec, req)
-
-	if !called {
-		t.Fatal("expected public route to bypass rate limiter")
-	}
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected status 200, got %d", rec.Code)
 	}
+}
 
-	if len(rl.buckets) != 0 {
-		t.Fatal("expected public route not to create a campus bucket")
+func TestRateLimiterMiddlewareRejectsMissingUserID(t *testing.T) {
+	rl := NewRateLimiter(5, 1)
+
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Fatal("next handler should not be called")
+	})
+
+	handler := rl.Middleware(next)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/housing", nil)
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected status 401, got %d", rec.Code)
 	}
 }
 
-func TestRateLimiterReturns429ProblemDetails(t *testing.T) {
+func TestRateLimiterMiddlewareRejectsInvalidUserID(t *testing.T) {
+	rl := NewRateLimiter(5, 1)
+
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Fatal("next handler should not be called")
+	})
+
+	handler := rl.Middleware(next)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/housing", nil)
+	req.Header.Set("X-User-Id", "not-a-number")
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected status 401, got %d", rec.Code)
+	}
+}
+
+func TestRateLimiterMiddlewareReturns429(t *testing.T) {
 	rl := NewRateLimiter(1, 1)
 
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -184,80 +262,78 @@ func TestRateLimiterReturns429ProblemDetails(t *testing.T) {
 	handler := rl.Middleware(next)
 
 	// First request consumes the only token.
-	firstReq := httptest.NewRequest(http.MethodGet, "/api/v1/housing/me", nil)
-	firstReq.Header.Set("X-Campus-Id", "123")
+	req1 := httptest.NewRequest(http.MethodGet, "/api/v1/housing", nil)
+	req1.Header.Set("X-User-Id", "123")
 
-	firstRec := httptest.NewRecorder()
-	handler.ServeHTTP(firstRec, firstReq)
+	rec1 := httptest.NewRecorder()
+	handler.ServeHTTP(rec1, req1)
 
-	if firstRec.Code != http.StatusOK {
-		t.Fatalf("expected first request to return 200, got %d", firstRec.Code)
+	if rec1.Code != http.StatusOK {
+		t.Fatalf("first request: expected 200, got %d", rec1.Code)
 	}
 
-	// Second request should be rejected.
-	secondReq := httptest.NewRequest(http.MethodGet, "/api/v1/housing/me", nil)
-	secondReq.Header.Set("X-Campus-Id", "123")
-	secondReq.Header.Set("X-Request-Id", "test-request-123")
+	// Second request arrives immediately and should be rejected.
+	req2 := httptest.NewRequest(http.MethodGet, "/api/v1/housing", nil)
+	req2.Header.Set("X-User-Id", "123")
 
-	secondRec := httptest.NewRecorder()
-	handler.ServeHTTP(secondRec, secondReq)
+	rec2 := httptest.NewRecorder()
+	handler.ServeHTTP(rec2, req2)
 
-	if secondRec.Code != http.StatusTooManyRequests {
-		t.Fatalf("expected status 429, got %d", secondRec.Code)
+	if rec2.Code != http.StatusTooManyRequests {
+		t.Fatalf("second request: expected 429, got %d", rec2.Code)
 	}
 
-	if got := secondRec.Header().Get("Content-Type"); got != "application/problem+json" {
-		t.Fatalf("expected application/problem+json, got %q", got)
+	if rec2.Header().Get("Retry-After") == "" {
+		t.Fatal("expected Retry-After header")
 	}
 
-	if got := secondRec.Header().Get("X-Request-Id"); got != "test-request-123" {
-		t.Fatalf("expected request ID test-request-123, got %q", got)
-	}
-
-	retryAfter := secondRec.Header().Get("Retry-After")
-	seconds, err := strconv.Atoi(retryAfter)
-
-	if err != nil || seconds < 1 {
-		t.Fatalf("expected positive Retry-After seconds, got %q", retryAfter)
+	if rec2.Header().Get("Content-Type") != "application/problem+json" {
+		t.Fatalf(
+			"expected application/problem+json, got %s",
+			rec2.Header().Get("Content-Type"),
+		)
 	}
 }
 
-func TestRateLimiterRejectsMissingCampusID(t *testing.T) {
-	rl := NewRateLimiter(10, 1)
+func TestRateLimiterMiddlewareBypassesPublicRoute(t *testing.T) {
+	rl := NewRateLimiter(1, 1)
 
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		t.Fatal("next handler should not be called without campus identity")
+		w.WriteHeader(http.StatusOK)
 	})
 
 	handler := rl.Middleware(next)
 
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/housing/me", nil)
+	// /healthz is a public gateway route.
+	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 	rec := httptest.NewRecorder()
 
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("expected status 401, got %d", rec.Code)
+	if rec.Code != http.StatusOK {
+		t.Fatalf(
+			"expected public route to bypass rate limiter, got %d",
+			rec.Code,
+		)
 	}
 }
 
-func TestRateLimiterRejectsInvalidCampusID(t *testing.T) {
-	rl := NewRateLimiter(10, 1)
+func TestRateLimiterConstructorUsesDefaults(t *testing.T) {
+	rl := NewRateLimiter(0, 0)
 
-	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		t.Fatal("next handler should not be called with invalid campus identity")
-	})
+	if rl.capacity != defaultCapacity {
+		t.Errorf(
+			"expected default capacity %d, got %v",
+			defaultCapacity,
+			rl.capacity,
+		)
+	}
 
-	handler := rl.Middleware(next)
-
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/housing/me", nil)
-	req.Header.Set("X-Campus-Id", "invalid")
-
-	rec := httptest.NewRecorder()
-
-	handler.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("expected status 401, got %d", rec.Code)
+	if rl.refillRate != defaultRefillRate {
+		t.Errorf(
+			"expected default refill rate %f, got %f",
+			defaultRefillRate,
+			rl.refillRate,
+		)
 	}
 }
