@@ -125,7 +125,7 @@ func run() error {
 		Middlewares: []handler.MiddlewareFunc{
 			handler.BearerAuthMiddleware(publicKey),
 			handler.UserStatusMiddleware(authService),
-			handler.InternalApiTokenMiddleware(cfg.InternalApiToken),
+			handler.InternalApiTokenMiddleware(cfg.InternalAPIToken),
 		},
 		ErrorHandler: handler.CustomErrorHandler,
 	})
