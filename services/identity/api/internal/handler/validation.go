@@ -28,7 +28,7 @@ func normalizePhone(raw string) (string, bool) {
 
 func validGender(gender string) bool {
 	switch gender {
-	case "male", "female", "other":
+	case "male", "female":
 		return true
 	default:
 		return false

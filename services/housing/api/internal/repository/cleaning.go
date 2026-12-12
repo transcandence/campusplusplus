@@ -609,6 +609,7 @@ func (r *CleaningRepository) completeCleaning(
 		`UPDATE cleaning_shifts
 		    SET status = 'completed'
 		  WHERE id = $1
+		    AND status IN ('planned', 'in_progress')
 		    AND NOT EXISTS (
 		        SELECT 1
 		          FROM cleaning_tasks
@@ -675,6 +676,122 @@ func (r *CleaningRepository) SkipTask(
 		return nil, fmt.Errorf("commit task skip: %w", err)
 	}
 	return updated, nil
+}
+
+// CloseSummary reports what CloseStaleShifts changed.
+type CloseSummary struct {
+	Shifts   int
+	Tasks    int
+	Requests int
+}
+
+// CloseStaleShifts cancels every shift dated on or before through that still
+// has pending work. Their unfinished tasks become skipped and the scheduled
+// requests behind them are cancelled, mirroring SkipTask: the unit is
+// intentionally not stamped as cleaned. Shifts already completed are left
+// untouched, and the status guards make the operation safe against an operator
+// finishing a task concurrently.
+func (r *CleaningRepository) CloseStaleShifts(
+	ctx context.Context,
+	through time.Time,
+) (CloseSummary, error) {
+	summary := CloseSummary{}
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return summary, fmt.Errorf("begin stale shift close: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	rows, err := tx.Query(ctx,
+		`SELECT id
+		   FROM cleaning_shifts
+		  WHERE shift_date <= $1::date
+		    AND status IN ('planned', 'in_progress')
+		  ORDER BY id`,
+		through.Format("2006-01-02"),
+	)
+	if err != nil {
+		return summary, fmt.Errorf("select stale shifts: %w", err)
+	}
+	shiftIDs := make([]int64, 0)
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return summary, fmt.Errorf("scan stale shift: %w", err)
+		}
+		shiftIDs = append(shiftIDs, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return summary, fmt.Errorf("iterate stale shifts: %w", err)
+	}
+	if len(shiftIDs) == 0 {
+		if err := tx.Commit(ctx); err != nil {
+			return summary, fmt.Errorf("commit stale shift close: %w", err)
+		}
+		return summary, nil
+	}
+
+	taskRows, err := tx.Query(ctx,
+		`UPDATE cleaning_tasks
+		    SET status = 'skipped'
+		  WHERE shift_id = ANY($1)
+		    AND status IN ('pending', 'in_progress')
+		  RETURNING cleaning_request_id`,
+		shiftIDs,
+	)
+	if err != nil {
+		return summary, fmt.Errorf("skip stale tasks: %w", err)
+	}
+	requestIDs := make([]int64, 0)
+	for taskRows.Next() {
+		var requestID *int64
+		if err := taskRows.Scan(&requestID); err != nil {
+			taskRows.Close()
+			return summary, fmt.Errorf("scan skipped task: %w", err)
+		}
+		summary.Tasks++
+		if requestID != nil {
+			requestIDs = append(requestIDs, *requestID)
+		}
+	}
+	taskRows.Close()
+	if err := taskRows.Err(); err != nil {
+		return summary, fmt.Errorf("iterate skipped tasks: %w", err)
+	}
+
+	if len(requestIDs) > 0 {
+		tag, err := tx.Exec(ctx,
+			`UPDATE cleaning_requests
+			    SET status = 'cancelled'
+			  WHERE id = ANY($1)
+			    AND status IN ('pending', 'scheduled')`,
+			requestIDs,
+		)
+		if err != nil {
+			return summary, fmt.Errorf("cancel stale requests: %w", err)
+		}
+		summary.Requests = int(tag.RowsAffected())
+	}
+
+	tag, err := tx.Exec(ctx,
+		`UPDATE cleaning_shifts
+		    SET status = 'cancelled'
+		  WHERE id = ANY($1)
+		    AND status IN ('planned', 'in_progress')`,
+		shiftIDs,
+	)
+	if err != nil {
+		return summary, fmt.Errorf("cancel stale shifts: %w", err)
+	}
+	summary.Shifts = int(tag.RowsAffected())
+
+	if err := tx.Commit(ctx); err != nil {
+		return summary, fmt.Errorf("commit stale shift close: %w", err)
+	}
+	return summary, nil
 }
 
 func (r *CleaningRepository) transitionTask(

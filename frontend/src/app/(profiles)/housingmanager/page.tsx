@@ -3,7 +3,7 @@
     import { useEffect, useState } from "react";
     import { housingApi } from "@/lib/auth/api";
 
-    import { type Residence, type DormUnit,type HousingUserLookup, type Stay, ApiError } from "@platform/api-client";
+    import { type Residence, type DormUnit,type HousingUserLookup, type Stay} from "@platform/api-client";
     import { useAuthRedirect } from "@/hooks/use-auth-redirect";
     import AuthHeader from "@/components/auth/login-header/auth-header";
     import AuthFooter from "@/components/auth/page-footer/auth-footer";
@@ -98,8 +98,8 @@
                 return;
             }
             
-            if (user.gender !== "male" && user.gender !== "female" && user.gender !== "other") {
-                setError("Unknown student gender. Please contact the housing administrator.");
+            if (user.gender !== "male" && user.gender !== "female") {
+                setError("This student's gender is not supported for housing. Please contact the housing administrator.");
                 return;
             }
             
@@ -125,16 +125,11 @@
         setError("");
 
         const data = await housingApi.listResidences();
-        if (student.gender === "other") {
-            setFilteredResidences(data);
-        }
-        else{
         const policy = student.gender === "male" ? "male_only" : "female_only";
 
         setFilteredResidences(
             data.filter((residence) => residence.genderPolicy === policy),
         );
-        } 
         }
     catch (error) {
         setError(getApiErrorMessage(error, "Failed to load residences."),);
@@ -455,13 +450,9 @@
                     }`}
                     value={unitType}
                     disabled={!selectedResidence || existingStay !== null || unitsLoading || cancelling}
-                    // onClick={() => {
-                    //   if (!cancelling) {
-                    //     setError("Please select a residence first.");
-                    //   }
-                    // }}
                     onChange={(event) => {
-                    if (!selectedResidence) return;
+                    if (!selectedResidence) 
+                        return;
 
                     const value = event.target.value as
                         | DormUnit["unitType"]
@@ -495,13 +486,9 @@
                     }`}
                     value={floorId}
                     disabled={!selectedResidence || existingStay !== null || unitsLoading || cancelling}
-                    // onClick={() => {
-                    //   if (!cancelling) {
-                    //     setError("Please select a residence first.");
-                    //   }
-                    // }}
                     onChange={(event) => {
-                    if (!selectedResidence) return;
+                    if (!selectedResidence) 
+                        return;
 
                     const value = event.target.value;
 

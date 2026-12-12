@@ -29,6 +29,7 @@
   gap: var(--spacing-2);
   max-width: 80rem;
   margin: 0 auto;
+  min-width: 0;
 }
 
 .brand {
@@ -80,12 +81,13 @@
 .actions {
   display: flex;
   align-items: center;
-  gap: var(--spacing-3);
-  flex-shrink: 0;
+  gap: var(--spacing-2);
+  flex-shrink: 1;
 }
 
 .loginPill {
-  padding: var(--spacing-2) var(--spacing-6);
+  padding: var(--spacing-2) var(--spacing-3);
+  /* padding: var(--spacing-2) var(--spacing-6); */
   border: 1px solid rgb(255 255 255 / 0.2);
   border-radius: var(--radius-pill);
   background: rgb(0 0 0 / 0.2);

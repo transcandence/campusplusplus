@@ -23,7 +23,7 @@ export interface paths {
          *     registration succeeds. The phone number is optional profile data and
          *     cannot be used as a login identifier.
          *
-         *     **Self-service registration is limited to `student` and `guest`.**
+         *     **Self-service registration is limited to `student`.**
          *     Worker accounts — including `housekeeper_operator`, and the other
          *     privileged roles (`worker`, `admin`) — cannot be created here.
          *     Cleaning-company operators are provisioned exclusively through the
@@ -326,7 +326,7 @@ export interface components {
         RegisterRequest: {
             fullName: string;
             /** @enum {string} */
-            gender?: "male" | "female" | "other";
+            gender?: "male" | "female";
             /**
              * Format: email
              * @description Login identifier. Required; the account is active immediately.
@@ -337,13 +337,12 @@ export interface components {
             /** Format: password */
             password: string;
             /**
-             * @description Self-registration roles only. Worker accounts (housekeeper
-             *     operators, supervisors, housing managers) and admin are
-             *     provisioned by the platform; `worker` and `admin` are
-             *     rejected with `422 invalid_role`.
+             * @description Self-registration role. Only `student` is accepted here. Worker
+             *     accounts (housekeeper operators, supervisors, housing managers),
+             *     guests and admin are provisioned by the platform.
              * @enum {string}
              */
-            userType: "student" | "worker";
+            userType: "student";
             /** @description Optional attributes specific to the userType (e.g. affiliation for students). */
             subtypeAttributes?: {
                 [key: string]: unknown;
@@ -352,7 +351,7 @@ export interface components {
         UpdateMeRequest: {
             fullName?: string;
             /** @enum {string} */
-            gender?: "male" | "female" | "other";
+            gender?: "male" | "female";
             /** Format: email */
             email?: string;
             phone?: string;
@@ -402,7 +401,7 @@ export interface components {
              * @description Gender, if set.
              * @enum {string|null}
              */
-            gender?: "male" | "female" | "other" | null;
+            gender?: "male" | "female" | null;
             /** @enum {string} */
             affiliation: "1337" | "ABS" | "FGSES" | "SHBM" | "SAS" | "CC" | "AEM" | "um6p";
             /** @enum {string} */
@@ -456,7 +455,7 @@ export interface components {
             lastName: string;
             phone?: string | null;
             /** @enum {string|null} */
-            gender?: "male" | "female" | "other" | null;
+            gender?: "male" | "female" | null;
             /** Format: date */
             birthday?: string | null;
             nationality?: string | null;
@@ -487,7 +486,7 @@ export interface components {
             password: string;
             phone?: string;
             /** @enum {string} */
-            gender?: "male" | "female" | "other";
+            gender?: "male" | "female";
             /** @enum {string} */
             affiliation?: "1337" | "ABS" | "FGSES" | "SHBM" | "SAS" | "CC" | "AEM" | "um6p";
             /** @default rabat */
@@ -505,7 +504,7 @@ export interface components {
             email?: string;
             phone?: string | null;
             /** @enum {string|null} */
-            gender?: "male" | "female" | "other" | null;
+            gender?: "male" | "female" | null;
             /** @enum {string} */
             affiliation?: "1337" | "ABS" | "FGSES" | "SHBM" | "SAS" | "CC" | "AEM" | "um6p";
             campus?: string;

@@ -9,7 +9,6 @@ import {
   LockKeyhole,
   Eye,
   EyeOff,
-  IdCard,
   UsersRound,
   ChevronDown,
   Check,
@@ -39,10 +38,10 @@ type Affiliation =
 type RegisterPayload = {
   fullName: string;
   password: string;
-  userType: "student" | "worker";
+  userType: "student";
   email: string;
   phone?: string;
-  gender?: "male" | "female" | "other";
+  gender?: "male" | "female";
   subtypeAttributes?: {
     affiliation: Affiliation;
   };
@@ -188,7 +187,6 @@ export default function RegisterForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [userType, setUserType] = useState("");
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -215,7 +213,7 @@ export default function RegisterForm() {
       fullName: data.fullName,
       email: data.email,
       password: data.password,
-      userType: data.userType,
+      userType: "student",
     };
 
     if (data.phone) {
@@ -226,7 +224,7 @@ export default function RegisterForm() {
       payload.gender = data.gender;
     }
 
-    if (data.userType === "student" && data.affiliation) {
+    if (data.affiliation) {
       payload.subtypeAttributes = {
         affiliation: data.affiliation,
       };
@@ -238,7 +236,6 @@ export default function RegisterForm() {
       await identityApi.register(payload);
       setSuccess("Account created successfully.");
       form.reset();
-      setUserType("");
     }
     catch (err) {
     if (err instanceof ApiError) {
@@ -391,26 +388,6 @@ export default function RegisterForm() {
             placeholder="Confirm your password"
           />
         </div>
-
-        <div className={styles.formGroup}>
-          <label className={styles.label} htmlFor="userType">
-            User Type
-          </label>
-
-          <Select
-            id="userType"
-            name="userType"
-            placeholder="Select User Type"
-            icon={IdCard}
-            onChange={setUserType}
-            options={[
-              { value: "student", label: "Student" },
-              { value: "worker", label: "Worker" },
-            ]}
-          />
-        </div>
-
-        {userType === "student" && (
           <div className={styles.formGroup}>
             <label className={styles.label} htmlFor="affiliation">
               Affiliation (Optional)
@@ -433,8 +410,6 @@ export default function RegisterForm() {
               ]}
             />
           </div>
-        )}
-
         <div className={styles.formGroup}>
           <label className={styles.label} htmlFor="gender">
             Gender
@@ -448,7 +423,6 @@ export default function RegisterForm() {
             options={[
               { value: "male", label: "Male" },
               { value: "female", label: "Female" },
-              { value: "other", label: "Other" },
             ]}
           />
         </div>
