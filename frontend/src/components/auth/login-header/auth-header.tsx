@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useRouter , usePathname} from "next/navigation";
-import { UserRound, GraduationCap } from "lucide-react";
+import { UserRound } from "lucide-react";
 
 import LightDarkMode from "../light-dark-mode";
 import { useAuth } from "../../../providers/auth-provider";
 import styles from "./auth-header.module.css";
+import Logo from "@/components/ui/logo/logo";
 
 
 export default function AuthHeader({
@@ -109,20 +110,7 @@ export default function AuthHeader({
       className={`${styles.header} ${headerVariant === "overlay" ? styles.overlay : ""}`}
     >
       <div className={styles.inner}>
-        <Link href="/" className={styles.brand} title="Campus++ Home">
-          <span className={styles.logo}>
-            <GraduationCap
-              className={styles.logoIcon}
-              size={24}
-              strokeWidth={2}
-            />
-          </span>
-
-          <span className={styles.brandName}>
-            Campus<span className={styles.brandAccent}>++</span>
-          </span>
-        </Link>
-
+      <Logo />
         <div className={styles.actions}>
           <LightDarkMode />
 
