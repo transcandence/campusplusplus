@@ -1,8 +1,8 @@
 # Campus++ — Stability Report
 
-**Branch:** `dev`  
-**Commit:** `bd40b41` (`Feat/scrum 200 healthcheck backup status pages (#86)`)  
-**Date:** 2026-12-11  
+**Branch:** `SCRUM-XX-STABILITY-REPORT` (merged with `origin/dev` at `4a96cf2`)  
+**Base reviewed:** `bd40b41` (`Feat/scrum 200 healthcheck backup status pages (#86)`)  
+**Date:** 2026-12-12  
 **Scope:** remaining correctness/security bugs + dead code/endpoints to remove before calling the branch stable.
 
 ---
@@ -101,18 +101,11 @@ Or add a real service-to-service authentication layer on partner routes. Do not 
 
 ---
 
-### B4. `AuthProvider` clears the access token right after loading the session
+### B4. `AuthProvider` clears the access token right after loading the session — ✅ fixed
 
-- **File:** `frontend/src/providers/auth-provider.tsx:72-75`
-- **Problem:** `clearTokens()` is called in `finally`, after a successful `getMe()`. The UI looks logged in but every subsequent request starts without a token, receives `401`, refreshes, then retries.
-
-**Fix:**
-
-```ts
-finally {
-  setIsLoading(false);
-}
-```
+The merge removed the stray `clearTokens()` from the `finally` block in
+`frontend/src/providers/auth-provider.tsx`. The `logoutAll` path is now wired
+to the header button as well.
 
 ---
 
@@ -127,24 +120,41 @@ finally {
 
 ---
 
-### F4. `userType` contract is inconsistent
+### F2. `GET /identity/me` never returns `phone` or `gender`
 
-- **OpenAPI:** `services/identity/contracts/openapi.yaml:1054` — `enum: [student, worker]`
-- **Backend:** `services/identity/api/internal/model/user.go:120-126` — only `student` and `guest`
-- **Frontend:** `register-form.tsx:406-409` — offers `Student` and `Worker`
-
-**Impact:** choosing `Worker` always returns `422 invalid_role`; `guest` is accepted server-side but rejected by generated TS types.
-
-**Fix:** align all three on `[student, guest]`, or implement a real worker registration flow.
+- **Files:** `services/identity/api/internal/repository/user.go:230-247`, `services/identity/api/internal/model/user.go:105-118`
+- **Problem:** `FindMeByID` selects neither `phone_number` nor `gender`. The profile page always shows empty values and cannot edit them; `UpdateMe` accepts both fields but its response omits them.
+- **Fix:** add `u.phone_number, u.gender` to the `SELECT` and `Scan`.
 
 ---
 
-### F5. Students with gender `other` can never be housed
+### F3. Affiliation chosen at registration is silently ignored
 
-- **File:** `services/housing/api/internal/service/stay.go:329-334`
-- **Problem:** validation only accepts `male_only + male` or `female_only + female`. `other` and empty gender always fail, while registration makes gender optional and the UI offers `other`.
+- **Files:** `services/identity/api/internal/handler/auth.go:184-193`, `services/identity/api/internal/service/auth.go:210-213`, `frontend/src/app/(auth)/register/register-form.tsx:229-233`
+- **Problem:** the frontend sends `subtypeAttributes.affiliation`, but the handler only reads `campus_code` and `Affiliation` is commented out. Every self-registered user falls back to `um6p`.
+- **Fix:** parse and validate `subtypeAttributes.affiliation` (string, one of the enum values), assign it to `RegisterInput.Affiliation`, and keep the `um6p` fallback when omitted.
 
-**Fix:** define an explicit policy for `other`/missing gender, or make gender mandatory for housing.
+---
+
+### F4. `userType` contract is inconsistent — ✅ fixed
+
+Self-registration is now `student` only:
+
+- OpenAPI `RegisterRequest.userType` enum is `[student]`.
+- `IsSelfRegisterRole` accepts only `RoleStudent`.
+- The frontend no longer offers `Worker` and always sends `"student"`.
+- `MsgInvalidRole` was updated accordingly; generated Go/TS code was regenerated.
+
+---
+
+### F5. Students with gender `other` can never be housed — ✅ fixed by removing `other`
+
+`other` was removed from the register/profile forms, the validation schema,
+`validGender`, and the OpenAPI request/response gender enums. Seed data no
+longer creates `other` users. The PostgreSQL enum still contains the legacy
+value; no data migration was added, so existing `other` rows remain readable
+and are rejected by the housing gender policy until a male/female value is set.
+Missing gender is still rejected by the housing policy.
 
 ---
 
@@ -175,12 +185,11 @@ finally {
 
 ---
 
-### F9. Soft-deleted users permanently block their email
+### F9. Soft-deleted users permanently block their email — ✅ accepted by design
 
-- **Files:** `services/identity/api/internal/repository/user.go:85-99`, `repository/user_admin.go:277-280`
-- **Problem:** `CheckEmailOrPhoneExists` does not filter `deleted_at`; soft-deleted rows keep the unique email. Re-registration returns `409 user_already_exists`, while the old account cannot log in.
-
-**Fix:** anonymize email/phone on soft delete, or allow reuse with a partial unique index / `deleted_at IS NULL` filter.
+Blocking the email of a soft-deleted account is intentional: identities are
+retained for audit and referential integrity, and an email cannot be reused
+after deletion. No code change is required.
 
 ---
 
@@ -319,7 +328,6 @@ Keep these if they are planned API surface; otherwise remove them from the contr
 
 | Symbol | File | Action |
 |---|---|---|
-| `identityApi.logoutAll` | `platform/ts/api-client/src/identity/identity.api.ts:76` | remove or add UI |
 | `housingApi.getStay` | `housing/housing.api.ts:65` | remove or add UI |
 | `housingApi.createHousekeeperAssignment` | `housing.api.ts:211` | remove or add UI |
 | `housingApi.listHousekeeperAssignments` | `housing.api.ts:223` | remove |
@@ -382,7 +390,6 @@ These have no direct call site but are used implicitly or are entry points:
 1. Fix B1 (`now.Hour() < 20`) and re-run `go test ./...` in `services/housing/api`.
 2. Restore `handler_cleaning_test.go` or add equivalent coverage.
 3. Fix B2 (partner flow) and add a gateway test using `PartnerAuth -> JwtAuth -> RateLimiter -> upstream`.
-4. Fix B4 (`AuthProvider`).
 
 ### Step 2 — Close security gaps
 1. Bind service ports to `127.0.0.1` (B3).
@@ -393,12 +400,10 @@ These have no direct call site but are used implicitly or are entry points:
 
 ### Step 3 — Fix functional gaps
 1. `FindMeByID` phone/gender (F2).
-2. Registration affiliation (F3) and `userType` contract (F4).
-3. Gender policy for `other` (F5).
-4. Stay date checks (F6).
-5. Shift status transitions (F7).
-6. Soft-delete email reuse (F9).
-7. Scheduler active-operator filtering (F10).
+2. Registration affiliation (F3).
+3. Stay date checks (F6).
+4. Shift status transitions (F7).
+5. Scheduler active-operator filtering (F10).
 
 ### Step 4 — Remove dead code
 1. Delete the `CleaningService.Reject` chain (§4.1).
@@ -430,7 +435,6 @@ Expected final state: all Go tests pass, `tsc` passes, no tracked build artifact
 | `services/housing/api/internal/service/cleaning.go:95` | booking-window regression |
 | `api-gateway/internal/middleware/ratelimit.go` + `cmd/server/main.go` | partner API 401 |
 | `infra/compose/docker-compose.yml` | exposed service ports |
-| `frontend/src/providers/auth-provider.tsx` | token cleared after load |
 | `services/identity/api/internal/repository/user.go` | missing phone/gender, deleted-email blocking |
 | `services/identity/api/internal/handler/auth.go` | ignored affiliation, userType mismatch |
 | `services/housing/api/internal/repository/stay.go` | check-in/out dates |

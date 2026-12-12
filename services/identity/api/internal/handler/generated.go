@@ -58,7 +58,6 @@ func (e AdminCreateUserRequestAffiliation) Valid() bool {
 const (
 	AdminCreateUserRequestGenderFemale AdminCreateUserRequestGender = "female"
 	AdminCreateUserRequestGenderMale   AdminCreateUserRequestGender = "male"
-	AdminCreateUserRequestGenderOther  AdminCreateUserRequestGender = "other"
 )
 
 // Valid indicates whether the value is a known member of the AdminCreateUserRequestGender enum.
@@ -67,8 +66,6 @@ func (e AdminCreateUserRequestGender) Valid() bool {
 	case AdminCreateUserRequestGenderFemale:
 		return true
 	case AdminCreateUserRequestGenderMale:
-		return true
-	case AdminCreateUserRequestGenderOther:
 		return true
 	default:
 		return false
@@ -115,7 +112,6 @@ func (e AdminUpdateUserRequestAffiliation) Valid() bool {
 const (
 	AdminUpdateUserRequestGenderFemale AdminUpdateUserRequestGender = "female"
 	AdminUpdateUserRequestGenderMale   AdminUpdateUserRequestGender = "male"
-	AdminUpdateUserRequestGenderOther  AdminUpdateUserRequestGender = "other"
 )
 
 // Valid indicates whether the value is a known member of the AdminUpdateUserRequestGender enum.
@@ -124,8 +120,6 @@ func (e AdminUpdateUserRequestGender) Valid() bool {
 	case AdminUpdateUserRequestGenderFemale:
 		return true
 	case AdminUpdateUserRequestGenderMale:
-		return true
-	case AdminUpdateUserRequestGenderOther:
 		return true
 	default:
 		return false
@@ -136,7 +130,6 @@ func (e AdminUpdateUserRequestGender) Valid() bool {
 const (
 	RegisterRequestGenderFemale RegisterRequestGender = "female"
 	RegisterRequestGenderMale   RegisterRequestGender = "male"
-	RegisterRequestGenderOther  RegisterRequestGender = "other"
 )
 
 // Valid indicates whether the value is a known member of the RegisterRequestGender enum.
@@ -146,8 +139,6 @@ func (e RegisterRequestGender) Valid() bool {
 		return true
 	case RegisterRequestGenderMale:
 		return true
-	case RegisterRequestGenderOther:
-		return true
 	default:
 		return false
 	}
@@ -156,15 +147,12 @@ func (e RegisterRequestGender) Valid() bool {
 // Defines values for RegisterRequestUserType.
 const (
 	RegisterRequestUserTypeStudent RegisterRequestUserType = "student"
-	RegisterRequestUserTypeWorker  RegisterRequestUserType = "worker"
 )
 
 // Valid indicates whether the value is a known member of the RegisterRequestUserType enum.
 func (e RegisterRequestUserType) Valid() bool {
 	switch e {
 	case RegisterRequestUserTypeStudent:
-		return true
-	case RegisterRequestUserTypeWorker:
 		return true
 	default:
 		return false
@@ -190,7 +178,6 @@ func (e TokenResponseTokenType) Valid() bool {
 const (
 	UpdateMeRequestGenderFemale UpdateMeRequestGender = "female"
 	UpdateMeRequestGenderMale   UpdateMeRequestGender = "male"
-	UpdateMeRequestGenderOther  UpdateMeRequestGender = "other"
 )
 
 // Valid indicates whether the value is a known member of the UpdateMeRequestGender enum.
@@ -199,8 +186,6 @@ func (e UpdateMeRequestGender) Valid() bool {
 	case UpdateMeRequestGenderFemale:
 		return true
 	case UpdateMeRequestGenderMale:
-		return true
-	case UpdateMeRequestGenderOther:
 		return true
 	default:
 		return false
@@ -247,7 +232,6 @@ func (e UserAdminViewAffiliation) Valid() bool {
 const (
 	UserAdminViewGenderFemale UserAdminViewGender = "female"
 	UserAdminViewGenderMale   UserAdminViewGender = "male"
-	UserAdminViewGenderOther  UserAdminViewGender = "other"
 )
 
 // Valid indicates whether the value is a known member of the UserAdminViewGender enum.
@@ -256,8 +240,6 @@ func (e UserAdminViewGender) Valid() bool {
 	case UserAdminViewGenderFemale:
 		return true
 	case UserAdminViewGenderMale:
-		return true
-	case UserAdminViewGenderOther:
 		return true
 	default:
 		return false
@@ -304,7 +286,6 @@ func (e UserMeAffiliation) Valid() bool {
 const (
 	UserMeGenderFemale UserMeGender = "female"
 	UserMeGenderMale   UserMeGender = "male"
-	UserMeGenderOther  UserMeGender = "other"
 )
 
 // Valid indicates whether the value is a known member of the UserMeGender enum.
@@ -313,8 +294,6 @@ func (e UserMeGender) Valid() bool {
 	case UserMeGenderFemale:
 		return true
 	case UserMeGenderMale:
-		return true
-	case UserMeGenderOther:
 		return true
 	default:
 		return false
@@ -637,20 +616,18 @@ type RegisterRequest struct {
 	// SubtypeAttributes Optional attributes specific to the userType (e.g. affiliation for students).
 	SubtypeAttributes *map[string]any `json:"subtypeAttributes,omitempty"`
 
-	// UserType Self-registration roles only. Worker accounts (housekeeper
-	// operators, supervisors, housing managers) and admin are
-	// provisioned by the platform; `worker` and `admin` are
-	// rejected with `422 invalid_role`.
+	// UserType Self-registration role. Only `student` is accepted here. Worker
+	// accounts (housekeeper operators, supervisors, housing managers),
+	// guests and admin are provisioned by the platform.
 	UserType RegisterRequestUserType `json:"userType"`
 }
 
 // RegisterRequestGender defines model for RegisterRequest.Gender.
 type RegisterRequestGender string
 
-// RegisterRequestUserType Self-registration roles only. Worker accounts (housekeeper
-// operators, supervisors, housing managers) and admin are
-// provisioned by the platform; `worker` and `admin` are
-// rejected with `422 invalid_role`.
+// RegisterRequestUserType Self-registration role. Only `student` is accepted here. Worker
+// accounts (housekeeper operators, supervisors, housing managers),
+// guests and admin are provisioned by the platform.
 type RegisterRequestUserType string
 
 // SessionSummary defines model for SessionSummary.

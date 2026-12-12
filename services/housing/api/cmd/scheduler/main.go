@@ -1,14 +1,18 @@
 // Command scheduler computes and optionally writes the cleaning plan for one
-// day.
+// day, and closes shifts whose date has passed.
 //
 // Modes:
 //   - dry-run (default): read the database, compute the plan, print it;
 //   - --write: compute and persist the plan (needs --supervisor);
-//   - --daemon: run every day at 07:00, for that day, and persist it.
+//   - --close: cancel stale shifts through today and exit;
+//   - --daemon: every day at 07:00 persist the plan for that day, and every day
+//     at 19:55 close the shifts whose date is today or past.
 //
 // The daemon is the in-process equivalent of a cron entry. It plans for the
 // day it wakes up on (requests for D are booked from D-1 20:00 to D 07:00, and
-// the cleaning happens on D from 08:00).
+// the cleaning happens on D from 08:00). The 19:55 close runs just before the
+// next booking window opens at 20:00, so a shift left in planned with pending
+// work never survives into the next request batch.
 package main
 
 import (
@@ -47,6 +51,11 @@ const (
 	// catchUpWindow bounds the startup catch-up. A restart long after the
 	// cutoff must not generate a plan for a day that is already over.
 	catchUpWindow = 5 * time.Hour
+	// closeHour and closeMinute are when stale shifts are cancelled. It runs
+	// just before the booking window opens at 20:00, so the next request
+	// batch never sees leftover planned shifts from the day that ended.
+	closeHour   = 19
+	closeMinute = 55
 )
 
 func run() error {
@@ -56,12 +65,16 @@ func run() error {
 	supervisor := flag.Int64("supervisor", 0, "supervisor user id (required with --write/--daemon)")
 	tz := flag.String("tz", "Africa/Casablanca", "IANA timezone used by the daemon and the default planning date")
 	write := flag.Bool("write", false, "write the plan to the database")
-	daemon := flag.Bool("daemon", false, "run every day at 07:00 and write the plan for that day")
+	closeStale := flag.Bool("close", false, "cancel shifts through today and exit")
+	daemon := flag.Bool("daemon", false, "run every day at 07:00 (plan) and 19:55 (close stale shifts)")
 	verbose := flag.Bool("verbose", false, "print every shift with its ordered tasks (dry-run only)")
 	flag.Parse()
 
 	if (*write || *daemon) && *supervisor <= 0 {
 		return fmt.Errorf("--write/--daemon requires --supervisor <id>")
+	}
+	if *closeStale && *daemon {
+		return fmt.Errorf("--close and --daemon are mutually exclusive")
 	}
 	if *nmax < 0 {
 		return fmt.Errorf("--nmax must be >= 0 (0 means all assigned operators)")
@@ -93,6 +106,17 @@ func run() error {
 	}
 
 	repo := repository.NewCleaningRepository(pool)
+
+	if *closeStale {
+		through := time.Now().In(loc)
+		summary, err := closeWithRetry(ctx, repo, through)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Closed %d shifts, %d tasks, %d requests through %s\n",
+			summary.Shifts, summary.Tasks, summary.Requests, through.Format("2006-01-02"))
+		return nil
+	}
 
 	if *daemon {
 		return daemonLoop(ctx, repo, *campus, *nmax, *supervisor, loc)
@@ -233,8 +257,8 @@ func runWithRetry(
 	return repository.WriteSummary{}, lastErr
 }
 
-// daemonLoop runs the scheduler every day at 07:00 and writes the plan for
-// that day. Errors are retried with backoff, then logged; the loop keeps going.
+// daemonLoop runs two daily jobs: the 07:00 plan and the 19:55 close of stale
+// shifts. Errors are retried with backoff, then logged; the loop keeps going.
 func daemonLoop(
 	ctx context.Context,
 	repo *repository.CleaningRepository,
@@ -256,26 +280,125 @@ func daemonLoop(
 		}
 	}
 
+	// Close catch-up: through yesterday is always safe because today's shifts
+	// may still be running. A restart after 19:55 also closes today.
+	now := time.Now().In(loc)
+	through := now.AddDate(0, 0, -1)
+	if !now.Before(closeDate(now, loc)) {
+		through = now
+	}
+	summary, err := closeWithRetry(ctx, repo, through)
+	if err != nil {
+		log.Printf("scheduler: close catch-up through %s failed after %d attempts: %v",
+			through.Format("2006-01-02"), runAttempts, err)
+	} else {
+		logClose(through, summary, "catch-up")
+	}
+
 	for {
 		now := time.Now().In(loc)
-		next := nextCutoff(now, loc)
-		log.Printf("scheduler: next run at %s", next.Format(time.RFC3339))
+		planAt := nextCutoff(now, loc)
+		staleAt := nextCloseCutoff(now, loc)
 
+		if staleAt.Before(planAt) {
+			log.Printf("scheduler: next close at %s", staleAt.Format(time.RFC3339))
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(time.Until(staleAt)):
+			}
+
+			summary, err := closeWithRetry(ctx, repo, staleAt)
+			if err != nil {
+				log.Printf("scheduler: close through %s failed after %d attempts: %v",
+					staleAt.Format("2006-01-02"), runAttempts, err)
+				continue
+			}
+			logClose(staleAt, summary, "")
+			continue
+		}
+
+		log.Printf("scheduler: next plan at %s", planAt.Format(time.RFC3339))
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-time.After(time.Until(next)):
+		case <-time.After(time.Until(planAt)):
 		}
 
-		summary, err := runWithRetry(ctx, repo, campus, next, nmax, supervisorID)
+		summary, err := runWithRetry(ctx, repo, campus, planAt, nmax, supervisorID)
 		if err != nil {
 			log.Printf("scheduler: run for %s failed after %d attempts: %v",
-				next.Format("2006-01-02"), runAttempts, err)
+				planAt.Format("2006-01-02"), runAttempts, err)
 			continue
 		}
 		log.Printf("scheduler: %s → %d half-day shifts, %d tasks, %d scheduled, %d rejected",
-			next.Format("2006-01-02"), summary.Shifts, summary.Tasks, summary.Scheduled, summary.Rejected)
+			planAt.Format("2006-01-02"), summary.Shifts, summary.Tasks, summary.Scheduled, summary.Rejected)
 	}
+}
+
+// closeDate returns today's 19:55 in loc.
+func closeDate(now time.Time, loc *time.Location) time.Time {
+	return time.Date(now.Year(), now.Month(), now.Day(), closeHour, closeMinute, 0, 0, loc)
+}
+
+// nextCloseCutoff returns the next 19:55 in loc strictly after now.
+func nextCloseCutoff(now time.Time, loc *time.Location) time.Time {
+	cutoff := closeDate(now, loc)
+	if !now.Before(cutoff) {
+		cutoff = cutoff.Add(24 * time.Hour)
+	}
+	return cutoff
+}
+
+func logClose(through time.Time, summary repository.CloseSummary, prefix string) {
+	label := "scheduler"
+	if prefix != "" {
+		label += ": " + prefix
+	}
+	if summary.Shifts == 0 && summary.Tasks == 0 && summary.Requests == 0 {
+		log.Printf("%s: nothing to close through %s", label, through.Format("2006-01-02"))
+		return
+	}
+	log.Printf("%s: closed %d shifts, %d tasks, %d requests through %s",
+		label, summary.Shifts, summary.Tasks, summary.Requests, through.Format("2006-01-02"))
+}
+
+// closeWithRetry cancels stale shifts, retrying transient failures with the
+// same backoff as the plan run.
+func closeWithRetry(
+	ctx context.Context,
+	repo *repository.CleaningRepository,
+	through time.Time,
+) (repository.CloseSummary, error) {
+	var lastErr error
+	delay := retryDelay
+
+	for attempt := 1; attempt <= runAttempts; attempt++ {
+		summary, err := repo.CloseStaleShifts(ctx, through)
+		if err == nil {
+			return summary, nil
+		}
+		lastErr = err
+
+		if attempt == runAttempts {
+			break
+		}
+		log.Printf("scheduler: close through %s attempt %d/%d failed: %v (retrying in %s)",
+			through.Format("2006-01-02"), attempt, runAttempts, err, delay)
+
+		select {
+		case <-ctx.Done():
+			return repository.CloseSummary{}, ctx.Err()
+		case <-time.After(delay):
+		}
+
+		delay *= 2
+		if delay > retryDelayMax {
+			delay = retryDelayMax
+		}
+	}
+
+	return repository.CloseSummary{}, lastErr
 }
 
 func resolveDate(value string, loc *time.Location) (time.Time, error) {

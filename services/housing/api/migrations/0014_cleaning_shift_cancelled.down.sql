@@ -1,0 +1,3 @@
+-- PostgreSQL cannot remove a value from an enum without recreating the type.
+-- Cancelled shifts are terminal history; keeping the value is harmless.
+-- no-op

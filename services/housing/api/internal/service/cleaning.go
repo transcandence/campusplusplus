@@ -92,7 +92,7 @@ func (s *CleaningService) resolveScheduledDate(input *time.Time) (time.Time, err
 	// The booking window is 20:00-23:59 local time. Keeping it before
 	// midnight means the target date is always tomorrow, with no ambiguous
 	// "today" case in the early morning.
-	if now.Hour() < 10 {
+	if now.Hour() < 20 {
 		return time.Time{}, model.ErrOutsideBookingWindow
 	}
 

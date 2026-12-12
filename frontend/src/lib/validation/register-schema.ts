@@ -33,7 +33,7 @@ export const registerSchema = z
 
     gender: z.preprocess(
       (value) => value === "" ? undefined : value,
-      z.enum(["male", "female", "other"]).optional(),
+      z.enum(["male", "female"]).optional(),
     ),
 
     affiliation: z.preprocess(

@@ -556,6 +556,11 @@ func TestLoadPlanInputKeepsOtherCampusesPending(t *testing.T) {
 	ctx := context.Background()
 	suffix := time.Now().UnixNano()
 	tomorrow := time.Now().UTC().AddDate(0, 0, 1)
+	// The scheduler treats Sunday as common-only, so a Saturday run would have
+	// no living request to pack. Move the fixture to the next working day.
+	for tomorrow.Weekday() == time.Sunday {
+		tomorrow = tomorrow.AddDate(0, 0, 1)
+	}
 	isoYear, isoWeek := tomorrow.ISOWeek()
 
 	// Eight rooms fill one morning half-day (8 x 30 = 240 minutes), so the
@@ -606,8 +611,8 @@ func TestLoadPlanInputKeepsOtherCampusesPending(t *testing.T) {
 			studentID := (suffix + offset*100 + int64(room)) % 1_000_000_000
 			if err := pool.QueryRow(ctx,
 				`INSERT INTO stays (student_id, dorm_unit_id, start_date, end_date, status, assigned_by)
-				 VALUES ($1, $2, current_date, current_date + 1, 'active', 1) RETURNING id`,
-				studentID, unitID,
+				 VALUES ($1, $2, current_date, $3::date, 'active', 1) RETURNING id`,
+				studentID, unitID, tomorrow.AddDate(0, 0, 1).Format("2006-01-02"),
 			).Scan(&stayID); err != nil {
 				t.Fatalf("insert stay %s/%d: %v", label, room, err)
 			}
@@ -703,5 +708,215 @@ func TestLoadPlanInputKeepsOtherCampusesPending(t *testing.T) {
 			t.Fatalf("campus %d: %d/%d requests %q, want all %q",
 				f.campusID, scheduled, len(f.requestIDs), want, want)
 		}
+	}
+}
+
+// TestCloseStaleShifts checks the daily closer: shifts dated on or before the
+// cutoff with pending work become cancelled, their unfinished tasks are
+// skipped, their scheduled requests are cancelled, and completed or future
+// shifts are left untouched.
+func TestCloseStaleShifts(t *testing.T) {
+	pool := integrationPool(t)
+	ctx := context.Background()
+	suffix := time.Now().UnixNano()
+
+	var campusID, residenceID, buildingID, floorID, unitID int64
+	if err := pool.QueryRow(ctx,
+		`INSERT INTO campuses (code, name) VALUES ($1, 'Close Campus') RETURNING id`,
+		fmt.Sprintf("close-%d", suffix),
+	).Scan(&campusID); err != nil {
+		t.Fatalf("insert campus: %v", err)
+	}
+	if err := pool.QueryRow(ctx,
+		`INSERT INTO residences (campus_id, code, name, gender_policy)
+		 VALUES ($1, $2, 'Close Residence', 'male_only') RETURNING id`,
+		campusID, fmt.Sprintf("%d", suffix%1_000_000_000),
+	).Scan(&residenceID); err != nil {
+		t.Fatalf("insert residence: %v", err)
+	}
+	if err := pool.QueryRow(ctx,
+		`INSERT INTO buildings (residence_id, code, name)
+		 VALUES ($1, 'A', 'Building A') RETURNING id`,
+		residenceID,
+	).Scan(&buildingID); err != nil {
+		t.Fatalf("insert building: %v", err)
+	}
+	if err := pool.QueryRow(ctx,
+		`INSERT INTO floors (building_id, floor_number) VALUES ($1, 0) RETURNING id`,
+		buildingID,
+	).Scan(&floorID); err != nil {
+		t.Fatalf("insert floor: %v", err)
+	}
+	if err := pool.QueryRow(ctx,
+		`INSERT INTO dorm_units (floor_id, unit_number, code, unit_type, capacity)
+		 VALUES ($1, '1', $2, 'room', 1) RETURNING id`,
+		floorID, fmt.Sprintf("C%d-1", suffix),
+	).Scan(&unitID); err != nil {
+		t.Fatalf("insert unit: %v", err)
+	}
+
+	today := time.Now().UTC()
+	yesterday := today.AddDate(0, 0, -1)
+	tomorrow := today.AddDate(0, 0, 1)
+
+	studentID := suffix % 1_000_000_000
+	var stayID int64
+	if err := pool.QueryRow(ctx,
+		`INSERT INTO stays (student_id, dorm_unit_id, start_date, end_date, status, assigned_by)
+		 VALUES ($1, $2, current_date, current_date + 1, 'active', 1) RETURNING id`,
+		studentID, unitID,
+	).Scan(&stayID); err != nil {
+		t.Fatalf("insert stay: %v", err)
+	}
+
+	yesterdayYear, yesterdayWeek := yesterday.ISOWeek()
+	var requestID int64
+	if err := pool.QueryRow(ctx,
+		`INSERT INTO cleaning_requests
+		     (dorm_unit_id, student_id, stay_id, scheduled_date, slot, status, year, iso_week)
+		 VALUES ($1, $2, $3, $4::date, 'morning', 'scheduled', $5, $6)
+		 RETURNING id`,
+		unitID, studentID, stayID, yesterday.Format("2006-01-02"), yesterdayYear, yesterdayWeek,
+	).Scan(&requestID); err != nil {
+		t.Fatalf("insert request: %v", err)
+	}
+
+	insertShift := func(operatorID int64, date time.Time, status string) int64 {
+		t.Helper()
+		var id int64
+		if err := pool.QueryRow(ctx,
+			`INSERT INTO cleaning_shifts
+			     (operator_id, supervisor_id, campus_id, shift_date, start_time, end_time,
+			      status, residence_id, block)
+			 VALUES ($1, 1, $2, $3::date, '08:00', '12:00', $4, $5, 'morning')
+			 RETURNING id`,
+			operatorID, campusID, date.Format("2006-01-02"), status, residenceID,
+		).Scan(&id); err != nil {
+			t.Fatalf("insert shift: %v", err)
+		}
+		return id
+	}
+	insertTask := func(shiftID int64, status string, cleaningRequestID *int64) int64 {
+		t.Helper()
+		var id int64
+		if err := pool.QueryRow(ctx,
+			`INSERT INTO cleaning_tasks
+			     (shift_id, dorm_unit_id, cleaning_request_id, task_order, status, block)
+			 VALUES ($1, $2, $3, 1, $4, 'morning')
+			 RETURNING id`,
+			shiftID, unitID, cleaningRequestID, status,
+		).Scan(&id); err != nil {
+			t.Fatalf("insert task: %v", err)
+		}
+		return id
+	}
+
+	yesterdayShift := insertShift((suffix+1)%1_000_000_000, yesterday, "planned")
+	insertTask(yesterdayShift, "pending", &requestID)
+	insertTask(yesterdayShift, "in_progress", nil)
+
+	completedShift := insertShift((suffix+2)%1_000_000_000, yesterday, "completed")
+	doneTask := insertTask(completedShift, "done", nil)
+
+	todayShift := insertShift((suffix+3)%1_000_000_000, today, "planned")
+	todayTask := insertTask(todayShift, "pending", nil)
+
+	futureShift := insertShift((suffix+4)%1_000_000_000, tomorrow, "planned")
+	futureTask := insertTask(futureShift, "pending", nil)
+
+	shiftIDs := []int64{yesterdayShift, completedShift, todayShift, futureShift}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM cleaning_tasks WHERE shift_id = ANY($1)`, shiftIDs)
+		_, _ = pool.Exec(ctx, `DELETE FROM cleaning_shifts WHERE id = ANY($1)`, shiftIDs)
+		_, _ = pool.Exec(ctx, `DELETE FROM cleaning_requests WHERE id = $1`, requestID)
+		_, _ = pool.Exec(ctx, `DELETE FROM stays WHERE id = $1`, stayID)
+		_, _ = pool.Exec(ctx, `DELETE FROM dorm_units WHERE id = $1`, unitID)
+		_, _ = pool.Exec(ctx, `DELETE FROM floors WHERE id = $1`, floorID)
+		_, _ = pool.Exec(ctx, `DELETE FROM buildings WHERE id = $1`, buildingID)
+		_, _ = pool.Exec(ctx, `DELETE FROM residences WHERE id = $1`, residenceID)
+		_, _ = pool.Exec(ctx, `DELETE FROM campuses WHERE id = $1`, campusID)
+	})
+
+	assertStatus := func(query string, id int64, want string) {
+		t.Helper()
+		var got string
+		if err := pool.QueryRow(ctx, query, id).Scan(&got); err != nil {
+			t.Fatalf("read status: %v", err)
+		}
+		if got != want {
+			t.Fatalf("status = %q, want %q", got, want)
+		}
+	}
+
+	repo := NewCleaningRepository(pool)
+
+	summary, err := repo.CloseStaleShifts(ctx, yesterday)
+	if err != nil {
+		t.Fatalf("CloseStaleShifts(yesterday): %v", err)
+	}
+	// The closer is global, so a populated development database may contain
+	// other stale shifts: assert at least our rows were handled.
+	if summary.Shifts < 1 || summary.Tasks < 2 || summary.Requests < 1 {
+		t.Fatalf("summary = %+v, want at least shifts=1 tasks=2 requests=1", summary)
+	}
+
+	assertStatus(`SELECT status::text FROM cleaning_shifts WHERE id = $1`,
+		yesterdayShift, model.CleaningShiftStatusCancelled)
+	assertStatus(`SELECT status::text FROM cleaning_shifts WHERE id = $1`,
+		completedShift, model.CleaningShiftStatusCompleted)
+	assertStatus(`SELECT status::text FROM cleaning_shifts WHERE id = $1`,
+		todayShift, model.CleaningShiftStatusPlanned)
+	assertStatus(`SELECT status::text FROM cleaning_shifts WHERE id = $1`,
+		futureShift, model.CleaningShiftStatusPlanned)
+
+	var skipped int
+	if err := pool.QueryRow(ctx,
+		`SELECT count(*) FROM cleaning_tasks
+		  WHERE shift_id = $1 AND status::text = 'skipped'`,
+		yesterdayShift,
+	).Scan(&skipped); err != nil {
+		t.Fatalf("count skipped tasks: %v", err)
+	}
+	if skipped != 2 {
+		t.Fatalf("skipped tasks = %d, want 2", skipped)
+	}
+	assertStatus(`SELECT status::text FROM cleaning_tasks WHERE id = $1`, doneTask, model.CleaningTaskStatusDone)
+	assertStatus(`SELECT status::text FROM cleaning_tasks WHERE id = $1`, todayTask, model.CleaningTaskStatusPending)
+	assertStatus(`SELECT status::text FROM cleaning_tasks WHERE id = $1`, futureTask, model.CleaningTaskStatusPending)
+	assertStatus(`SELECT status::text FROM cleaning_requests WHERE id = $1`,
+		requestID, model.CleaningRequestStatusCancelled)
+
+	var lastCleaned *time.Time
+	if err := pool.QueryRow(ctx,
+		`SELECT last_cleaned_at FROM dorm_units WHERE id = $1`, unitID,
+	).Scan(&lastCleaned); err != nil {
+		t.Fatalf("read last_cleaned_at: %v", err)
+	}
+	if lastCleaned != nil {
+		t.Fatalf("last_cleaned_at = %v, want nil", lastCleaned)
+	}
+
+	summary, err = repo.CloseStaleShifts(ctx, today)
+	if err != nil {
+		t.Fatalf("CloseStaleShifts(today): %v", err)
+	}
+	if summary.Shifts < 1 || summary.Tasks < 1 {
+		t.Fatalf("today summary = %+v, want at least shifts=1 tasks=1", summary)
+	}
+	assertStatus(`SELECT status::text FROM cleaning_shifts WHERE id = $1`,
+		todayShift, model.CleaningShiftStatusCancelled)
+	assertStatus(`SELECT status::text FROM cleaning_tasks WHERE id = $1`,
+		todayTask, model.CleaningTaskStatusSkipped)
+	assertStatus(`SELECT status::text FROM cleaning_shifts WHERE id = $1`,
+		futureShift, model.CleaningShiftStatusPlanned)
+	assertStatus(`SELECT status::text FROM cleaning_tasks WHERE id = $1`,
+		futureTask, model.CleaningTaskStatusPending)
+
+	summary, err = repo.CloseStaleShifts(ctx, today)
+	if err != nil {
+		t.Fatalf("CloseStaleShifts(today) again: %v", err)
+	}
+	if summary != (CloseSummary{}) {
+		t.Fatalf("second close summary = %+v, want zero", summary)
 	}
 }

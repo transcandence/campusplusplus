@@ -166,7 +166,7 @@ components:
 
     ShiftStatus:
       type: string
-      enum: [planned, in_progress, completed]
+      enum: [planned, in_progress, completed, cancelled]
 
     CleaningShift:
       type: object
