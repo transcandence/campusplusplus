@@ -1,83 +1,100 @@
-# Health Checks and Status Page Work So Far
+# Health Checks and Status Page Work
 
-I used this branch to make the app's health signals clearer and to connect them
-to the existing Compose setup. This note is a record of what is implemented in
-the branch so far; it is not the overall module plan.
+This document records the health endpoint and status page implementation in this
+branch.
 
 ## Health endpoints
 
-I put the common HTTP probe behavior in `platform/go/health`. It uses Go's
-standard library, so the shared package does not depend on Gin or pgx. Both
-identity and housing pass their existing database pool into the shared
-readiness handler.
+The shared HTTP probe behavior lives in `platform/go/health`. It uses Go's
+standard library, so the package does not depend on Gin or pgx. Identity and
+housing pass their existing database pool into the shared readiness handler.
 
-- **`/livez`** is process-only. It returns `200` with `{"status":"ok"}` and
-  does not call Postgres.
+- **`/livez`** is process-only. It returns `200` with `{"status":"ok"}` and does
+  not call Postgres.
 - **`/readyz`** pings Postgres with a 1.5-second request timeout. It returns
   `200` when the database responds, or `503` with a minimal
-  `{"status":"degraded","database":"unavailable"}` response when it does
-  not. The database error itself is not exposed.
+  `{"status":"degraded","database":"unavailable"}` response when it does not.
+  The database error itself is not exposed.
 - **`/healthz`** remains an alias for `/livez` on identity and housing. Housing's
-  existing contract endpoint, `/housing/healthz`, is still registered as before.
+  existing contract endpoint, `/housing/healthz`, is unchanged.
 
 The health routes are registered separately from the generated business API
-routes. That keeps the probes independent of the user-status middleware added
-to the authenticated API routes when I merged `dev`.
+routes. That keeps the probes independent of the user-status middleware on the
+authenticated API routes.
 
 ## Gateway behavior
 
-The gateway has local `/livez` and `/healthz` endpoints. I deliberately did not
-add a gateway `/readyz`: the status page can check identity and housing
-readiness directly, and a gateway aggregate would duplicate that information.
+The gateway has local `/livez` and `/healthz` endpoints. It does not have a
+`/readyz` endpoint; the status page checks identity and housing readiness
+directly.
+
 The local health handlers are registered on the HTTP mux ahead of the proxy
-catch-all, so they don't depend on a working upstream or gateway JWT. After the
-merge, the proxy routes are declarative in `api-gateway/config/routes.yaml` and
-the rate limiter wraps the proxy; the local health handlers stay outside both.
-
-## Circuit-breaker coordination
-
-A peer is implementing the gateway circuit breaker. We agreed that its
-upstream health checks should call identity and housing directly, using the
-Compose service names—not route through the gateway or through the breaker
-itself.
-
-- If a service's `/livez` cannot be reached, its process is stopped or
-  unreachable.
-- If `/livez` returns `200` but `/readyz` returns `503`, the process is alive
-  but its database is unavailable.
-- Successful direct probes can be used by the breaker to test recovery. These
-  health probes should not be counted as ordinary failed API requests.
-
-I chose Uptime Kuma as the separate status-page monitor: it can show each
-service directly, while the breaker protects requests passing through the
-gateway. The Uptime Kuma service has not been added to Compose in the changes
-recorded here. The gateway itself has no aggregate readiness endpoint.
+catch-all. They do not require a working upstream or a gateway JWT.
 
 ## Compose health behavior
 
-I restored and merged the Compose health changes with the additions from `dev`:
-
 - Gateway and housing use `/livez` healthchecks and `restart: unless-stopped`.
-- Frontend checks its existing `/` page; its 60-second `start_period` gives the
+- Frontend checks its existing `/` page. Its 60-second `start_period` gives the
   Next.js development server time to compile. It also restarts unless stopped.
-- Gateway waits for identity and housing to report healthy. Housing waits for
-  its migration and identity. Nginx waits for the gateway to be healthy.
-- I kept the merged `housing-seed` service and the `frontend`/`all` profiles.
-- I restored the original cAdvisor mount at `/var/lib/docker/`.
+- Gateway waits for identity and housing to report healthy.
+- Housing waits for its migration and identity.
+- Nginx waits for the gateway to be healthy.
 
-These Compose healthchecks and dependency conditions describe container health
-and initial startup order. They do not automatically stop gateway traffic if a
-dependency fails later; that's the circuit breaker's job. Uptime Kuma is kept
-as a separate service-status view and is not part of these Compose changes yet.
+These healthchecks and dependency conditions describe container health and
+initial startup order. They do not stop gateway traffic when a dependency fails
+later.
 
-## Validation and an integration note
+## Gatus status page
 
-The Go test suites for `platform/go`, identity, housing, and the gateway passed.
-`docker compose config -q` also passed for the Compose configuration. I have not
-recorded a live outage-and-recovery run here.
+The status page is Gatus, configured entirely from YAML. It needs no admin
+account or provisioning container.
 
-One issue remains in the merged Postgres initialization SQL:
-`infra/compose/initdb/01-databases.sql` contains
-`'${POSTGRES_EXPORTER_PASSWORD}'`. PostgreSQL runs that file through `psql`; it
-does not expand the shell variable inside the SQL string. So this line should
-not be taken as proof that the exporter password is correctly provisioned.
+The Compose file has one `gatus` service:
+
+- `ghcr.io/twin/gatus:v5.38.0` on `127.0.0.1:3002` (container port `8080`).
+- `infra/compose/gatus/config.yaml` is mounted read-only at
+  `/config/config.yaml`.
+- History is stored in SQLite at `/data/data.db` inside the `gatus_data` volume.
+- The dashboard is at `http://localhost:3002/`.
+
+The config checks:
+
+- Identity readiness: `http://identity:8080/readyz`
+- Housing readiness: `http://housing:8080/readyz`
+- API Gateway liveness: `http://api-gateway:8080/livez`
+- Frontend: `http://frontend:3000/`
+
+Readiness checks assert HTTP `200`, `[BODY].status == ok`,
+`[BODY].database == ok`, and a response time under 1500 ms. Gatus also exposes
+`/metrics` because `metrics: true` is set in the config.
+
+To change the monitored services, edit `config.yaml` and restart Gatus.
+
+To bring up the full stack, use the `all` profile:
+
+```sh
+docker compose -f infra/compose/docker-compose.yml --profile all up -d --build
+```
+
+## Verification
+
+The direct endpoints return `200` on a running stack:
+
+```text
+identity /readyz  -> 200
+housing /readyz   -> 200
+gateway /livez    -> 200
+frontend /        -> 200
+```
+
+Gatus reports all four checks as successful:
+
+```text
+Identity readiness: success=true status=200
+Housing readiness: success=true status=200
+API Gateway liveness: success=true status=200
+Frontend: success=true status=200
+```
+
+The dashboard returns `200`, and the status API is available at
+`http://localhost:3002/api/v1/endpoints/statuses`.
