@@ -297,12 +297,6 @@
   color: var(--color-text-primary);
 }
 
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .editButton,
 .cancelButton,
 .saveButton {
