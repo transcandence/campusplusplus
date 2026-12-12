@@ -64,19 +64,41 @@ func GenerateAccessToken(
 
 // VerifyAccessToken parses and validates an RS256 access token with the public key.
 func VerifyAccessToken(tokenString string, publicKey *rsa.PublicKey) (*Claims, error) {
-	token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(token *jwt.Token) (interface{}, error) {
-		if _, ok := token.Method.(*jwt.SigningMethodRSA); !ok {
-			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
-		}
-		return publicKey, nil
-	})
+	if publicKey == nil {
+		return nil, errors.New("public key is nil")
+	}
+
+	token, err := jwt.ParseWithClaims(
+		tokenString,
+		&Claims{},
+		func(token *jwt.Token) (interface{}, error) {
+			if token.Method != jwt.SigningMethodRS256 {
+				return nil, fmt.Errorf(
+					"unexpected signing method: %v",
+					token.Header["alg"],
+				)
+			}
+
+			return publicKey, nil
+		},
+		jwt.WithValidMethods([]string{"RS256"}),
+		jwt.WithExpirationRequired(),
+		jwt.WithIssuer("campus-identity"),
+		jwt.WithAudience("campus-api"),
+	)
 	if err != nil {
 		return nil, fmt.Errorf("parsing token: %w", err)
 	}
-
 	claims, ok := token.Claims.(*Claims)
 	if !ok || !token.Valid {
 		return nil, errors.New("invalid token claims")
+	}
+	audience, err := claims.GetAudience()
+	if err != nil {
+		return nil, fmt.Errorf("getting token audience: %w", err)
+	}
+	if len(audience) != 1 || audience[0] != "campus-api" {
+		return nil, errors.New("invalid token audience")
 	}
 	return claims, nil
 }
