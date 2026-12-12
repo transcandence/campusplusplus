@@ -221,16 +221,21 @@ func (r *EmailVerificationRepository) ReplacePendingStudentRegistration(
 }
 
 func enforceVerificationRateLimits(ctx context.Context, tx pgx.Tx, userID int64, cooldown time.Duration, dailyCap int) error {
+	cooldownSeconds := int64(cooldown.Seconds())
+	if cooldownSeconds < 1 {
+		cooldownSeconds = 1
+	}
+
 	const cooldownQ = `
 		SELECT EXISTS (
 			SELECT 1
 			FROM email_verification_tokens
 			WHERE user_id = $1
-			  AND created_at > NOW() - $2::interval
+			  AND created_at > NOW() - ($2 * INTERVAL '1 second')
 		)
 	`
 	var inCooldown bool
-	if err := tx.QueryRow(ctx, cooldownQ, userID, cooldown.String()).Scan(&inCooldown); err != nil {
+	if err := tx.QueryRow(ctx, cooldownQ, userID, cooldownSeconds).Scan(&inCooldown); err != nil {
 		return fmt.Errorf("check verification cooldown: %w", err)
 	}
 	if inCooldown {
