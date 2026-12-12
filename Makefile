@@ -95,7 +95,7 @@ BUF            ?= buf
 .DELETE_ON_ERROR:
 
 .PHONY: help env env-check secrets secrets-check secrets-clean \
-        build up down logs ps shell restart run \
+        build up down logs ps shell restart run backup restore \
         test \
         gen \
         lint audit \
@@ -211,6 +211,14 @@ run: ## Run one-off command (s=<compose-service> cmd="..." [profile=...])
 	@test -n "$(s)" || { echo "s is required (compose service name)"; exit 1; }
 	@test -n "$(strip $(cmd))" || { echo "cmd is required (e.g. cmd=\"echo hi\")"; exit 1; }
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) run --rm $(s) $(cmd)
+
+backup: ## Run a one-off database backup into the backup_data volume
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile backup run --rm --build backup /usr/local/bin/backup.sh
+
+restore: ## Restore a database from a dump in backup_data (FILE=... DB=campus_identity|campus_housing)
+	@test -n "$(FILE)" || { echo "FILE is required (e.g. FILE=campus_identity_20261212T144722Z.dump)"; exit 1; }
+	@test -n "$(DB)" || { echo "DB is required (campus_identity or campus_housing)"; exit 1; }
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile backup run --rm backup /usr/local/bin/restore.sh "$(FILE)" "$(DB)"
 
 
 ##@ Testing

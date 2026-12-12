@@ -55,6 +55,7 @@ services:
     depends_on:
       identity-migrate:
         condition: service_completed_successfully
+    restart: unless-stopped
     healthcheck:
       test:
         [
@@ -220,7 +221,7 @@ services:
       - .env
     ports:
       - "${POSTGRES_PORT}:5432"
-    profiles: [infra, gateway, identity, housing, all]
+    profiles: [infra, gateway, identity, housing, backup, all]
     networks:
       - app_net
     volumes:
@@ -232,6 +233,27 @@ services:
       timeout: 3s
       retries: 10
       start_period: 30s
+
+  backup:
+    build:
+      context: ../backup
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGPORT: "5432"
+    volumes:
+      - backup_data:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    profiles: [backup, all]
+    networks:
+      - app_net
 
   nginx:
     build:
@@ -276,6 +298,19 @@ services:
       timeout: 5s
       retries: 5
       start_period: 60s
+    networks:
+      - app_net
+
+  gatus:
+    image: ghcr.io/twin/gatus:v5.38.0
+    container_name: campus-gatus
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3002:8080"
+    volumes:
+      - ./gatus/config.yaml:/config/config.yaml:ro
+      - gatus_data:/data
+    profiles: [monitoring, all]
     networks:
       - app_net
 
@@ -375,6 +410,8 @@ volumes:
   postgres_data:
   prometheus_data:
   grafana_data:
+  gatus_data:
+  backup_data:
   frontend_root_modules:
   frontend_modules:
   frontend_next_cache:
