@@ -30,6 +30,14 @@ type seedUser struct {
 
 func strPtr(s string) *string { return &s }
 
+// seedGender alternates male/female so both residence policies are exercised.
+func seedGender(i int) string {
+	if i%2 == 0 {
+		return "female"
+	}
+	return "male"
+}
+
 func envInt(key string, fallback int) int {
 	v := os.Getenv(key)
 	if v == "" {
@@ -141,28 +149,28 @@ func run() error {
 		{
 			FirstName: "Admin", LastName: "System",
 			Email: "admin@campus.ma", Phone: "+212600000003",
-			Affiliation: "um6p", Role: "admin", Gender: "other",
+			Affiliation: "um6p", Role: "admin", Gender: "male",
 			Password: "Admin@123456",
 		},
 		{
 			FirstName: "Housing", LastName: "Manager",
 			Email: "manager@campus.ma", Phone: "+212600000004",
 			Affiliation: "um6p", Role: "worker",
-			WorkerRole: strPtr("housing_manager"), Gender: "other",
+			WorkerRole: strPtr("housing_manager"), Gender: "female",
 			Password: "Manager@123456",
 		},
 		{
 			FirstName: "Housekeeper", LastName: "Supervisor",
 			Email: "supervisor@campus.ma", Phone: "+212600000005",
 			Affiliation: "um6p", Role: "worker",
-			WorkerRole: strPtr("housekeeper_supervisor"), Gender: "other",
+			WorkerRole: strPtr("housekeeper_supervisor"), Gender: "female",
 			Password: "Supervisor@123456",
 		},
 		{
 			FirstName: "Ahmed", LastName: "Sefrioui",
 			Email: "housing@campus.ma", Phone: "+212600000006",
 			Affiliation: "um6p", Role: "worker",
-			WorkerRole: strPtr("housing_operator"), Gender: "other",
+			WorkerRole: strPtr("housing_operator"), Gender: "male",
 			Password: "housing@123456",
 		},
 	}
@@ -300,7 +308,7 @@ func run() error {
 				Phone:       fmt.Sprintf("+212700%06d", i),
 				Affiliation: "1337",
 				Role:        "student",
-				Gender:      "other",
+				Gender:      seedGender(i),
 				Password:    "Student@123456",
 			}
 			if _, err := upsert(u, studentHash); err != nil {
@@ -337,7 +345,7 @@ func run() error {
 				Affiliation: "um6p",
 				Role:        "worker",
 				WorkerRole:  strPtr("housekeeper_operator"),
-				Gender:      "other",
+				Gender:      seedGender(i),
 				Password:    "Operator@123456",
 			}
 			if _, err := upsert(u, operatorHash); err != nil {

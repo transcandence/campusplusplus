@@ -9,7 +9,6 @@ import {
   LockKeyhole,
   Eye,
   EyeOff,
-  IdCard,
   UsersRound,
   ChevronDown,
   Check,
@@ -42,7 +41,7 @@ type RegisterPayload = {
   userType: "student";
   email: string;
   phone?: string;
-  gender?: "male" | "female" | "other";
+  gender?: "male" | "female";
   subtypeAttributes?: {
     affiliation: Affiliation;
   };
@@ -424,7 +423,6 @@ export default function RegisterForm() {
             options={[
               { value: "male", label: "Male" },
               { value: "female", label: "Female" },
-              { value: "other", label: "Other" },
             ]}
           />
         </div>

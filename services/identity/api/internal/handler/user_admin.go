@@ -217,7 +217,7 @@ func (h *AuthHandler) CreateUser(c *gin.Context) {
 	}
 	if req.Gender != nil {
 		if !validGender(string(*req.Gender)) {
-			respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "Gender must be one of: male, female, other")
+			respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "Gender must be one of: male, female")
 			return
 		}
 		g := string(*req.Gender)
@@ -348,7 +348,7 @@ func (h *AuthHandler) buildUpdateInput(c *gin.Context, req AdminUpdateUserReques
 		input.GenderSet = true
 		if req.Gender != nil {
 			if !validGender(string(*req.Gender)) {
-				return input, errors.New("gender must be one of: male, female, other")
+				return input, errors.New("gender must be one of: male, female")
 			}
 			g := string(*req.Gender)
 			input.Gender = &g

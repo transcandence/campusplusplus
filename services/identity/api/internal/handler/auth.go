@@ -153,7 +153,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	if req.Gender != nil {
 		g := string(*req.Gender)
 		if !validGender(g) {
-			respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "Gender must be one of: male, female, other")
+			respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "Gender must be one of: male, female")
 			return
 		}
 		genderStr = &g
@@ -409,7 +409,7 @@ func (h *AuthHandler) UpdateMe(c *gin.Context) {
 	if req.Gender != nil {
 		gender := string(*req.Gender)
 		if !validGender(gender) {
-			respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "Gender must be one of: male, female, other")
+			respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "Gender must be one of: male, female")
 			return
 		}
 		input.Gender = &gender

@@ -46,6 +46,7 @@ func (e CleaningRequestStatus) Valid() bool {
 
 // Defines values for CleaningShiftStatus.
 const (
+	CleaningShiftStatusCancelled  CleaningShiftStatus = "cancelled"
 	CleaningShiftStatusCompleted  CleaningShiftStatus = "completed"
 	CleaningShiftStatusInProgress CleaningShiftStatus = "in_progress"
 	CleaningShiftStatusPlanned    CleaningShiftStatus = "planned"
@@ -54,6 +55,8 @@ const (
 // Valid indicates whether the value is a known member of the CleaningShiftStatus enum.
 func (e CleaningShiftStatus) Valid() bool {
 	switch e {
+	case CleaningShiftStatusCancelled:
+		return true
 	case CleaningShiftStatusCompleted:
 		return true
 	case CleaningShiftStatusInProgress:

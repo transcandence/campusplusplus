@@ -98,8 +98,8 @@
                 return;
             }
             
-            if (user.gender !== "male" && user.gender !== "female" && user.gender !== "other") {
-                setError("Unknown student gender. Please contact the housing administrator.");
+            if (user.gender !== "male" && user.gender !== "female") {
+                setError("This student's gender is not supported for housing. Please contact the housing administrator.");
                 return;
             }
             
@@ -125,16 +125,11 @@
         setError("");
 
         const data = await housingApi.listResidences();
-        if (student.gender === "other") {
-            setFilteredResidences(data);
-        }
-        else{
         const policy = student.gender === "male" ? "male_only" : "female_only";
 
         setFilteredResidences(
             data.filter((residence) => residence.genderPolicy === policy),
         );
-        } 
         }
     catch (error) {
         setError(getApiErrorMessage(error, "Failed to load residences."),);
