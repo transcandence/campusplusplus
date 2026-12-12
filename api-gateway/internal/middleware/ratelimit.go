@@ -14,7 +14,7 @@ const (
 	defaultRefillRate = 10.0
 
 	bucketIdTimeout = 10 * time.Minute
-	cleanupInterval   = 1 * time.Minute
+	cleanupInterval = 1 * time.Minute
 )
 
 type bucket struct {
@@ -134,7 +134,9 @@ func writeProblem429(w http.ResponseWriter, r *http.Request, retryAfter time.Dur
 
 func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if isPublicRoute(r.Method, r.URL.Path) {
+		// Partner traffic has its own per-key bucket in PartnerAuth and does
+		// not carry X-Campus-Id, so it must not be limited by campus here.
+		if isPublicRoute(r.Method, r.URL.Path) || isPartnerPath(r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}
