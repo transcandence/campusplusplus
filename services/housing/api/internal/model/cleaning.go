@@ -109,6 +109,7 @@ const (
 	CleaningShiftStatusPlanned    = "planned"
 	CleaningShiftStatusInProgress = "in_progress"
 	CleaningShiftStatusCompleted  = "completed"
+	CleaningShiftStatusCancelled  = "cancelled"
 
 	CleaningTaskStatusPending    = "pending"
 	CleaningTaskStatusInProgress = "in_progress"

@@ -41,6 +41,42 @@ func TestNextCutoff(t *testing.T) {
 	}
 }
 
+func TestNextCloseCutoff(t *testing.T) {
+	cases := []struct {
+		name string
+		now  time.Time
+		want time.Time
+	}{
+		{
+			name: "before close",
+			now:  time.Date(2026, time.December, 9, 19, 54, 0, 0, time.UTC),
+			want: time.Date(2026, time.December, 9, 19, 55, 0, 0, time.UTC),
+		},
+		{
+			name: "exactly close",
+			now:  time.Date(2026, time.December, 9, 19, 55, 0, 0, time.UTC),
+			want: time.Date(2026, time.December, 10, 19, 55, 0, 0, time.UTC),
+		},
+		{
+			name: "after close",
+			now:  time.Date(2026, time.December, 9, 19, 55, 1, 0, time.UTC),
+			want: time.Date(2026, time.December, 10, 19, 55, 0, 0, time.UTC),
+		},
+		{
+			name: "midday",
+			now:  time.Date(2026, time.December, 9, 12, 0, 0, 0, time.UTC),
+			want: time.Date(2026, time.December, 9, 19, 55, 0, 0, time.UTC),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := nextCloseCutoff(tc.now, time.UTC); !got.Equal(tc.want) {
+				t.Fatalf("nextCloseCutoff = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestCatchUpCutoff(t *testing.T) {
 	today := time.Date(2026, time.December, 9, 7, 0, 0, 0, time.UTC)
 
