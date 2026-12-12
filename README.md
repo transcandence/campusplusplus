@@ -26,11 +26,27 @@
 Scheduler commands:
 
 ```bash
-make scheduler-dry-run
-make scheduler-write SUPERVISOR_ID=<identity-user-id>
-make scheduler-daemon SUPERVISOR_ID=<identity-user-id>
-make seed-assignments
+make scheduler mode=dry
+make scheduler mode=write SUPERVISOR_ID=<identity-user-id>
+make scheduler mode=daemon SUPERVISOR_ID=<identity-user-id>
+make seed service=assignments
 ```
+
+Demo mode (one-hour defence; the algorithm is unchanged, only the calendar is
+compressed):
+
+```bash
+make demo-up                 # book for today + allow Sunday (demo-only)
+make demo-student            # prepare the clickable student flow
+make demo-schedule           # write today's plan from pending requests
+make demo N=1000             # seed 1000 requests, accept/reject + auto-assign
+                             # also writes the verbose plan to plan.txt
+make demo-reset              # remove demo rows and today's plan
+make test-7day               # prove the rolling 7-day rule
+```
+
+See `docs/demo-mode.md` for the demo-mode rationale and `demo.md` for the
+complete step-by-step test procedure.
 
 See `docs/housing-cleaning-request.md` for the full API/lifecycle and
 `docs/algo2_vs_doc.md` for the gaps versus the original specification.

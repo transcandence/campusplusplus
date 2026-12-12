@@ -169,4 +169,7 @@ type PlanInput struct {
 	Residences []ResidenceInput
 	Requests   []RequestInput
 	NMax       int
+	// AllowSunday lifts the common-only Sunday rule. It is used by demo mode
+	// only; production keeps the default (false).
+	AllowSunday bool
 }

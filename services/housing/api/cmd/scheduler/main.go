@@ -19,10 +19,12 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/signal"
 	"sort"
+	"strings"
 	"syscall"
 	"time"
 	_ "time/tzdata"
@@ -68,6 +70,7 @@ func run() error {
 	closeStale := flag.Bool("close", false, "cancel shifts through today and exit")
 	daemon := flag.Bool("daemon", false, "run every day at 07:00 (plan) and 19:55 (close stale shifts)")
 	verbose := flag.Bool("verbose", false, "print every shift with its ordered tasks (dry-run only)")
+	planFile := flag.String("plan-file", "", "write the verbose plan (all shifts and tasks) to this file")
 	flag.Parse()
 
 	if (*write || *daemon) && *supervisor <= 0 {
@@ -119,7 +122,7 @@ func run() error {
 	}
 
 	if *daemon {
-		return daemonLoop(ctx, repo, *campus, *nmax, *supervisor, loc)
+		return daemonLoop(ctx, repo, *campus, *nmax, *supervisor, loc, *planFile)
 	}
 
 	date, err := resolveDate(*dateFlag, loc)
@@ -128,7 +131,7 @@ func run() error {
 	}
 
 	if *write {
-		summary, err := runOnce(ctx, repo, *campus, date, *nmax, *supervisor)
+		summary, err := runOnce(ctx, repo, *campus, date, *nmax, *supervisor, *planFile)
 		if err != nil {
 			return err
 		}
@@ -141,11 +144,19 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	printPlan(date, *campus, input, scheduler.BuildPlan(input), *verbose)
+	plan := scheduler.BuildPlan(input)
+	printPlan(date, *campus, input, plan, *verbose)
+	if *planFile != "" {
+		if err := writePlanFile(*planFile, date, *campus, input, plan); err != nil {
+			return fmt.Errorf("writing plan file %s: %w", *planFile, err)
+		}
+	}
 	return nil
 }
 
-// runOnce loads the input, builds the plan and writes it.
+// runOnce loads the input, builds the plan and writes it. When planFile is
+// set, the verbose plan (every shift and ordered task) is written to that file
+// after a successful database write, so the file and the database agree.
 func runOnce(
 	ctx context.Context,
 	repo *repository.CleaningRepository,
@@ -153,12 +164,25 @@ func runOnce(
 	date time.Time,
 	nmax int,
 	supervisorID int64,
+	planFile string,
 ) (repository.WriteSummary, error) {
 	input, err := loadInput(ctx, repo, campus, date, nmax)
 	if err != nil {
 		return repository.WriteSummary{}, err
 	}
-	return repo.WritePlan(ctx, date, scheduler.BuildPlan(input), supervisorID)
+	plan := scheduler.BuildPlan(input)
+	summary, err := repo.WritePlan(ctx, date, plan, supervisorID)
+	if err != nil {
+		return summary, err
+	}
+	if planFile != "" {
+		if err := writePlanFile(planFile, date, campus, input, plan); err != nil {
+			// The plan is already committed; a report file must not fail the
+			// run. Log it so the operator can fix the path.
+			log.Printf("scheduler: could not write plan file %s: %v", planFile, err)
+		}
+	}
+	return summary, nil
 }
 
 func loadInput(
@@ -192,6 +216,7 @@ func loadInput(
 		return scheduler.PlanInput{}, err
 	}
 	input.NMax = operatorDays
+	input.AllowSunday = platformconfig.GetenvBool("DEMO_ALLOW_SUNDAY", false)
 	return input, nil
 }
 
@@ -225,12 +250,13 @@ func runWithRetry(
 	date time.Time,
 	nmax int,
 	supervisorID int64,
+	planFile string,
 ) (repository.WriteSummary, error) {
 	var lastErr error
 	delay := retryDelay
 
 	for attempt := 1; attempt <= runAttempts; attempt++ {
-		summary, err := runOnce(ctx, repo, campus, date, nmax, supervisorID)
+		summary, err := runOnce(ctx, repo, campus, date, nmax, supervisorID, planFile)
 		if err == nil {
 			return summary, nil
 		}
@@ -266,12 +292,13 @@ func daemonLoop(
 	nmax int,
 	supervisorID int64,
 	loc *time.Location,
+	planFile string,
 ) error {
 	// A restart shortly after the cutoff must not skip today's plan. WritePlan
 	// is idempotent, so a redundant attempt is harmless and logs a conflict.
 	if cutoff, ok := catchUpCutoff(time.Now().In(loc), loc); ok {
 		log.Printf("scheduler: catch-up run for %s", cutoff.Format("2006-01-02"))
-		summary, err := runWithRetry(ctx, repo, campus, cutoff, nmax, supervisorID)
+		summary, err := runWithRetry(ctx, repo, campus, cutoff, nmax, supervisorID, planFile)
 		if err != nil {
 			log.Printf("scheduler: catch-up for %s failed: %v", cutoff.Format("2006-01-02"), err)
 		} else {
@@ -325,7 +352,7 @@ func daemonLoop(
 		case <-time.After(time.Until(planAt)):
 		}
 
-		summary, err := runWithRetry(ctx, repo, campus, planAt, nmax, supervisorID)
+		summary, err := runWithRetry(ctx, repo, campus, planAt, nmax, supervisorID, planFile)
 		if err != nil {
 			log.Printf("scheduler: run for %s failed after %d attempts: %v",
 				planAt.Format("2006-01-02"), runAttempts, err)
@@ -415,6 +442,13 @@ func resolveDate(value string, loc *time.Location) (time.Time, error) {
 }
 
 func printPlan(date time.Time, campus string, input scheduler.PlanInput, plan scheduler.Plan, verbose bool) {
+	printPlanTo(os.Stdout, date, campus, input, plan, verbose)
+}
+
+// printPlanTo writes the human-readable plan to w. The dry-run prints it to
+// stdout; --plan-file writes the same verbose output to disk after a successful
+// database write.
+func printPlanTo(w io.Writer, date time.Time, campus string, input scheduler.PlanInput, plan scheduler.Plan, verbose bool) {
 	commonPlaced := 0
 	fillMinutes := 0
 	travelMinutes := 0
@@ -437,13 +471,13 @@ func printPlan(date time.Time, campus string, input scheduler.PlanInput, plan sc
 		}
 	}
 
-	fmt.Printf("Plan for %s (campus %s)\n", date.Format("2006-01-02"), campus)
-	fmt.Printf("  residences      : %d\n", len(input.Residences))
-	fmt.Printf("  requests        : %d\n", len(input.Requests))
-	fmt.Printf("  operator-days   : %d\n", input.NMax)
-	fmt.Printf("  shifts          : %d\n", len(plan.Shifts))
-	fmt.Printf("  accepted        : %d\n", len(plan.Accepted))
-	fmt.Printf("  rejected        : %d\n", len(plan.Rejected))
+	fmt.Fprintf(w, "Plan for %s (campus %s)\n", date.Format("2006-01-02"), campus)
+	fmt.Fprintf(w, "  residences      : %d\n", len(input.Residences))
+	fmt.Fprintf(w, "  requests        : %d\n", len(input.Requests))
+	fmt.Fprintf(w, "  operator-days   : %d\n", input.NMax)
+	fmt.Fprintf(w, "  shifts          : %d\n", len(plan.Shifts))
+	fmt.Fprintf(w, "  accepted        : %d\n", len(plan.Accepted))
+	fmt.Fprintf(w, "  rejected        : %d\n", len(plan.Rejected))
 	if len(plan.Rejected) > 0 {
 		byReason := make(map[string]int)
 		for _, id := range plan.Rejected {
@@ -459,18 +493,18 @@ func printPlan(date time.Time, campus string, input scheduler.PlanInput, plan sc
 		}
 		sort.Strings(reasons)
 		for _, reason := range reasons {
-			fmt.Printf("    %-12s: %d\n", reason, byReason[reason])
+			fmt.Fprintf(w, "    %-12s: %d\n", reason, byReason[reason])
 		}
 	}
-	fmt.Printf("  common placed   : %d / %d\n", commonPlaced, commonTotal)
-	fmt.Printf("  task minutes    : %d\n", fillMinutes)
-	fmt.Printf("  travel minutes  : %d\n", travelMinutes)
+	fmt.Fprintf(w, "  common placed   : %d / %d\n", commonPlaced, commonTotal)
+	fmt.Fprintf(w, "  task minutes    : %d\n", fillMinutes)
+	fmt.Fprintf(w, "  travel minutes  : %d\n", travelMinutes)
 	if len(plan.OverBudget) > 0 {
-		fmt.Printf("  WARNING         : over operator budget for residences %v\n", plan.OverBudget)
+		fmt.Fprintf(w, "  WARNING         : over operator budget for residences %v\n", plan.OverBudget)
 	}
 
 	pairs, singles := scheduler.PairShifts(plan.Shifts)
-	fmt.Printf("  global pairing  : %d pairs + %d half-days = %d operators\n",
+	fmt.Fprintf(w, "  global pairing  : %d pairs + %d half-days = %d operators\n",
 		len(pairs), len(singles), len(pairs)+len(singles))
 
 	counts := make(map[int64][2]int)
@@ -489,24 +523,24 @@ func printPlan(date time.Time, campus string, input scheduler.PlanInput, plan sc
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 
-	fmt.Println("  shifts per residence (morning/afternoon):")
+	fmt.Fprintln(w, "  shifts per residence (morning/afternoon):")
 	for _, id := range ids {
 		c := counts[id]
-		fmt.Printf("    residence %d: %d / %d\n", id, c[0], c[1])
+		fmt.Fprintf(w, "    residence %d: %d / %d\n", id, c[0], c[1])
 	}
 
 	if !verbose {
 		return
 	}
-	printShifts(plan.Shifts)
+	printShiftsTo(w, plan.Shifts)
 }
 
-// printShifts prints every half-day shift with its ordered task list, so a
+// printShiftsTo prints every half-day shift with its ordered task list, so a
 // dry-run shows exactly what each operator does. Shifts are sorted by
 // residence, block (morning first) and operator slot for a stable output.
-func printShifts(shifts []*scheduler.Shift) {
+func printShiftsTo(w io.Writer, shifts []*scheduler.Shift) {
 	if len(shifts) == 0 {
-		fmt.Println("  detailed shifts  : none")
+		fmt.Fprintln(w, "  detailed shifts  : none")
 		return
 	}
 
@@ -523,9 +557,9 @@ func printShifts(shifts []*scheduler.Shift) {
 		return a.OperatorSlot < b.OperatorSlot
 	})
 
-	fmt.Println("  detailed shifts (task order within each half-day):")
+	fmt.Fprintln(w, "  detailed shifts (task order within each half-day):")
 	for _, s := range sorted {
-		fmt.Printf("    residence %d %-9s slot %-2d | fill %d/%d, travel %d | %d task(s)\n",
+		fmt.Fprintf(w, "    residence %d %-9s slot %-2d | fill %d/%d, travel %d | %d task(s)\n",
 			s.Residence, s.Block, s.OperatorSlot,
 			s.Fill(), scheduler.ShiftCapacity, s.Travel(), len(s.Tasks))
 		for i, t := range s.Tasks {
@@ -533,8 +567,15 @@ func printShifts(shifts []*scheduler.Shift) {
 			if !t.IsCommon() {
 				kind = fmt.Sprintf("living req=%d", *t.RequestID)
 			}
-			fmt.Printf("      %2d. %-14s %-8s %2d min  (%s)\n",
+			fmt.Fprintf(w, "      %2d. %-14s %-8s %2d min  (%s)\n",
 				i+1, t.UnitCode, t.UnitType, t.Duration, kind)
 		}
 	}
+}
+
+// writePlanFile writes the exact verbose plan that was just committed.
+func writePlanFile(path string, date time.Time, campus string, input scheduler.PlanInput, plan scheduler.Plan) error {
+	var b strings.Builder
+	printPlanTo(&b, date, campus, input, plan, true)
+	return os.WriteFile(path, []byte(b.String()), 0o644)
 }

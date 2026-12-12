@@ -56,14 +56,32 @@ export default function CleaningRequestPage() {
                 break;
 
             case 409:
-                setError(
-                    "You already have a cleaning request for your unit this week, or your stay doesn't allow a new booking."
-                );
+                if (err.code === "cleaning_too_soon") {
+                    setError(
+                        "This unit was cleaned less than 7 days ago. It becomes bookable again 7 days after its last cleaning."
+                    );
+                } else if (err.code === "cleaning_already_requested") {
+                    setError("This unit already has a live cleaning request.");
+                } else {
+                    setError(
+                        "You already have a cleaning request for your unit this week, or your stay doesn't allow a new booking."
+                    );
+                }
                 break;
 
-            case 422:
-                 setError("You need an active stay to book a cleaning request. Please contact the administration.");
-                break;
+            case 422: {
+                 const validationCode = err.validationErrors?.[0]?.code;
+                 if (validationCode === "outside_booking_window") {
+                     setError("Cleaning requests are only accepted between 20:00 and 23:59.");
+                 } else if (validationCode === "sunday_no_living") {
+                     setError("Living units cannot be booked on Sunday (common areas only).");
+                 } else if (validationCode === "not_tomorrow") {
+                     setError("The cleaning must be booked for tomorrow.");
+                 } else {
+                     setError("You need an active stay to book a cleaning request. Please contact the administration.");
+                 }
+                 break;
+            }
             default:
                 setError("Unable to submit your cleaning request. Please try again.");
                 break;

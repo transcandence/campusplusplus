@@ -103,7 +103,7 @@ func newPlanContext(input PlanInput) *planContext {
 		evalCache:              make(map[residenceEvalKey]residenceEval),
 	}
 
-	sunday := input.Date.Weekday() == time.Sunday
+	sunday := input.Date.Weekday() == time.Sunday && !input.AllowSunday
 	for _, res := range input.Residences {
 		c.resIDs = append(c.resIDs, res.ID)
 		for _, u := range res.Units {

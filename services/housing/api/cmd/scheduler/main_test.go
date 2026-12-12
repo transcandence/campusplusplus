@@ -1,9 +1,85 @@
 package main
 
 import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/transcandence/campusplusplus/services/housing/api/internal/scheduler"
 )
+
+// demoPlanInput is a minimal feasible plan: one common corridor, one operator.
+func demoPlanInput() scheduler.PlanInput {
+	return scheduler.PlanInput{
+		Date: time.Date(2026, time.December, 9, 0, 0, 0, 0, time.UTC),
+		Residences: []scheduler.ResidenceInput{{
+			ID: 1,
+			Units: []scheduler.UnitInput{{
+				ID:       10,
+				Code:     "1A0-CORR",
+				Building: "A",
+				Floor:    0,
+				Type:     scheduler.UnitCorridor,
+			}},
+		}},
+		NMax: 1,
+	}
+}
+
+func TestPrintPlanToIncludesDetailedShiftsWhenVerbose(t *testing.T) {
+	input := demoPlanInput()
+	plan := scheduler.BuildPlan(input)
+
+	var buf bytes.Buffer
+	printPlanTo(&buf, input.Date, "rabat", input, plan, true)
+	out := buf.String()
+
+	for _, want := range []string{
+		"Plan for 2026-12-09 (campus rabat)",
+		"detailed shifts",
+		"1A0-CORR",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("plan output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestPrintPlanToOmitsDetailedShiftsWhenNotVerbose(t *testing.T) {
+	input := demoPlanInput()
+	plan := scheduler.BuildPlan(input)
+
+	var buf bytes.Buffer
+	printPlanTo(&buf, input.Date, "rabat", input, plan, false)
+
+	if strings.Contains(buf.String(), "detailed shifts") {
+		t.Fatalf("non-verbose output unexpectedly contains detailed shifts:\n%s", buf.String())
+	}
+}
+
+func TestWritePlanFile(t *testing.T) {
+	input := demoPlanInput()
+	plan := scheduler.BuildPlan(input)
+	path := filepath.Join(t.TempDir(), "plan.txt")
+
+	if err := writePlanFile(path, input.Date, "rabat", input, plan); err != nil {
+		t.Fatalf("writePlanFile: %v", err)
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read plan file: %v", err)
+	}
+	out := string(data)
+	for _, want := range []string{"Plan for 2026-12-09", "detailed shifts", "1A0-CORR"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("plan file missing %q:\n%s", want, out)
+		}
+	}
+}
 
 func TestNextCutoff(t *testing.T) {
 	cases := []struct {

@@ -61,6 +61,20 @@ func GetenvInt(key string, fallback int) int {
 	return n
 }
 
+// GetenvBool parses the environment variable named key as a bool. Returns
+// fallback if the variable is unset, empty, or not a valid bool.
+func GetenvBool(key string, fallback bool) bool {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return fallback
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return fallback
+	}
+	return b
+}
+
 // GetenvDuration parses the environment variable named key as a duration.
 // Returns fallback if the variable is unset or empty. Returns an error if
 // the value is set but not a valid duration.

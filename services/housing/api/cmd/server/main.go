@@ -82,7 +82,11 @@ func run() error {
 
 	stayService := service.NewStays(stayRepo, inventoryRepo, identityClient, loc)
 	inventoryService := service.NewInventory(inventoryRepo)
-	cleaningService := service.NewCleaningService(cleaningRepo, identityClient, loc)
+	cleaningService := service.NewCleaningService(cleaningRepo, identityClient, loc,
+		service.WithDemoRules(cfg.DemoBookForToday, cfg.DemoAllowSunday))
+	if cfg.DemoBookForToday {
+		log.Printf("WARNING: demo cleaning rules enabled (book_for_today=true, allow_sunday=%t)", cfg.DemoAllowSunday)
+	}
 
 	h := handler.NewHousingHandler(cleaningService, stayService, inventoryService)
 
