@@ -85,7 +85,10 @@ func run() error {
 
 	userRepo := repository.NewUserRepository(dbPool)
 	sessionRepo := repository.NewSessionRepository(dbPool)
+	partnerOperatorRepo := repository.NewPartnerOperatorRepository(dbPool)
 	partnerKeyRepo := repository.NewPartnerKeyRepository(dbPool)
+
+	partnerService := service.NewPartnerService(partnerOperatorRepo)
 	authService := service.NewAuthService(
 		userRepo,
 		sessionRepo,
@@ -95,11 +98,14 @@ func run() error {
 		cfg.MaxActiveSessions,
 	)
 
-	authHandler := handler.NewAuthHandler(authService, partnerKeyRepo, publicKey, cfg.CookieSecure, cfg.JWTRefreshTTL)
-
-	partnerOperatorRepo := repository.NewPartnerOperatorRepository(dbPool)
-	partnerService := service.NewPartnerService(partnerOperatorRepo)
 	partnerHandler := handler.NewPartnerHandler(partnerService)
+	authHandler := handler.NewAuthHandler(
+		authService,
+		partnerKeyRepo,
+		publicKey,
+		cfg.CookieSecure,
+		cfg.JWTRefreshTTL)
+
 	if cfg.Env == "prod" {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -114,10 +120,6 @@ func run() error {
 	registerHealthRoutes(router, dbPool)
 	router.GET("/metrics", gin.WrapH(promhttp.Handler()))
 
-	// Routes under /identity/internal/* are protected by the apiKey/internalApiToken
-	// security scheme declared in the OpenAPI spec: the generated handler wrapper
-	// sets InternalApiTokenScopes and InternalApiTokenMiddleware enforces X-Internal-Api-Token.
-	// Do not register internal routes without that middleware.
 	handler.RegisterHandlersWithOptions(router, authHandler, handler.GinServerOptions{
 		BaseURL: "",
 		Middlewares: []handler.MiddlewareFunc{
@@ -128,8 +130,6 @@ func run() error {
 		ErrorHandler: handler.CustomErrorHandler,
 	})
 
-	// Public partner surface: the gateway authenticates the partner key and
-	// injects X-Partner-* headers, so no bearer/internal middleware here.
 	partner.RegisterHandlersWithOptions(router, partnerHandler, partner.GinServerOptions{
 		BaseURL:      "",
 		Middlewares:  nil,
@@ -138,6 +138,7 @@ func run() error {
 
 	router.NoRoute(httpmw.NoRouteHandler())
 	router.NoMethod(httpmw.NoMethodHandler(router))
+
 	httpLis, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
 		return fmt.Errorf("listening on %s: %w", cfg.HTTPAddr, err)
