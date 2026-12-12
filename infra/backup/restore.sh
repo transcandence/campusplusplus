@@ -23,7 +23,6 @@ case "$DB" in
         ;;
 esac
 
-# Accept either a path inside the volume or a bare file name.
 if [ ! -f "$FILE" ]; then
     FILE="$BACKUP_DIR/$FILE"
 fi
@@ -34,14 +33,12 @@ fi
 
 export PGPASSWORD
 
-# Prevent a backup and a restore from running at the same time.
 exec 9>"$BACKUP_DIR/.backup.lock"
 if ! flock -n 9; then
     echo "a backup or restore is already running; try again later" >&2
     exit 1
 fi
 
-# Validate the custom-format archive before dropping the live database.
 if ! pg_restore --list "$FILE" >/dev/null; then
     echo "not a valid pg_dump custom-format archive: $FILE" >&2
     exit 1
