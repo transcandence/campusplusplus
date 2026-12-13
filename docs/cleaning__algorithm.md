@@ -189,6 +189,17 @@ Moves are scored lexicographically:
 
 This replaces the specification's "move one operator, first come first served" rule: the search is demand-driven and bounded, and it moves half-days rather than whole operators. On the real campus layout the search accepts **+75 requests** over the plain alpha allocation (908 → 983 on the 5 740-unit layout).
 
+#### Targeted surplus reallocation (phase 2)
+
+When the plan still has `no_capacity` rejections after the 40-move search, a second, targeted phase (`reallocateSurplus`) moves half-days from residences that have **no rejected request** and spare half-days to residences that still have rejected requests.
+
+- It is a repair phase: the alpha allocation and the 40-move search are unchanged.
+- A donor must keep enough half-days for its mandatory common areas and must not lose one of its own accepted requests.
+- A move is kept only if it increases the number of accepted living requests (or, at equal accepted, reduces under-filled shifts).
+- It is bounded by `2 × NMax` moves; `plan.txt` reports `phase2 moves` and `no_capacity: before → after`.
+
+On a deliberately concentrated demo (500 apartments in R1–R4) the phase moved 36 half-days and reduced `no_capacity` from 280 to 145. On the normal spread layout it does not run because no `no_capacity` remains.
+
 ### 4.5 Batch queue (implemented; replaces live admission)
 
 The original design admitted requests live from 20:00 to 07:00 and kept a separate waiting list with FCFS moves. The shipped system is a **batch at the 07:00 cutoff**:

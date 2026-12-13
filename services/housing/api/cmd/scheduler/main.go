@@ -448,6 +448,15 @@ func printPlan(date time.Time, campus string, input scheduler.PlanInput, plan sc
 // printPlanTo writes the human-readable plan to w. The dry-run prints it to
 // stdout; --plan-file writes the same verbose output to disk after a successful
 // database write.
+// formatRatio renders part/total as a one-decimal percentage, or n/a when the
+// denominator is zero.
+func formatRatio(part, total int) string {
+	if total == 0 {
+		return "n/a"
+	}
+	return fmt.Sprintf("%.1f%%", float64(part)/float64(total)*100)
+}
+
 func printPlanTo(w io.Writer, date time.Time, campus string, input scheduler.PlanInput, plan scheduler.Plan, verbose bool) {
 	commonPlaced := 0
 	fillMinutes := 0
@@ -459,6 +468,43 @@ func printPlanTo(w io.Writer, date time.Time, campus string, input scheduler.Pla
 			if t.IsCommon() {
 				commonPlaced++
 			}
+		}
+	}
+
+	commonMorning, commonAfternoon := 0, 0
+	for _, s := range plan.Shifts {
+		for _, t := range s.Tasks {
+			if !t.IsCommon() {
+				continue
+			}
+			switch s.Block {
+			case scheduler.BlockMorning:
+				commonMorning++
+			case scheduler.BlockAfternoon:
+				commonAfternoon++
+			}
+		}
+	}
+
+	requestMorning, requestAfternoon := 0, 0
+	requestBlocks := make(map[int64]scheduler.Block, len(input.Requests))
+	for _, req := range input.Requests {
+		requestBlocks[req.RequestID] = req.Block
+		switch req.Block {
+		case scheduler.BlockMorning:
+			requestMorning++
+		case scheduler.BlockAfternoon:
+			requestAfternoon++
+		}
+	}
+
+	rejectedMorning, rejectedAfternoon := 0, 0
+	for _, id := range plan.Rejected {
+		switch requestBlocks[id] {
+		case scheduler.BlockMorning:
+			rejectedMorning++
+		case scheduler.BlockAfternoon:
+			rejectedAfternoon++
 		}
 	}
 
@@ -496,7 +542,27 @@ func printPlanTo(w io.Writer, date time.Time, campus string, input scheduler.Pla
 			fmt.Fprintf(w, "    %-12s: %d\n", reason, byReason[reason])
 		}
 	}
+	if plan.NoCapacityBefore > 0 {
+		capNote := ""
+		if plan.Phase2CapReached {
+			capNote = " (cap reached)"
+		}
+		fmt.Fprintf(w, "  phase2 moves    : %d%s\n", plan.Phase2Moves, capNote)
+		fmt.Fprintf(w, "  no_capacity     : %d -> %d\n", plan.NoCapacityBefore, len(plan.NoCapacity))
+	}
 	fmt.Fprintf(w, "  common placed   : %d / %d\n", commonPlaced, commonTotal)
+	fmt.Fprintf(w, "  slot demand     : morning %d/%d (%s) | afternoon %d/%d (%s)\n",
+		requestMorning, len(input.Requests), formatRatio(requestMorning, len(input.Requests)),
+		requestAfternoon, len(input.Requests), formatRatio(requestAfternoon, len(input.Requests)))
+	fmt.Fprintf(w, "  common by block : morning %d/%d (%s) | afternoon %d/%d (%s)\n",
+		commonMorning, commonPlaced, formatRatio(commonMorning, commonPlaced),
+		commonAfternoon, commonPlaced, formatRatio(commonAfternoon, commonPlaced))
+	fmt.Fprintf(w, "  rejected by slot: morning %d/%d (%s) | afternoon %d/%d (%s)\n",
+		rejectedMorning, len(plan.Rejected), formatRatio(rejectedMorning, len(plan.Rejected)),
+		rejectedAfternoon, len(plan.Rejected), formatRatio(rejectedAfternoon, len(plan.Rejected)))
+	fmt.Fprintf(w, "  reject rate     : morning %d/%d (%s) | afternoon %d/%d (%s)\n",
+		rejectedMorning, requestMorning, formatRatio(rejectedMorning, requestMorning),
+		rejectedAfternoon, requestAfternoon, formatRatio(rejectedAfternoon, requestAfternoon))
 	fmt.Fprintf(w, "  task minutes    : %d\n", fillMinutes)
 	fmt.Fprintf(w, "  travel minutes  : %d\n", travelMinutes)
 	if len(plan.OverBudget) > 0 {
@@ -504,8 +570,35 @@ func printPlanTo(w io.Writer, date time.Time, campus string, input scheduler.Pla
 	}
 
 	pairs, singles := scheduler.PairShifts(plan.Shifts)
-	fmt.Fprintf(w, "  global pairing  : %d pairs + %d half-days = %d operators\n",
-		len(pairs), len(singles), len(pairs)+len(singles))
+
+	shiftsMorning, shiftsAfternoon := 0, 0
+	for _, s := range plan.Shifts {
+		switch s.Block {
+		case scheduler.BlockMorning:
+			shiftsMorning++
+		case scheduler.BlockAfternoon:
+			shiftsAfternoon++
+		}
+	}
+
+	singleMorning, singleAfternoon := 0, 0
+	for _, s := range singles {
+		switch s.Block {
+		case scheduler.BlockMorning:
+			singleMorning++
+		case scheduler.BlockAfternoon:
+			singleAfternoon++
+		}
+	}
+
+	fmt.Fprintf(w, "  shifts by block : morning %d/%d (%s) | afternoon %d/%d (%s)\n",
+		shiftsMorning, len(plan.Shifts), formatRatio(shiftsMorning, len(plan.Shifts)),
+		shiftsAfternoon, len(plan.Shifts), formatRatio(shiftsAfternoon, len(plan.Shifts)))
+	fmt.Fprintf(w, "  pairs           : %d\n", len(pairs))
+	fmt.Fprintf(w, "  singles         : %d (morning %d / afternoon %d)\n",
+		len(singles), singleMorning, singleAfternoon)
+	fmt.Fprintf(w, "  operators       : %d (%d full-day + %d half-day)\n",
+		len(pairs)+len(singles), len(pairs), len(singles))
 
 	counts := make(map[int64][2]int)
 	for _, s := range plan.Shifts {

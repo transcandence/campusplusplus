@@ -19,6 +19,7 @@
 #
 # Variables:
 #   N=1000            number of requests; 0 means "all eligible living units"
+#   DISTRIBUTION=spread  spread (round-robin per residence) or concentrated
 #   CAMPUS=rabat      campus code
 #   DEMO_DATE=today   Africa/Casablanca date
 #   DEMO_STUDENT_EMAIL=student1@campus.ma
@@ -40,6 +41,8 @@ IDENTITY_API="${DEMO_IDENTITY_URL:-http://localhost:4040}"
 
 CAMPUS="${CAMPUS:-rabat}"
 N="${N:-0}"
+DISTRIBUTION="${DISTRIBUTION:-spread}"
+SLOT_RATIO="${SLOT_RATIO:-50/50}"
 PLAN_DATE="${DEMO_DATE:-$(TZ=Africa/Casablanca date +%F)}"
 
 # Synthetic students live in a range that cannot collide with identity ids.
@@ -144,6 +147,70 @@ WHERE du.unit_type IN ('room', 'apart')
 SQL
 }
 
+# candidates_sql returns the unit-selection query for the requested
+# distribution. "spread" round-robins one unit per residence at a time so the
+# demo demand follows the campus layout; "concentrated" keeps the historical
+# ORDER BY id LIMIT N behaviour (all requests land in the first residences).
+candidates_sql() {
+  case "$DISTRIBUTION" in
+    concentrated)
+      cat <<SQL
+SELECT du.id
+FROM dorm_units du
+WHERE du.unit_type IN ('room', 'apart')
+  AND NOT EXISTS (
+    SELECT 1 FROM stays s
+     WHERE s.dorm_unit_id = du.id
+       AND s.status IN ('planned', 'active')
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM cleaning_requests cr
+     WHERE cr.dorm_unit_id = du.id
+       AND cr.year = extract(isoyear from '$PLAN_DATE'::date)::int
+       AND cr.iso_week = extract(week from '$PLAN_DATE'::date)::int
+       AND cr.status <> 'cancelled'
+  )
+ORDER BY du.id
+LIMIT $N
+SQL
+      ;;
+    spread)
+      cat <<SQL
+SELECT id
+FROM (
+  SELECT du.id,
+         b.residence_id,
+         row_number() OVER (
+           PARTITION BY b.residence_id
+           ORDER BY du.id
+         ) AS rank_in_residence
+  FROM dorm_units du
+  JOIN floors f ON f.id = du.floor_id
+  JOIN buildings b ON b.id = f.building_id
+  WHERE du.unit_type IN ('room', 'apart')
+    AND NOT EXISTS (
+      SELECT 1 FROM stays s
+       WHERE s.dorm_unit_id = du.id
+         AND s.status IN ('planned', 'active')
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM cleaning_requests cr
+       WHERE cr.dorm_unit_id = du.id
+         AND cr.year = extract(isoyear from '$PLAN_DATE'::date)::int
+         AND cr.iso_week = extract(week from '$PLAN_DATE'::date)::int
+         AND cr.status <> 'cancelled'
+    )
+) eligible
+ORDER BY rank_in_residence, residence_id
+LIMIT $N
+SQL
+      ;;
+    *)
+      fail "unknown DISTRIBUTION '$DISTRIBUTION' (allowed: spread|concentrated)"
+      ;;
+  esac
+}
+
 seed_demo() {
   local available
   available="$(psql_housing -c "$(eligible_units_sql)")"
@@ -158,30 +225,15 @@ seed_demo() {
   fi
   [[ "$N" -gt 0 ]] || fail "no eligible living unit (active stays / live requests everywhere)"
 
-  log "Seeding $N pending requests for $PLAN_DATE (${available} eligible units)"
+  local candidates created
+  candidates="$(candidates_sql)"
+  log "Seeding $N pending requests for $PLAN_DATE (${available} eligible units, distribution=$DISTRIBUTION, slot_ratio=$SLOT_RATIO)"
 
-  local created
   created="$(
     psql_housing <<SQL
 BEGIN;
 WITH candidates AS (
-  SELECT du.id
-  FROM dorm_units du
-  WHERE du.unit_type IN ('room', 'apart')
-    AND NOT EXISTS (
-      SELECT 1 FROM stays s
-       WHERE s.dorm_unit_id = du.id
-         AND s.status IN ('planned', 'active')
-    )
-    AND NOT EXISTS (
-      SELECT 1 FROM cleaning_requests cr
-       WHERE cr.dorm_unit_id = du.id
-         AND cr.year = extract(isoyear from '$PLAN_DATE'::date)::int
-         AND cr.iso_week = extract(week from '$PLAN_DATE'::date)::int
-         AND cr.status <> 'cancelled'
-    )
-  ORDER BY du.id
-  LIMIT $N
+$candidates
 ),
 reset_units AS (
   UPDATE dorm_units du
@@ -206,7 +258,7 @@ inserted_requests AS (
       (dorm_unit_id, student_id, stay_id, scheduled_date, slot, status, year, iso_week)
   SELECT dorm_unit_id, student_id, id,
          '$PLAN_DATE'::date,
-         CASE WHEN student_id % 2 = 0
+         CASE WHEN (student_id % 100) < $MORNING_PERCENT
               THEN 'morning'::cleaning_slot
               ELSE 'afternoon'::cleaning_slot
          END,
@@ -430,6 +482,30 @@ print_summary() {
       printf '  %-12s %s\n' "$status" "$count"
     done
 
+  echo "Slot ratio:"
+  echo "  requested : $SLOT_RATIO (morning/afternoon)"
+  local m_acc=0 m_tot=0 a_acc=0 a_tot=0
+  while IFS='|' read -r slot accepted total; do
+    case "$slot" in
+      morning) m_acc="$accepted"; m_tot="$total" ;;
+      afternoon) a_acc="$accepted"; a_tot="$total" ;;
+    esac
+  done < <(psql_housing -c "
+    SELECT slot,
+           count(*) FILTER (WHERE status = 'scheduled') AS accepted,
+           count(*) AS total
+    FROM cleaning_requests
+    WHERE student_id >= $DEMO_BASE
+      AND student_id < $DEMO_BASE + $DEMO_RANGE
+      AND scheduled_date = '$PLAN_DATE'::date
+    GROUP BY slot
+    ORDER BY slot;")
+  local m_pct a_pct
+  m_pct="$(LC_ALL=C awk -v a="$m_acc" -v t="$m_tot" 'BEGIN { if (t > 0) printf "%.1f", a/t*100; else printf "0.0" }')"
+  a_pct="$(LC_ALL=C awk -v a="$a_acc" -v t="$a_tot" 'BEGIN { if (t > 0) printf "%.1f", a/t*100; else printf "0.0" }')"
+  printf '  accepted  : morning %s/%s (%s%%) | afternoon %s/%s (%s%%)\n' \
+    "$m_acc" "$m_tot" "$m_pct" "$a_acc" "$a_tot" "$a_pct"
+
   echo "Plan:"
   psql_housing -c "
     SELECT
@@ -439,7 +515,7 @@ print_summary() {
         JOIN cleaning_shifts s ON s.id = t.shift_id
         WHERE s.shift_date = '$PLAN_DATE'::date AND s.campus_id = $CAMPUS_ID) AS tasks;" |
     while IFS='|' read -r shifts tasks; do
-      printf '  %s half-day shifts, %s tasks\n' "$shifts" "$tasks"
+      printf '  %s half-day shifts, %s tasks (distribution=%s)\n' "$shifts" "$tasks" "$DISTRIBUTION"
     done
 
   echo "Top operators:"
@@ -482,6 +558,21 @@ print_summary() {
 
 main() {
   cd "$ROOT"
+
+  case "$DISTRIBUTION" in
+    spread|concentrated) ;;
+    *) fail "unknown DISTRIBUTION '$DISTRIBUTION' (allowed: spread|concentrated)" ;;
+  esac
+
+  [[ "$SLOT_RATIO" == *"/"* ]] || fail "SLOT_RATIO must look like 50/50 (morning/afternoon)"
+  MORNING_PERCENT="${SLOT_RATIO%%/*}"
+  AFTERNOON_PERCENT="${SLOT_RATIO##*/}"
+  [[ "$MORNING_PERCENT" =~ ^[0-9]+$ ]] || fail "SLOT_RATIO morning part is not an integer: '$MORNING_PERCENT'"
+  [[ "$AFTERNOON_PERCENT" =~ ^[0-9]+$ ]] || fail "SLOT_RATIO afternoon part is not an integer: '$AFTERNOON_PERCENT'"
+  if (( MORNING_PERCENT + AFTERNOON_PERCENT != 100 )); then
+    fail "SLOT_RATIO must sum to 100 (got $MORNING_PERCENT/$AFTERNOON_PERCENT)"
+  fi
+
   resolve_ids
 
   case "$MODE" in

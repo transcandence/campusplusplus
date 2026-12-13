@@ -132,10 +132,36 @@ N=20 make demo
 `N` contrôle le nombre de demandes :
 
 ```bash
-make demo N=1000     # 1000 demandes
+make demo N=1000     # 1000 demandes, réparties (spread)
 make demo N=250      # volume plus léger
 make demo N=0        # toutes les unités éligibles (peut être long)
+
+# Mode concentré : toutes les demandes dans les premières résidences (R1–R4).
+# Utile pour démontrer no_capacity et la réallocation du surplus.
+make demo N=500 DISTRIBUTION=concentrated
+
+# Ratio matin/après-midi de la demande (défaut 50/50).
+make demo N=500 DISTRIBUTION=concentrated SLOT_RATIO=50/50
+make demo N=500 DISTRIBUTION=concentrated SLOT_RATIO=70/30
+make demo N=500 DISTRIBUTION=concentrated SLOT_RATIO=30/70
 ```
+
+`SLOT_RATIO` contrôle le ratio **demandé** matin/après-midi. Le script affiche
+le ratio accepté correspondant, et `plan.txt` ajoute une ligne `slot demand`.
+
+`DISTRIBUTION` vaut `spread` par défaut. En mode `spread`, les unités sont
+prises en round-robin par résidence ; en mode `concentrated`, le script garde
+l'ancien `ORDER BY du.id LIMIT N`, qui concentre les demandes dans R1–R4.
+
+Résultats mesurés avec `N=500 DISTRIBUTION=concentrated` :
+
+| `SLOT_RATIO` | Accepté matin | Accepté après-midi | Total |
+|---|---:|---:|---:|
+| `50/50` | 226 / 250 (90,4 %) | 230 / 250 (92,0 %) | 456 |
+| `70/30` | 329 / 350 (94,0 %) | 135 / 150 (90,0 %) | 464 |
+| `30/70` | 131 / 150 (87,3 %) | 317 / 350 (90,6 %) | 448 |
+
+Le ratio accepté suit bien le ratio demandé.
 
 Le script :
 
@@ -181,7 +207,14 @@ On y trouve :
 - l'en-tête : date, campus, résidences, demandes, operator-days ;
 - shifts, accepted/rejected et raisons ;
 - common areas placées, minutes de tâches et de trajet ;
-- pairing global ;
+- `slot demand` : répartition des demandes matin / après-midi ;
+- `common by block` : répartition des communes matin / après-midi ;
+- `rejected by slot` : part des rejets dans chaque bloc ;
+- `reject rate` : rejetés / demandes du slot ;
+- `shifts by block` : total des shifts matin / après-midi ;
+- `pairs` : nombre d'opérateurs full-day (matin + après-midi) ;
+- `singles` : demi-journées non appairées, avec leur bloc ;
+- `operators` : total opérateurs = full-day + half-day ;
 - **tous les shifts** triés par résidence / bloc / slot ;
 - pour chaque shift, **toutes les tâches dans l'ordre** : code d'unité, type,
   durée, common ou `living req=...`.
@@ -197,6 +230,55 @@ Exemple :
 ```
 
 Le fichier est ignoré par git (`.gitignore`).
+
+### 4.2.1 Réallocation du surplus (phase 2)
+
+Quand le plan initial laisse des `no_capacity`, le scheduler lance une phase
+ciblée : il déplace des demi-journées **inutilisées** d'une résidence sans
+rejet vers une résidence qui a encore des rejets.
+
+`plan.txt` affiche le résultat :
+
+```text
+  rejected        : 150
+    no_capacity   : 145
+  phase2 moves    : 36
+  no_capacity     : 280 -> 145
+```
+
+- `phase2 moves` = nombre de demi-journées déplacées ;
+- `no_capacity : 280 -> 145` = avant / après la phase 2 ;
+- `(cap reached)` apparaît si la borne de sécurité a été atteinte.
+
+`plan.txt` donne aussi la répartition par bloc :
+
+```text
+  slot demand     : morning 250/500 (50.0%) | afternoon 250/500 (50.0%)
+  common by block : morning 398/820 (48.5%) | afternoon 422/820 (51.5%)
+  rejected by slot: morning 24/44 (54.5%) | afternoon 20/44 (45.5%)
+  reject rate     : morning 24/250 (9.6%) | afternoon 20/250 (8.0%)
+  shifts by block : morning 109/217 (50.2%) | afternoon 108/217 (49.8%)
+  pairs           : 108
+  singles         : 1 (morning 1 / afternoon 0)
+  operators       : 109 (108 full-day + 1 half-day)
+```
+
+- `common by block` : part des zones communes nettoyées le matin / l'après-midi ;
+- `rejected by slot` : part des rejets qui concernent le matin / l'après-midi ;
+- `reject rate` : taux de rejet par slot (rejetés / demandes du slot).
+
+Exemple mesuré avec `N=500 DISTRIBUTION=concentrated` :
+
+| Métrique | Valeur |
+|---|---:|
+| Demandes | 500 |
+| `no_capacity` avant C | 280 |
+| `phase2 moves` | 36 |
+| `no_capacity` après C | 145 |
+| accepted après C | 350 |
+
+En mode `spread`, il n'y a pratiquement plus de `no_capacity`, donc la phase 2
+ne s'exécute pas (aucune ligne `phase2` dans `plan.txt`).
 
 ### 4.3 Vérifier en base
 

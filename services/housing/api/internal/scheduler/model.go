@@ -133,6 +133,15 @@ type Plan struct {
 	// their operator-day budget. A plan with an entry here is not writable:
 	// it would need more operators than the campus has.
 	OverBudget []int64
+	// NoCapacityBefore is the number of no_capacity rejections before the
+	// targeted surplus-reallocation phase. Zero when the phase was not needed.
+	NoCapacityBefore int
+	// Phase2Moves is the number of half-days moved from a residence with no
+	// rejected request to a residence that still had rejected requests.
+	Phase2Moves int
+	// Phase2CapReached reports whether the targeted phase stopped at its
+	// safety cap instead of reaching a local optimum.
+	Phase2CapReached bool
 }
 
 // UnitInput is one spatial unit exposed to the scheduler.

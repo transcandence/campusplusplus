@@ -81,6 +81,92 @@ func TestWritePlanFile(t *testing.T) {
 	}
 }
 
+func TestPrintPlanToIncludesCommonBlockRatios(t *testing.T) {
+	input := demoPlanInput()
+	plan := scheduler.BuildPlan(input)
+
+	var buf bytes.Buffer
+	printPlanTo(&buf, input.Date, "rabat", input, plan, false)
+	out := buf.String()
+
+	for _, want := range []string{
+		"common by block",
+		"morning 1/1 (100.0%)",
+		"afternoon 0/1 (0.0%)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("plan output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestPrintPlanToIncludesRejectedBlockRatios(t *testing.T) {
+	input := scheduler.PlanInput{
+		Date: time.Date(2026, time.December, 9, 0, 0, 0, 0, time.UTC),
+		Residences: []scheduler.ResidenceInput{{
+			ID: 1,
+			Units: []scheduler.UnitInput{
+				{ID: 1, Code: "1A0-1", Building: "A", Floor: 0, Type: scheduler.UnitRoom},
+				{ID: 2, Code: "1A0-2", Building: "A", Floor: 0, Type: scheduler.UnitRoom},
+			},
+		}},
+		Requests: []scheduler.RequestInput{
+			{RequestID: 1, UnitID: 1, Block: scheduler.BlockMorning},
+			{RequestID: 2, UnitID: 2, Block: scheduler.BlockAfternoon},
+		},
+		NMax: 0,
+	}
+	plan := scheduler.BuildPlan(input)
+
+	var buf bytes.Buffer
+	printPlanTo(&buf, input.Date, "rabat", input, plan, false)
+	out := buf.String()
+
+	for _, want := range []string{
+		"slot demand",
+		"morning 1/2 (50.0%)",
+		"afternoon 1/2 (50.0%)",
+		"rejected by slot",
+		"morning 1/2 (50.0%)",
+		"afternoon 1/2 (50.0%)",
+		"reject rate",
+		"morning 1/1 (100.0%)",
+		"afternoon 1/1 (100.0%)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("plan output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestPrintPlanToIncludesPairingBreakdown(t *testing.T) {
+	input := scheduler.PlanInput{
+		Date: time.Date(2026, time.December, 9, 0, 0, 0, 0, time.UTC),
+		NMax: 1,
+	}
+	plan := scheduler.Plan{
+		Shifts: []*scheduler.Shift{
+			{Block: scheduler.BlockMorning, Residence: 1, OperatorSlot: 1},
+			{Block: scheduler.BlockAfternoon, Residence: 1, OperatorSlot: 1},
+		},
+	}
+
+	var buf bytes.Buffer
+	printPlanTo(&buf, input.Date, "rabat", input, plan, false)
+	out := buf.String()
+
+	for _, want := range []string{
+		"shifts by block : morning 1/2 (50.0%) | afternoon 1/2 (50.0%)",
+		"pairs           : 1",
+		"singles         : 0 (morning 0 / afternoon 0)",
+		"operators       : 1 (1 full-day + 0 half-day)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("plan output missing %q:\n%s", want, out)
+		}
+	}
+}
+
 func TestNextCutoff(t *testing.T) {
 	cases := []struct {
 		name string

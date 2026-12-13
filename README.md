@@ -41,6 +41,8 @@ make demo-student            # prepare the clickable student flow
 make demo-schedule           # write today's plan from pending requests
 make demo N=1000             # seed 1000 requests, accept/reject + auto-assign
                              # also writes the verbose plan to plan.txt
+make demo N=500 DISTRIBUTION=concentrated  # R1-R4, to show no_capacity
+make demo N=500 SLOT_RATIO=70/30           # skewed morning/afternoon demand
 make demo-reset              # remove demo rows and today's plan
 make test-7day               # prove the rolling 7-day rule
 ```

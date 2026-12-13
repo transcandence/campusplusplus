@@ -73,6 +73,8 @@ NMAX            ?= 0
 DEMO_COMPOSE_FILE ?= infra/compose/docker-compose.demo.yml
 DEMO_CAMPUS       ?= rabat
 N                 ?= 0
+DISTRIBUTION      ?= spread
+SLOT_RATIO        ?= 50/50
 
 # Identity's DSN, needed by the housing seeds to resolve partner ids (they read
 # partner_companies/users from the identity database, exactly as compose wires
@@ -253,16 +255,16 @@ e2e-housing: ## Run the real HTTP cleaning flow against the running stack
 	@bash tools/e2e/cleaning.sh
 
 demo: ## Seed N live cleaning requests for today and write the plan (N=0 -> all units)
-	@N=$(N) CAMPUS=$(DEMO_CAMPUS) bash tools/demo/demo.sh seed
+	@N=$(N) CAMPUS=$(DEMO_CAMPUS) DISTRIBUTION=$(DISTRIBUTION) SLOT_RATIO=$(SLOT_RATIO) bash tools/demo/demo.sh seed
 
 demo-reset: ## Remove the demo requests/stays and today's demo plan
-	@N=$(N) CAMPUS=$(DEMO_CAMPUS) bash tools/demo/demo.sh reset
+	@N=$(N) CAMPUS=$(DEMO_CAMPUS) DISTRIBUTION=$(DISTRIBUTION) SLOT_RATIO=$(SLOT_RATIO) bash tools/demo/demo.sh reset
 
 demo-student: ## Prepare student1@campus.ma for the clickable student flow
-	@N=$(N) CAMPUS=$(DEMO_CAMPUS) bash tools/demo/demo.sh student
+	@N=$(N) CAMPUS=$(DEMO_CAMPUS) DISTRIBUTION=$(DISTRIBUTION) SLOT_RATIO=$(SLOT_RATIO) bash tools/demo/demo.sh student
 
 demo-schedule: ## Rebuild today's plan from the current pending requests
-	@N=$(N) CAMPUS=$(DEMO_CAMPUS) bash tools/demo/demo.sh schedule
+	@N=$(N) CAMPUS=$(DEMO_CAMPUS) DISTRIBUTION=$(DISTRIBUTION) SLOT_RATIO=$(SLOT_RATIO) bash tools/demo/demo.sh schedule
 
 demo-up: ## Restart housing with demo calendar rules (book today, allow Sunday)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) -f $(DEMO_COMPOSE_FILE) --profile all up -d --no-deps housing

@@ -37,17 +37,29 @@ make up
 ## 2. Demo bulk : N demandes pour aujourd'hui
 
 ```bash
-make demo N=1000       # 1000 demandes
+make demo N=1000       # 1000 demandes, réparties (spread)
 make demo N=250        # volume plus léger
 make demo N=0          # toutes les unités éligibles (peut être long)
+make demo N=500 DISTRIBUTION=concentrated  # R1–R4, pour montrer no_capacity
+make demo N=500 DISTRIBUTION=concentrated SLOT_RATIO=70/30
 ```
+
+`DISTRIBUTION=spread` (défaut) sélectionne les unités en round-robin par
+résidence. `DISTRIBUTION=concentrated` conserve l'ancien `ORDER BY du.id`, qui
+concentre les demandes dans les premières résidences.
+
+`SLOT_RATIO` (défaut `50/50`) contrôle le ratio demandé matin/après-midi. Le
+script affiche le ratio accepté, et `plan.txt` ajoute une ligne `slot demand`.
+
+Mesures avec `N=500 DISTRIBUTION=concentrated` : `50/50` → 226/230 acceptés,
+`70/30` → 329/135, `30/70` → 131/317. Le ratio accepté suit le ratio demandé.
 
 Le script :
 
 1. supprime le plan du jour et les anciennes données de démo ;
 2. sélectionne `N` unités living distinctes, sans stay actif ni demande live ;
-3. crée un stay actif + une demande `pending` par unité (matin/après-midi
-   alternés) ;
+3. crée un stay actif + une demande `pending` par unité (slot réparti selon
+   `SLOT_RATIO`, `50/50` par défaut) ;
 4. lance le vrai scheduler pour aujourd'hui : acceptation/rejet et assignation
    automatique sont synchrones ;
 5. assigne un shift à `worker@campus.ma` pour que le compte de démo ait des
@@ -59,6 +71,39 @@ tâches réels. Les rejets (`no_capacity`, `no_shift`) font partie de la démo.
 Le plan verbose complet (tous les shifts et toutes les tâches dans l'ordre) est
 écrit dans `plan.txt` à la racine du repo. Le fichier est généré à partir du
 plan réellement persisté.
+
+Si le plan initial laisse des `no_capacity`, une phase 2 ciblée déplace des
+demi-journées inutilisées d'une résidence sans rejet vers une résidence qui a
+encore des rejets. `plan.txt` affiche :
+
+```text
+  phase2 moves    : 36
+  no_capacity     : 280 -> 145
+```
+
+La phase 2 ne s'exécute pas si le plan initial n'a aucun `no_capacity`.
+
+`plan.txt` donne aussi la répartition par bloc :
+
+```text
+  slot demand     : morning 250/500 (50.0%) | afternoon 250/500 (50.0%)
+  common by block : morning 398/820 (48.5%) | afternoon 422/820 (51.5%)
+  rejected by slot: morning 24/44 (54.5%) | afternoon 20/44 (45.5%)
+  reject rate     : morning 24/250 (9.6%) | afternoon 20/250 (8.0%)
+  shifts by block : morning 109/217 (50.2%) | afternoon 108/217 (49.8%)
+  pairs           : 108
+  singles         : 1 (morning 1 / afternoon 0)
+  operators       : 109 (108 full-day + 1 half-day)
+```
+
+- `slot demand` : répartition des demandes matin / après-midi ;
+- `common by block` : part des zones communes nettoyées le matin / l'après-midi ;
+- `rejected by slot` : part des rejets qui concernent le matin / l'après-midi ;
+- `reject rate` : taux de rejet par slot (rejetés / demandes du slot) ;
+- `shifts by block` : total des shifts matin / après-midi ;
+- `pairs` : opérateurs full-day (matin + après-midi) ;
+- `singles` : demi-journées non appairées et leur bloc ;
+- `operators` : total opérateurs = full-day + half-day.
 
 Reset :
 
@@ -129,6 +174,8 @@ La démo live (section 3) montre la même règle via l'UI avec le message
 | Variable | Défaut | Rôle |
 |---|---|---|
 | `N` | `0` | nombre de demandes ; `0` = toutes les unités éligibles |
+| `DISTRIBUTION` | `spread` | `spread` (round-robin par résidence) ou `concentrated` (R1–R4) |
+| `SLOT_RATIO` | `50/50` | ratio demandé matin/après-midi |
 | `CAMPUS` | `rabat` | campus ciblé |
 | `DEMO_DATE` | aujourd'hui (Casablanca) | date du plan |
 | `DEMO_STUDENT_EMAIL` | `student1@campus.ma` | étudiant du parcours cliquable |
