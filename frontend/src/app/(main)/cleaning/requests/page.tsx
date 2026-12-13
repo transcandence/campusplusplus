@@ -11,6 +11,7 @@ import { housingApi } from "@/lib/auth/api";
 import { ApiError } from "@platform/api-client";
 import { useAuth } from "@/providers/auth-provider";
 import { useRouter } from "next/navigation";
+import StatusBadge from "@/components/ui/status-badge/status-badge";
 
 
 import styles from "./page.module.css";
@@ -166,9 +167,7 @@ export default function CleaningRequestsPage() {
                 <article key={request.id} className={styles.card}>
                 <div className={styles.cardHeader}>
                     <h2>Cleaning Service</h2>
-                    <span className={`${styles.status} ${styles[request.status]}`}>
-                        {request.status}
-                    </span>
+                    <StatusBadge status={request.status} />
                 </div>
 
                 <div className={styles.details}>

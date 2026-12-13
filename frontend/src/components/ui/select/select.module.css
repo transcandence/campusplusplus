@@ -1,0 +1,107 @@
+.selectWrapper {
+  position: relative;
+  width: 100%;
+}
+
+.selectButton {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  width: 100%;
+  height: var(--component-input-height);
+  min-height: var(--component-input-height);
+  padding: 0 var(--spacing-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-background-page);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--component-input-font-size);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color var(--motion-duration) var(--motion-easing),
+    box-shadow var(--motion-duration) var(--motion-easing);
+}
+
+.selectButton:focus-visible {
+  border-color: var(--color-focus-ring);
+  box-shadow: 0 0 0 3px var(--color-focus-glow);
+  outline: none;
+}
+
+.fieldIcon {
+  flex-shrink: 0;
+  width: var(--size-icon-md);
+  height: var(--size-icon-md);
+  color: var(--color-text-secondary);
+}
+
+.selectText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selectTextPlaceholder {
+  color: var(--color-text-secondary);
+}
+
+.selectTextSelected {
+  color: var(--color-text-primary);
+}
+
+.chevron {
+  flex-shrink: 0;
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
+  color: var(--color-text-secondary);
+  transition: transform var(--motion-duration) var(--motion-easing);
+}
+
+.chevronOpen {
+  transform: rotate(180deg);
+}
+
+.optionsList {
+  position: absolute;
+  top: calc(100% + var(--spacing-1));
+  right: 0;
+  left: 0;
+  z-index: 20;
+  max-height: 14rem;
+  margin: 0;
+  padding: var(--spacing-1);
+  overflow-y: auto;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  background: var(--color-background-elevated);
+  box-shadow: var(--shadow-card-hover);
+  list-style: none;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  padding: var(--spacing-2) var(--spacing-3);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  font-size: var(--typography-font-size-sm);
+  cursor: pointer;
+}
+
+.optionSelected {
+  background: var(--color-background-surface);
+  color: var(--color-text-link);
+  font-weight: var(--typography-font-weight-semibold);
+}
+
+.optionCheck {
+  flex-shrink: 0;
+  width: var(--size-icon-sm);
+  height: var(--size-icon-sm);
+}

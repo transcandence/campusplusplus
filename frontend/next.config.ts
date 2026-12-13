@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
-  transpilePackages: ["@platform/ui", "@platform/api-client"],
+  transpilePackages: ["@platform/api-client"],
   cacheComponents: true,
   partialPrefetching: true,
 };

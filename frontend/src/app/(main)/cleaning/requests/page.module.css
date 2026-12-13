@@ -68,36 +68,6 @@
   margin: 0;
 }
 
-.status {
-  padding: 7px 13px;
-  border-radius: var(--radius-pill);
-  font-size: var(--typography-font-size-xs);
-  font-weight: var(--typography-font-weight-semibold);
-  text-transform: capitalize;
-  white-space: nowrap;
-}
-
-.pending {
-  background: var(--color-status-warning-background);
-  color: var(--color-status-warning-text);
-}
-
-.scheduled {
-  background: var(--color-status-information-background);
-  color: var(--color-status-information-text);
-}
-
-.completed {
-  background: var(--color-status-success-background);
-  color: var(--color-status-success-text);
-}
-
-.cancelled,
-.rejected {
-  background: var(--color-status-error-background);
-  color: var(--color-status-error-text);
-}
-
 .details {
   display: flex;
   flex-wrap: wrap;
