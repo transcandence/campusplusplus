@@ -140,3 +140,18 @@ func (u *User) ToMe(campus CampusCode) UserMe {
 		Campus: campus, CreatedAt: u.CreatedAt,
 	}
 }
+
+type EmailVerificationState struct {
+	TokenID      int64
+	UserID       int64
+	TokenHash    []byte
+	ExpiresAt    time.Time
+	ConsumedAt   *time.Time
+	UserStatus   Status
+	UserRole     Role
+	UserDeleted  bool
+	PasswordHash string
+	Email        *string
+	FirstName    string
+	LastName     string
+}

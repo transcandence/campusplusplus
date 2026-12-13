@@ -312,13 +312,32 @@ type CleaningTask struct {
 	// hours are carried by the operator's shift, not by this field.
 	Block CleaningSlot `json:"block"`
 
+	// BuildingCode Building code inside the residence.
+	//
+	// Example: A
+	BuildingCode string `json:"buildingCode"`
+
 	// CleaningRequestId Null for common-area tasks.
 	CleaningRequestId *int64     `json:"cleaningRequestId"`
 	CompletedAt       *time.Time `json:"completedAt"`
 	CreatedAt         time.Time  `json:"createdAt"`
-	DormUnitId        int64      `json:"dormUnitId"`
-	Id                int64      `json:"id"`
-	Notes             *string    `json:"notes"`
+
+	// DormUnitCode Canonical code of the unit to clean, e.g. `12A2-1`, `12A2-CORR`.
+	// Denormalised into the task so an operator never needs to read the
+	// whole inventory to know where to go.
+	//
+	//
+	// Example: 12A2-1
+	DormUnitCode string       `json:"dormUnitCode"`
+	DormUnitId   int64        `json:"dormUnitId"`
+	DormUnitType DormUnitType `json:"dormUnitType"`
+
+	// FloorNumber Floor number inside the building (0 = ground floor).
+	//
+	// Example: 2
+	FloorNumber int     `json:"floorNumber"`
+	Id          int64   `json:"id"`
+	Notes       *string `json:"notes"`
 
 	// PlannedEndTime Planned end inside the block.
 	//
@@ -329,7 +348,12 @@ type CleaningTask struct {
 	//
 	// Example: 08:00:00
 	PlannedStartTime *string `json:"plannedStartTime"`
-	ShiftId          int64   `json:"shiftId"`
+
+	// ResidenceName Name of the residence owning the unit.
+	//
+	// Example: R1
+	ResidenceName string `json:"residenceName"`
+	ShiftId       int64  `json:"shiftId"`
 
 	// StartedAt When the operator moved the task to `in_progress`.
 	StartedAt *time.Time         `json:"startedAt"`

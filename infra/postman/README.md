@@ -11,6 +11,7 @@ stays, cleaning requests and sessions, then cleans up after itself.
 
 * The local stack is running (`infra/compose/docker-compose.yml`, profiles `all` or `identity,housing`).
 * The gateway is reachable at **https://localhost/api/v1** with the self-signed certificate.
+* Mailtrap sandbox is configured for identity SMTP and you have a Mailtrap API token/account/inbox for the Email Verification folder.
 * The identity image exposes the admin user API (`/identity/users`). That code lives on the **`dev`**
   branch (`c618a81` plus the filter-validation fix `b7bb9b1`); the collection was verified against
   `campus_identity:local` built from that branch. If your checkout is on another
@@ -59,6 +60,9 @@ Everything else is either static (`baseUrl`, `rootUrl`) or written by the run it
 | `rootUrl` | `http://localhost:8080` — used only for the gateway `/healthz` probe (nginx forwards only `/api/` to the gateway) | no |
 | `adminEmail`, `studentEmail`, `managerEmail`, `supervisorEmail`, `operatorEmail` | seeded accounts | no |
 | `adminPassword`, `studentPassword`, `managerPassword`, `supervisorPassword`, `operatorPassword` | seed passwords, pre-filled with the documented dev values (`identity-seed` prints the authoritative ones) | only if your seed differs |
+| `mailtrapApiBaseUrl` | `https://mailtrap.io/api` | no |
+| `mailtrapAccountId`, `mailtrapInboxId`, `mailtrapApiToken` | Mailtrap sandbox credentials used to fetch verification emails | set locally; pass token via `--env-var` |
+| `*VerificationToken` | extracted at runtime from Mailtrap | no — leave empty |
 | `campusId` | seeded Rabat campus id; overwritten by the run from `GET /housing/residences` | no |
 | `*AccessToken`, `*RefreshToken` | written by the login/refresh scripts | no — leave empty |
 | `*Id`, `*Email`, dates, `runSuffix` | written by the run | no — leave empty |
@@ -75,6 +79,7 @@ Run the folders in order; newman runs the whole collection top-to-bottom.
 | Folder | What happens |
 |---|---|
 | **Setup** | Creates a unique run suffix (e-mails, phones, password, calendar dates) and registers four students: main (female, Rabat), peer (female, Rabat), male (Rabat), remote (female, Benguerir). Also checks both health probes. |
+| **Email Verification** | Fetches each run-scoped student's verification email from Mailtrap, extracts the token, and verifies the account (token + password). Required before those students can log in. |
 | **Auth** | One login per role (admin, housing manager, supervisor, operator, seeded student) + the run's students. Rotates the main refresh token, opens a second session for revocation, and proves refresh-reuse detection on a throw-away session. |
 | **Identity** | `/me`, profile update (all editable fields), duplicate/invalid input, e-mail change, session list + revoke, worker profiles, and the **admin user API** (list/filter/paginate, create, get, suspend, demote, promote, reactivate). |
 | **Housing** | Residences/units, stay creation and all transitions, cleaning request + weekly quota, operator shifts/tasks, housekeeper assignment. |
@@ -106,6 +111,8 @@ request without a valid bearer token except the public routes listed in
 | # | Method & path | Who | Handler |
 |---|---|---|---|
 | S2 | `POST /identity/auth/register` | anonymous | `handler/auth.go:70` |
+| EV | `POST /identity/auth/verify-email` | anonymous (token + password) | `handler/auth.go` |
+| EV | `POST /identity/auth/resend-verification` | anonymous | `handler/auth.go` |
 | A | `POST /identity/auth/login` | anonymous | `handler/auth.go:28` |
 | A | `POST /identity/auth/refresh` | anonymous (refresh token) | `handler/auth.go:157` |
 | A | `POST /identity/auth/logout` | anonymous (refresh token) | `handler/auth.go:189` |
@@ -156,6 +163,7 @@ Routes: `handler/generated.go:885-901`. The gateway mounts housing under `/api/v
 Run requests are numbered per folder; the table above maps to them:
 
 * Setup: 00 health, 01 housing health, 02–05 registrations.
+* Email Verification: 01a–04c Mailtrap fetch + verify for the four run-scoped students.
 * Auth: 01–09 logins (admin, manager, supervisor, operator, seeded student, main, refresh, second
   session, peer), 10–14 refresh rotation/reuse/failure.
 * Identity: 01–08 current user + profile, 09–15 sessions, 16–28 admin user API.
@@ -195,7 +203,7 @@ The housing task-list scan bug below is still open (it cannot be triggered on th
 |---|---|
 | `POST /housing/cleaning-tasks/{id}/start` (positive) | Shifts and tasks are created by the cleaning scheduler, not by the HTTP API. The dev database has no `cleaning_shifts`/`cleaning_tasks` rows, and the collection is not allowed to insert them. The request is still covered for 404 (unknown task) and 403 (wrong role). If a task is ever scheduled, the same request will exercise the positive path. |
 | `POST /housing/cleaning-tasks/{id}/complete` (positive) | Same reason. |
-| `POST /identity/auth/login` with a `pending_verification` account (403) | No endpoint sets that state (registration is immediately active, admin create defaults to active). The suspended variant is covered with a run-owned account. |
+| `POST /identity/auth/login` with a `pending_verification` account (403) | Covered by Negative test 72 (register pending student, login before verification). |
 | Admin `last_admin` rule | Unreachable through the API: an admin cannot demote/suspend/delete themselves (`cannot_modify_self`), and any *other* admin actor counts as another active admin. The guard exists in `service/user_admin.go` but no request can trigger it. |
 
 Residual data the API cannot remove: housekeeper assignments (no DELETE endpoint) for the run-owned

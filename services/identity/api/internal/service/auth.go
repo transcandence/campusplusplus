@@ -8,19 +8,20 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/transcandence/campusplusplus/platform/go/auth"
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/google/uuid"
+	"github.com/transcandence/campusplusplus/platform/go/auth"
+
+	"github.com/transcandence/campusplusplus/services/identity/api/internal/mailer"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/model"
+	"github.com/transcandence/campusplusplus/services/identity/api/internal/repository"
 )
 
-// dummyPasswordHash is a valid bcrypt hash used only to equalize login timing
-// when the email is unknown. The plaintext is irrelevant; the cost factor and
-// the bcrypt work are what matter.
 const dummyPasswordHash = "$2a$10$bbfaQX9WtacVTSLAMdyDdeYO9RB/tjkBmnoYd.G9fsNPUVau.P8v."
 
 type UserRepository interface {
@@ -50,30 +51,59 @@ type SessionRepository interface {
 	ListActiveByUserID(ctx context.Context, userID int64) ([]model.SessionSummary, error)
 }
 
+type EmailVerificationRepository interface {
+	FindPendingStudentByEmail(ctx context.Context, email string) (*repository.PendingRegistration, error)
+	CreatePendingStudentWithVerification(ctx context.Context, user model.User, tokenHash []byte, expiresAt time.Time, userCreatedPayload, verificationPayload []byte) (int64, error)
+	ReplacePendingStudentRegistration(ctx context.Context, userID int64, user model.User, tokenHash []byte, expiresAt time.Time, cooldown time.Duration, dailyCap int, verificationPayload []byte) error
+	GetVerificationStateByTokenHash(ctx context.Context, tokenHash []byte) (*model.EmailVerificationState, error)
+	ConsumeVerificationTokenAndActivateStudent(ctx context.Context, tokenID int64, userID int64, now time.Time) error
+	RotateResendVerificationToken(ctx context.Context, email string, tokenHash []byte, expiresAt time.Time, cooldown time.Duration, dailyCap int, verificationPayload []byte) (bool, error)
+	DeleteExpiredPendingStudentsWithTokens(ctx context.Context, now time.Time) (int, error)
+}
+
 type AuthService struct {
 	userRepo          UserRepository
 	sessionRepo       SessionRepository
+	evRepo            EmailVerificationRepository
 	privateKey        *rsa.PrivateKey
 	accessTTL         time.Duration
 	refreshTTL        time.Duration
 	maxActiveSessions int
+
+	emailDispatcher           *EmailDispatcher
+	emailVerificationTTL      time.Duration
+	emailVerificationCooldown time.Duration
+	emailVerificationDailyCap int
+	appVerifyEmailURL         string
 }
 
 func NewAuthService(
 	userRepo UserRepository,
 	sessionRepo SessionRepository,
+	evRepo EmailVerificationRepository,
 	privateKey *rsa.PrivateKey,
 	accessTTL time.Duration,
 	refreshTTL time.Duration,
 	maxActiveSessions int,
+	emailDispatcher *EmailDispatcher,
+	emailVerificationTTL time.Duration,
+	emailVerificationCooldown time.Duration,
+	emailVerificationDailyCap int,
+	appVerifyEmailURL string,
 ) *AuthService {
 	return &AuthService{
-		userRepo:          userRepo,
-		sessionRepo:       sessionRepo,
-		privateKey:        privateKey,
-		accessTTL:         accessTTL,
-		refreshTTL:        refreshTTL,
-		maxActiveSessions: maxActiveSessions,
+		userRepo:                  userRepo,
+		sessionRepo:               sessionRepo,
+		evRepo:                    evRepo,
+		privateKey:                privateKey,
+		accessTTL:                 accessTTL,
+		refreshTTL:                refreshTTL,
+		maxActiveSessions:         maxActiveSessions,
+		emailDispatcher:           emailDispatcher,
+		emailVerificationTTL:      emailVerificationTTL,
+		emailVerificationCooldown: emailVerificationCooldown,
+		emailVerificationDailyCap: emailVerificationDailyCap,
+		appVerifyEmailURL:         appVerifyEmailURL,
 	}
 }
 
@@ -95,9 +125,6 @@ func (s *AuthService) Login(
 	user, err := s.userRepo.FindByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, model.ErrUserNotFound) {
-			// Perform the same bcrypt work as the known-user path so an
-			// attacker cannot distinguish "unknown email" from "wrong
-			// password" by response latency.
 			_ = auth.CheckPassword(password, dummyPasswordHash)
 			return nil, model.ErrInvalidCredentials
 		}
@@ -177,26 +204,22 @@ func (s *AuthService) Register(ctx context.Context, input model.RegisterInput) (
 	if !model.IsSelfRegisterRole(role) {
 		return nil, model.ErrInvalidRole
 	}
-	var email, phone *string
+
+	var email *string
 	if input.Email != nil {
 		if e := strings.ToLower(strings.TrimSpace(*input.Email)); e != "" {
 			email = &e
 		}
 	}
+	if email == nil || *email == "" {
+		return nil, model.ErrEmailRequired
+	}
+
+	var phone *string
 	if input.Phone != nil {
 		if p := strings.TrimSpace(*input.Phone); p != "" {
 			phone = &p
 		}
-	}
-	if email == nil || *email == "" {
-		return nil, model.ErrEmailRequired
-	}
-	exists, err := s.userRepo.CheckEmailOrPhoneExists(ctx, email, phone)
-	if err != nil {
-		return nil, err
-	}
-	if exists {
-		return nil, model.ErrUserAlreadyExists
 	}
 
 	if input.Password == nil {
@@ -213,6 +236,7 @@ func (s *AuthService) Register(ctx context.Context, input model.RegisterInput) (
 	} else if !affiliation.Valid() {
 		return nil, model.ErrInvalidInput
 	}
+
 	newUser := model.User{
 		FirstName:    firstName,
 		LastName:     lastName,
@@ -222,9 +246,17 @@ func (s *AuthService) Register(ctx context.Context, input model.RegisterInput) (
 		PasswordHash: string(hash),
 		Affiliation:  affiliation,
 		Role:         role,
-		Status:       model.StatusActive,
+		Status:       model.StatusPendingVerification,
 		CampusID:     input.CampusID,
 	}
+
+	rawToken, err := auth.GenerateOpaqueRefreshToken()
+	if err != nil {
+		return nil, fmt.Errorf("generating verification token: %w", err)
+	}
+	tokenHash := auth.HashRefreshToken(rawToken)
+	expiresAt := time.Now().UTC().Add(s.emailVerificationTTL)
+
 	eventPayload, err := json.Marshal(map[string]any{
 		"fullName": input.FullName,
 		"email":    email,
@@ -234,10 +266,44 @@ func (s *AuthService) Register(ctx context.Context, input model.RegisterInput) (
 	if err != nil {
 		return nil, err
 	}
-	userID, err := s.userRepo.CreateUserWithOutbox(ctx, newUser, eventPayload)
+	verificationPayload, err := json.Marshal(map[string]any{
+		"userEmail": *email,
+		"expiresAt": expiresAt.UTC().Format(time.RFC3339),
+		"purpose":   "student_registration",
+	})
 	if err != nil {
 		return nil, err
 	}
+
+	existing, err := s.evRepo.FindPendingStudentByEmail(ctx, *email)
+	if err != nil && !errors.Is(err, model.ErrUserNotFound) {
+		return nil, err
+	}
+
+	var userID int64
+	if err == nil {
+		if existing.Deleted || existing.Role != model.RoleStudent || existing.Status != model.StatusPendingVerification {
+			return nil, model.ErrUserAlreadyExists
+		}
+		if err := s.evRepo.ReplacePendingStudentRegistration(ctx, existing.UserID, newUser, tokenHash, expiresAt, s.emailVerificationCooldown, s.emailVerificationDailyCap, verificationPayload); err != nil {
+			return nil, err
+		}
+		userID = existing.UserID
+	} else {
+		exists, err := s.userRepo.CheckEmailOrPhoneExists(ctx, email, phone)
+		if err != nil {
+			return nil, err
+		}
+		if exists {
+			return nil, model.ErrUserAlreadyExists
+		}
+		userID, err = s.evRepo.CreatePendingStudentWithVerification(ctx, newUser, tokenHash, expiresAt, eventPayload, verificationPayload)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	s.dispatchVerificationEmail(*email, input.FullName, rawToken)
 	return s.userRepo.FindMeByID(ctx, userID)
 }
 
@@ -383,4 +449,72 @@ func (s *AuthService) UpdateMe(ctx context.Context, userID int64, input model.Up
 		input.LastName = &lastName
 	}
 	return s.userRepo.UpdateMe(ctx, userID, input)
+}
+
+func (s *AuthService) dispatchVerificationEmail(email, fullName, rawToken string) {
+	verifyURL := s.appVerifyEmailURL + "#token=" + url.QueryEscape(rawToken)
+	s.emailDispatcher.SendAsync(mailer.VerificationEmail{
+		To:        email,
+		Name:      fullName,
+		VerifyURL: verifyURL,
+		ExpiresIn: s.emailVerificationTTL,
+	})
+}
+
+func (s *AuthService) VerifyEmail(ctx context.Context, rawToken string, password string) error {
+	rawToken = strings.TrimSpace(rawToken)
+	if rawToken == "" || password == "" {
+		return model.ErrInvalidVerificationToken
+	}
+
+	state, err := s.evRepo.GetVerificationStateByTokenHash(ctx, auth.HashRefreshToken(rawToken))
+	if err != nil {
+		return err
+	}
+
+	now := time.Now().UTC()
+	if state.ConsumedAt != nil || !state.ExpiresAt.After(now) ||
+		state.UserDeleted || state.UserRole != model.RoleStudent || state.UserStatus != model.StatusPendingVerification {
+		return model.ErrInvalidVerificationToken
+	}
+
+	if !auth.CheckPassword(password, state.PasswordHash) {
+		return model.ErrInvalidVerificationPassword
+	}
+
+	return s.evRepo.ConsumeVerificationTokenAndActivateStudent(ctx, state.TokenID, state.UserID, now)
+}
+
+func (s *AuthService) ResendVerification(ctx context.Context, email string) error {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if email == "" {
+		return nil
+	}
+	rawToken, err := auth.GenerateOpaqueRefreshToken()
+	if err != nil {
+		return fmt.Errorf("generating verification token: %w", err)
+	}
+	tokenHash := auth.HashRefreshToken(rawToken)
+	expiresAt := time.Now().UTC().Add(s.emailVerificationTTL)
+	payload, err := json.Marshal(map[string]any{
+		"userEmail": email,
+		"expiresAt": expiresAt.UTC().Format(time.RFC3339),
+		"purpose":   "student_registration_resend",
+	})
+	if err != nil {
+		return err
+	}
+	sent, err := s.evRepo.RotateResendVerificationToken(ctx, email, tokenHash, expiresAt, s.emailVerificationCooldown, s.emailVerificationDailyCap, payload)
+	if err != nil {
+		return err
+	}
+	if !sent {
+		return nil
+	}
+	s.dispatchVerificationEmail(email, "there", rawToken)
+	return nil
+}
+
+func (s *AuthService) CleanupExpiredPendingVerifications(ctx context.Context) (int, error) {
+	return s.evRepo.DeleteExpiredPendingStudentsWithTokens(ctx, time.Now().UTC())
 }

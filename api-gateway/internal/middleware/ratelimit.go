@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/transcandence/campusplusplus/api-gateway/internal/config"
 )
 
 const (
@@ -103,11 +105,7 @@ func (rl *RateLimiter) allow(userID string, now time.Time) (bool, time.Duration)
 }
 
 func writeProblem429(w http.ResponseWriter, r *http.Request, retryAfter time.Duration) {
-	requestID := r.Header.Get("X-Request-Id")
-
-	if requestID == "" {
-		requestID = "unknown"
-	}
+	id := requestID(r)
 
 	retrySeconds := int(math.Ceil(retryAfter.Seconds()))
 	if retrySeconds < 1 {
@@ -121,22 +119,22 @@ func writeProblem429(w http.ResponseWriter, r *http.Request, retryAfter time.Dur
 		Code:      "rate_limit_exceeded",
 		Detail:    "Too many requests. Please try again later.",
 		Instance:  r.URL.Path,
-		RequestID: requestID,
+		RequestID: id,
 	}
 
 	w.Header().Set("Content-Type", "application/problem+json")
-	w.Header().Set("X-Request-Id", requestID)
+	w.Header().Set("X-Request-Id", id)
 	w.Header().Set("Retry-After", strconv.Itoa(retrySeconds))
 
 	w.WriteHeader(http.StatusTooManyRequests)
 	json.NewEncoder(w).Encode(problem)
 }
 
-func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
+func (rl *RateLimiter) Middleware(next http.Handler, proutes []config.PublicRoute) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Partner traffic has its own per-key bucket in PartnerAuth and does
 		// not carry X-Campus-Id, so it must not be limited by campus here.
-		if isPublicRoute(r.Method, r.URL.Path) || isPartnerPath(r.URL.Path) {
+		if isPublicRoute(r.Method, r.URL.Path, proutes) || isPartnerPath(r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}

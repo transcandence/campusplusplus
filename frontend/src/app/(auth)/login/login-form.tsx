@@ -2,6 +2,7 @@
 
 import { useState, type SubmitEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Mail,
   CircleAlert,
@@ -17,6 +18,8 @@ import { ApiError } from "@platform/api-client";
 import PasswordInput from "@/components/ui/password-input/password-input";
 import FormField from "@/components/ui/form-field/form-field";
 
+import { safeNextPath } from "../../../lib/auth/next-path";
+import { identityApi } from "../../../lib/auth/api";
 
 type LoginPayload = {
   email: string;
@@ -24,6 +27,7 @@ type LoginPayload = {
 };
 
 export default function LoginForm() {
+  const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -62,33 +66,45 @@ export default function LoginForm() {
       setSuccess("You have logged in successfully!");
       form.reset();
 
-    } 
-    catch (err) {
-    if (err instanceof ApiError) {
-    switch (err.status) {
-      case 401:
-        setError("Invalid email or password.");
-        break;
+      const next = new URLSearchParams(window.location.search).get("next");
+      if (next) {
+        router.replace(safeNextPath(window.location.search));
+        return;
+      }
 
-      case 403:
-        setError("Your account is currently unavailable.");
-        break;
-
-      case 422:
-        setError("Please check your information.");
-        break;
-
-      case 429:
-        setError("Too many attempts. Please try again later.");
-        break;
-
-      default:
-        setError("Something went wrong. Please try again.");
+      try {
+        const me = await identityApi.getMe();
+        router.replace(me.role === "admin" ? "/admin" : "/");
+      } catch {
+        router.replace("/");
+      }
     }
-  } else {
-    setError("Unable to connect. Please try again.");
-  }
-  } finally {
+    catch (err) {
+      if (err instanceof ApiError) {
+        switch (err.status) {
+          case 401:
+            setError("Invalid email or password.");
+            break;
+
+          case 403:
+            setError("Your account is currently unavailable.");
+            break;
+
+          case 422:
+            setError("Please check your information.");
+            break;
+
+          case 429:
+            setError("Too many attempts. Please try again later.");
+            break;
+
+          default:
+            setError("Something went wrong. Please try again.");
+        }
+      } else {
+        setError("Unable to connect. Please try again.");
+      }
+    } finally {
       setLoading(false);
     }
   }

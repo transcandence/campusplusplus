@@ -3,12 +3,14 @@ package middleware
 import (
 	"crypto/rsa"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
 
+	"github.com/transcandence/campusplusplus/api-gateway/internal/config"
 	"github.com/transcandence/campusplusplus/platform/go/auth"
 )
 
@@ -24,23 +26,13 @@ type ProblemDetails struct {
 	RequestID string `json:"requestId"`
 }
 
-func isPublicRoute(Method, Path string) bool {
-	switch {
-	case Method == http.MethodPost && Path == "/api/v1/identity/auth/logout":
-		return true
-	case Method == http.MethodPost && Path == "/api/v1/identity/auth/login":
-		return true
-	case Method == http.MethodPost && Path == "/api/v1/identity/auth/refresh":
-		return true
-	case Method == http.MethodPost && Path == "/api/v1/identity/auth/register":
-		return true
-	case Method == http.MethodGet && Path == "/healthz":
-		return true
-	case Method == http.MethodGet && Path == "/api/v1/housing/healthz":
-		return true
-	default:
-		return false
+func isPublicRoute(Method, Path string, proutesConfig []config.PublicRoute) bool {
+	for _, prouteConfig := range proutesConfig {
+		if Method == prouteConfig.Method && Path == prouteConfig.Path {
+			return true
+		}
 	}
+	return false
 }
 
 func isPartnerPath(Path string) bool {
@@ -57,11 +49,7 @@ func isInternalPath(Path string) bool {
 }
 
 func writeProblem401(w http.ResponseWriter, r *http.Request, detail string) {
-	requestID := r.Header.Get("X-Request-Id")
-
-	if requestID == "" {
-		requestID = "unknown"
-	}
+	id := requestID(r)
 
 	problem := ProblemDetails{
 		Type:      "https://api.campus.ma/errors/unauthorized",
@@ -70,24 +58,27 @@ func writeProblem401(w http.ResponseWriter, r *http.Request, detail string) {
 		Code:      "invalid_token",
 		Detail:    detail,
 		Instance:  r.URL.Path,
-		RequestID: requestID,
+		RequestID: id,
 	}
 
 	w.Header().Set("Content-Type", "application/problem+json")
-	w.Header().Set("X-Request-Id", requestID)
+	w.Header().Set("X-Request-Id", id)
 	w.Header().Set("WWW-Authenticate", `Bearer realm="campus-api"`)
 
 	w.WriteHeader(http.StatusUnauthorized)
 	json.NewEncoder(w).Encode(problem)
 }
 
-func JwtAuth(publicKey *rsa.PublicKey, next http.Handler) http.Handler {
+func JwtAuth(publicKey *rsa.PublicKey, next http.Handler, proutes []config.PublicRoute) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Header.Del("X-User-Id")
 		r.Header.Del("X-User-Role")
 		r.Header.Del("X-Campus-Id")
 		r.Header.Del("X-Session-Id")
 
+		if len(proutes) == 0 {
+			panic("proutes is empty")
+		}
 		if isInternalPath(r.URL.Path) {
 			logger.Warn("internal path blocked at the edge", "method", r.Method, "path", r.URL.Path,
 				"remote_addr", r.RemoteAddr,
@@ -95,15 +86,13 @@ func JwtAuth(publicKey *rsa.PublicKey, next http.Handler) http.Handler {
 			writeProblem(w, r, http.StatusNotFound, "not_found", "No upstream route matches the requested path")
 			return
 		}
-
-		// Partner routes authenticate with X-API-Key in PartnerAuth, which
-		// wraps this handler.
 		if isPartnerPath(r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}
 
-		if isPublicRoute(r.Method, r.URL.Path) {
+		fmt.Printf("DEBUG: method=%q path=%q configured_routes=%+v\n", r.Method, r.URL.Path, proutes)
+		if isPublicRoute(r.Method, r.URL.Path, proutes) {
 			logger.Info("auth bypassed for public route", "method", r.Method, "path", r.URL.Path,
 				"remote_addr", r.RemoteAddr,
 			)

@@ -71,6 +71,11 @@ type CleaningTask struct {
 	ID                    int64
 	ShiftID               int64
 	DormUnitID            int64
+	DormUnitCode          string
+	DormUnitType          string
+	ResidenceName         string
+	BuildingCode          string
+	FloorNumber           int
 	CleaningRequestID     *int64
 	Block                 string
 	TaskOrder             int

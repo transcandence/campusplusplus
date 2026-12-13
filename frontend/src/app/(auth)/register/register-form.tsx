@@ -228,6 +228,7 @@ export default function RegisterForm() {
           minLength={8}
           />
         </div>
+
           <div className={styles.formGroup}>
             <label className={styles.label} htmlFor="affiliation">
               Affiliation (Optional)

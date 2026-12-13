@@ -24,6 +24,7 @@ import (
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/config"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/grpcserver"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/handler"
+	"github.com/transcandence/campusplusplus/services/identity/api/internal/mailer"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/partner"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/repository"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/service"
@@ -42,7 +43,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	cfg, err := config.Load()
+	cfg, err := config.LoadServer()
 	if err != nil {
 		return fmt.Errorf("loading config: %w", err)
 	}
@@ -87,16 +88,37 @@ func run() error {
 	sessionRepo := repository.NewSessionRepository(dbPool)
 	partnerOperatorRepo := repository.NewPartnerOperatorRepository(dbPool)
 	partnerKeyRepo := repository.NewPartnerKeyRepository(dbPool)
+	emailVerificationRepo := repository.NewEmailVerificationRepository(dbPool)
+
+	mailSender := mailer.NewSMTPSender(mailer.SMTPConfig{
+		Host:        cfg.SMTPHost,
+		Port:        cfg.SMTPPort,
+		Username:    cfg.SMTPUsername,
+		Password:    cfg.SMTPPassword,
+		From:        cfg.SMTPFrom,
+		SendTimeout: 10 * time.Second,
+	})
 
 	partnerService := service.NewPartnerService(partnerOperatorRepo)
+	emailDispatcher := service.NewEmailDispatcher(mailSender, 10*time.Second)
 	authService := service.NewAuthService(
 		userRepo,
 		sessionRepo,
+		emailVerificationRepo,
 		privateKey,
 		cfg.JWTAccessTTL,
 		cfg.JWTRefreshTTL,
 		cfg.MaxActiveSessions,
+		emailDispatcher,
+		cfg.EmailVerificationTTL,
+		cfg.EmailVerificationResendCooldown,
+		cfg.EmailVerificationDailyCap,
+		cfg.AppVerifyEmailURL,
 	)
+
+	cleanupCtx, cleanupCancel := context.WithCancel(context.Background())
+	defer cleanupCancel()
+	go service.RunEmailVerificationCleanup(cleanupCtx, authService, cfg.EmailVerificationCleanupInterval)
 
 	partnerHandler := handler.NewPartnerHandler(partnerService)
 	authHandler := handler.NewAuthHandler(
@@ -104,18 +126,44 @@ func run() error {
 		partnerKeyRepo,
 		publicKey,
 		cfg.CookieSecure,
-		cfg.JWTRefreshTTL)
+		cfg.JWTRefreshTTL,
+	)
+	registerLimiter := handler.NewIPRateLimiter(cfg.RateLimitRegisterPerMin, time.Minute)
+	verifyLimiter := handler.NewIPRateLimiter(cfg.RateLimitVerifyPerMin, time.Minute)
+	resendLimiter := handler.NewIPRateLimiter(cfg.RateLimitResendPerMin, time.Minute)
 
 	if cfg.Env == "prod" {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	router := gin.New()
+	if err := router.SetTrustedProxies(cfg.TrustedProxies); err != nil {
+		return fmt.Errorf("setting trusted proxies: %w", err)
+	}
 	router.HandleMethodNotAllowed = true
 	router.Use(httpmw.RecoveryMiddleware())
 	router.Use(gin.Logger())
 	router.Use(handler.RequestIDMiddleware())
 	router.Use(handler.CORSMiddleware())
 	router.Use(handler.Metrics())
+	router.Use(func(c *gin.Context) {
+		if c.Request.Method != http.MethodPost {
+			c.Next()
+			return
+		}
+		switch c.Request.URL.Path {
+		case "/identity/auth/register":
+			handler.RateLimitMiddleware(registerLimiter)(c)
+			return
+		case "/identity/auth/verify-email":
+			handler.RateLimitMiddleware(verifyLimiter)(c)
+			return
+		case "/identity/auth/resend-verification":
+			handler.RateLimitMiddleware(resendLimiter)(c)
+			return
+		default:
+			c.Next()
+		}
+	})
 
 	registerHealthRoutes(router, dbPool)
 	router.GET("/metrics", gin.WrapH(promhttp.Handler()))
@@ -125,7 +173,7 @@ func run() error {
 		Middlewares: []handler.MiddlewareFunc{
 			handler.BearerAuthMiddleware(publicKey),
 			handler.UserStatusMiddleware(authService),
-			handler.InternalApiTokenMiddleware(cfg.InternalApiToken),
+			handler.InternalApiTokenMiddleware(cfg.InternalAPIToken),
 		},
 		ErrorHandler: handler.CustomErrorHandler,
 	})
@@ -211,6 +259,8 @@ func run() error {
 			}
 		}()
 		wg.Wait()
+		emailDispatcher.Wait()
+		cleanupCancel()
 		return nil
 	})
 	if err := g.Wait(); err != nil {

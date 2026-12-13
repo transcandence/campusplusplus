@@ -50,18 +50,42 @@ type CleaningService struct {
 	directory IdentityDirectory
 	loc       *time.Location
 	now       func() time.Time
+
+	// demoBookForToday compresses the booking calendar: a request targets today
+	// instead of tomorrow and the 20:00-23:59 window is bypassed. demoAllowSunday
+	// also lifts the common-only Sunday rule. Both are demo-only and must never
+	// be enabled with ENV=prod (enforced by config.Load).
+	demoBookForToday bool
+	demoAllowSunday  bool
 }
 
-func NewCleaningService(repo CleaningRepository, directory IdentityDirectory, loc *time.Location) *CleaningService {
+// CleaningOption customises the service. Options are used by the demo mode and
+// keep the production constructor call sites unchanged.
+type CleaningOption func(*CleaningService)
+
+// WithDemoRules enables the demo calendar rules. It is a no-op in production
+// because config.Load refuses demo flags when ENV=prod.
+func WithDemoRules(bookForToday, allowSunday bool) CleaningOption {
+	return func(s *CleaningService) {
+		s.demoBookForToday = bookForToday
+		s.demoAllowSunday = allowSunday
+	}
+}
+
+func NewCleaningService(repo CleaningRepository, directory IdentityDirectory, loc *time.Location, opts ...CleaningOption) *CleaningService {
 	if loc == nil {
 		loc = time.UTC
 	}
-	return &CleaningService{
+	s := &CleaningService{
 		repo:      repo,
 		directory: directory,
 		loc:       loc,
 		now:       time.Now,
 	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 func (s *CleaningService) CreateCleaningRequest(
@@ -78,7 +102,7 @@ func (s *CleaningService) CreateCleaningRequest(
 	if err != nil {
 		return nil, err
 	}
-	if date.Weekday() == time.Sunday {
+	if date.Weekday() == time.Sunday && !s.demoAllowSunday {
 		return nil, model.ErrSundayNoLiving
 	}
 
@@ -88,6 +112,14 @@ func (s *CleaningService) CreateCleaningRequest(
 
 func (s *CleaningService) resolveScheduledDate(input *time.Time) (time.Time, error) {
 	now := s.now().In(s.loc)
+
+	// Demo mode: the defence needs an immediate, visible flow. Booking targets
+	// today and ignores the 20:00-23:59 window. The algorithm and every other
+	// business rule are unchanged.
+	if s.demoBookForToday {
+		y, m, d := now.Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC), nil
+	}
 
 	// The booking window is 20:00-23:59 local time. Keeping it before
 	// midnight means the target date is always tomorrow, with no ambiguous

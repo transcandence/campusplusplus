@@ -1,4 +1,5 @@
 
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import "./globals.css";
 import { AuthProvider } from "../providers/auth-provider";
@@ -19,9 +20,13 @@ export default function RootLayout({
     <html lang="en">
       <body>
         <AuthProvider>
-          <AuthHeader />
+          <Suspense fallback={null}>
+            <AuthHeader />
+          </Suspense>
           {children}</AuthProvider>
-         <AuthFooter />
+         <Suspense fallback={null}>
+           <AuthFooter />
+         </Suspense>
       </body>
     </html>
   );

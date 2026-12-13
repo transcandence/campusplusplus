@@ -1,11 +1,12 @@
 package proxy
 
 import (
-	"net"
 	"net/http"
+	"net/http/httputil"
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/transcandence/campusplusplus/api-gateway/internal/clientip"
 )
 
 var hopbyHeaders = []string{
@@ -66,11 +67,13 @@ func ensureRequestID(req *http.Request) {
 	req.Header.Set("X-Request-Id", uuid.NewString())
 }
 
-func newDirector(routes []route) func(*http.Request) {
-	return func(req *http.Request) {
+func newRewrite(routes []route, resolver *clientip.Resolver) func(*httputil.ProxyRequest) {
+	return func(pr *httputil.ProxyRequest) {
+		req := pr.Out
 		removeHopByHeaders(req.Header)
 		ensureRequestID(req)
-		originalHost := req.Host
+		originalHost := pr.In.Host
+
 		matched := false
 		for _, rt := range routes {
 			if req.URL.Path != rt.prefix && !strings.HasPrefix(req.URL.Path, rt.prefix+"/") {
@@ -91,14 +94,16 @@ func newDirector(routes []route) func(*http.Request) {
 			req.URL.Host = ""
 			return
 		}
-		if clientIP, _, err := net.SplitHostPort(req.RemoteAddr); err == nil {
-			if prior, ok := req.Header["X-Forwarded-For"]; ok {
-				clientIP = strings.Join(prior, ", ") + ", " + clientIP
-			}
-			req.Header.Set("X-Forwarded-For", clientIP)
+
+		// Rewrite mode does not append the peer automatically, so this is the
+		// only X-Forwarded-For value the upstream can see.
+		if ip := resolver.IP(pr.In); ip != nil {
+			req.Header.Set("X-Forwarded-For", ip.String())
+		} else {
+			req.Header.Del("X-Forwarded-For")
 		}
 		if req.Header.Get("X-Forwarded-Proto") == "" {
-			if req.TLS != nil {
+			if pr.In.TLS != nil {
 				req.Header.Set("X-Forwarded-Proto", "https")
 			} else {
 				req.Header.Set("X-Forwarded-Proto", "http")

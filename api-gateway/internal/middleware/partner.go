@@ -8,11 +8,16 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/transcandence/campusplusplus/api-gateway/internal/clientip"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/partnercache"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/partnerintrospect"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/ratelimit"
+	"golang.org/x/sync/singleflight"
 )
+
+var errBulkheadFull = errors.New("partner introspection bulkhead full")
 
 const (
 	HeaderAPIKey        = "X-API-Key"
@@ -32,9 +37,15 @@ type Introspector interface {
 // PartnerDeps wires the state PartnerAuth needs. Each field is supplied once
 // at startup and shared across requests.
 type PartnerDeps struct {
-	Client  Introspector
-	Cache   *partnercache.Cache
-	Limiter *ratelimit.Limiter
+	Client            Introspector
+	Cache             *partnercache.Cache
+	Limiter           *ratelimit.Limiter
+	KeyMaxLen         int
+	Resolver          *clientip.Resolver
+	PreAuth           *ratelimit.Limiter
+	Flight            *singleflight.Group
+	Inflight          chan struct{}
+	IntrospectTimeout time.Duration
 }
 
 // isPartnerRoute reports whether path belongs to the partner surface.
@@ -91,7 +102,14 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 		}
 
 		if rawKey == "" {
+			partnerAuthTotal.WithLabelValues("missing").Inc()
 			writeProblem(w, r, http.StatusUnauthorized, "missing_api_key", "Missing X-API-Key header.")
+			return
+		}
+
+		if deps.KeyMaxLen > 0 && len(rawKey) > deps.KeyMaxLen {
+			partnerAuthTotal.WithLabelValues("invalid").Inc()
+			writeProblem(w, r, http.StatusUnauthorized, "invalid_api_key", "The partner API key is invalid or has been revoked.")
 			return
 		}
 
@@ -99,24 +117,99 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 
 		info, ok := deps.Cache.Get(hash)
 		if !ok {
-			key, err := deps.Client.Introspect(r.Context(), hash)
+			var ipKey string
+			if deps.Resolver != nil {
+				if ip := deps.Resolver.IP(r); ip != nil {
+					ipKey = deps.Resolver.Key(ip)
+				}
+			}
+
+			if deps.PreAuth != nil && ipKey != "" {
+				res := deps.PreAuth.Allow(ipKey)
+				if !res.Allowed {
+					partnerAuthTotal.WithLabelValues("limited").Inc()
+					partnerLimiterRejectionsTotal.WithLabelValues("preauth").Inc()
+					w.Header().Set("Retry-After", strconv.Itoa(int(res.RetryAfter.Seconds()+0.999)))
+					writeProblem(w, r, http.StatusTooManyRequests, "rate_limited", "Too many partner requests.")
+					return
+				}
+			}
+
+			flight := deps.Flight
+			if flight == nil {
+				flight = &singleflight.Group{}
+			}
+
+			value, err, _ := flight.Do(hash, func() (any, error) {
+				if cached, ok := deps.Cache.Get(hash); ok {
+					return cached, nil
+				}
+
+				if deps.Inflight != nil {
+					select {
+					case deps.Inflight <- struct{}{}:
+						partnerIntrospectionInflight.Inc()
+					default:
+						return nil, errBulkheadFull
+					}
+				}
+
+				timeout := deps.IntrospectTimeout
+				if timeout <= 0 {
+					timeout = 2 * time.Second
+				}
+				ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), timeout)
+				defer cancel()
+
+				start := time.Now()
+				key, err := deps.Client.Introspect(ctx, hash)
+				partnerIntrospectionDuration.Observe(time.Since(start).Seconds())
+
+				if deps.Inflight != nil {
+					<-deps.Inflight
+					partnerIntrospectionInflight.Dec()
+				}
+
+				if err != nil {
+					return nil, err
+				}
+
+				info := partnercache.KeyInfo{CompanyID: key.CompanyID, CampusID: key.CampusID, KeyID: key.KeyID}
+				deps.Cache.Set(hash, info)
+				return info, nil
+			})
+
 			if err != nil {
 				if errors.Is(err, partnerintrospect.ErrKeyNotFound) {
+					partnerAuthTotal.WithLabelValues("invalid").Inc()
 					writeProblem(w, r, http.StatusUnauthorized, "invalid_api_key", "The partner API key is invalid or has been revoked.")
 					return
 				}
-				logger.Warn("partner key introspection failed",
-					"path", r.URL.Path,
-					"error", err.Error(),
-				)
+
+				if deps.PreAuth != nil && ipKey != "" {
+					deps.PreAuth.Refund(ipKey, 1)
+				}
+
+				partnerAuthTotal.WithLabelValues("unavailable").Inc()
+				if errors.Is(err, errBulkheadFull) {
+					partnerLimiterRejectionsTotal.WithLabelValues("bulkhead").Inc()
+					w.Header().Set("Retry-After", "1")
+				} else {
+					introspectionFailureLog.warn(logger, "partner key introspection failed",
+						"path", r.URL.Path,
+						"error", err.Error(),
+					)
+				}
 				writeProblem(w, r, http.StatusServiceUnavailable, "upstream_unavailable", "Partner key validation is temporarily unavailable.")
 				return
 			}
-			info = partnercache.KeyInfo{CompanyID: key.CompanyID, CampusID: key.CampusID, KeyID: key.KeyID}
-			deps.Cache.Set(hash, info)
+
+			info = value.(partnercache.KeyInfo)
 		}
 
 		if res := deps.Limiter.Allow(strconv.FormatInt(info.KeyID, 10)); !res.Allowed {
+			partnerAuthTotal.WithLabelValues("limited").Inc()
+			partnerLimiterRejectionsTotal.WithLabelValues("key").Inc()
 			w.Header().Set("Retry-After", strconv.Itoa(int(res.RetryAfter.Seconds()+0.999)))
 			writeProblem(w, r, http.StatusTooManyRequests, "rate_limited", "Too many requests for this partner API key.")
 			return
@@ -126,6 +219,7 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 		r.Header.Set(headerPartnerCampus, strconv.FormatInt(info.CampusID, 10))
 		r.Header.Set(headerPartnerKey, strconv.FormatInt(info.KeyID, 10))
 
+		partnerAuthTotal.WithLabelValues("ok").Inc()
 		next.ServeHTTP(w, r)
 	})
 }
@@ -133,10 +227,7 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 // writeProblem emits an RFC 9457 problem+json response with the request id
 // header, matching the shape the rest of the gateway uses.
 func writeProblem(w http.ResponseWriter, r *http.Request, status int, code, detail string) {
-	requestID := r.Header.Get("X-Request-Id")
-	if requestID == "" {
-		requestID = "unknown"
-	}
+	id := requestID(r)
 	problem := ProblemDetails{
 		Type:      "about:blank",
 		Title:     http.StatusText(status),
@@ -144,10 +235,10 @@ func writeProblem(w http.ResponseWriter, r *http.Request, status int, code, deta
 		Code:      code,
 		Detail:    detail,
 		Instance:  r.URL.Path,
-		RequestID: requestID,
+		RequestID: id,
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
-	w.Header().Set("X-Request-Id", requestID)
+	w.Header().Set("X-Request-Id", id)
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(problem)
 }

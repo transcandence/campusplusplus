@@ -4,6 +4,7 @@ package config
 import (
 	"fmt"
 	"net/url"
+	"net/http"
 	"os"
 	"path"
 	"strings"
@@ -20,6 +21,61 @@ type RouteConfig struct {
 	Prefix      string `yaml:"prefix"`
 	Upstream    string `yaml:"upstream"`
 	StripPrefix string `yaml:"strip_prefix"`
+}
+
+type PublicRoutes struct{
+	PRoutes []PublicRoute `yaml:"publicroute"`
+}
+
+type PublicRoute struct {
+	Id			string `yaml:"id"`
+	Method 		string `yaml:"method"`
+	Path 		string `yaml:"path"`
+}
+
+func (pr PublicRoutes) validatePRoute() error {
+	if len(pr.PRoutes) == 0 {
+		return fmt.Errorf("at least one public route is required")
+	}
+
+	seenIds := make(map[string]struct{})
+	seenPath := make(map[string]struct{})
+
+	for i, proute := range pr.PRoutes{
+		if strings.TrimSpace(proute.Id) == "" {
+			return fmt.Errorf("route %d: id is required", i)
+		}
+		if _, exists := seenIds[proute.Id]; exists {
+			return fmt.Errorf("proute %q: duplicate id", proute.Id)
+		}
+		seenIds[proute.Id] = struct{}{}
+		if _, exists := seenPath[proute.Path]; exists {
+			return fmt.Errorf("proute %q: duplicate Path", proute.Path)
+		}
+		seenPath[proute.Path] = struct{}{}
+
+		if proute.Method == "" || (proute.Method != http.MethodPost && proute.Method != http.MethodGet){
+			return fmt.Errorf("proute %q: incorect method or empty", proute.Method)
+		}
+	}
+	return nil
+}
+
+func LoadPRoutes(filename string) (PublicRoutes, error) {
+	var config PublicRoutes
+
+	date, err := os.ReadFile(filename) 
+	if err != nil{
+		return config, fmt.Errorf("read public routes config: %w", err)
+	}
+	if err := yaml.UnmarshalStrict(date, &config); err != nil {
+		return config, fmt.Errorf("parse public routes config: %w", err)
+	}
+	if err := config.validatePRoute(); err != nil{
+		return  config, fmt.Errorf("validate public routes config %w", err)
+	}
+
+	return config, nil
 }
 
 func LoadRoutes(filename string) (RoutesConfig, error) {
