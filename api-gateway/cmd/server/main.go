@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"github.com/transcandence/campusplusplus/api-gateway/internal/clientip"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/config"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/middleware"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/partnercache"
@@ -31,7 +32,11 @@ func main() {
 		log.Fatalf("failed to load public key: %v", err)
 	}
 
-	gatewayProxy, err := proxy.NewProxy(cfg.Routes)
+	ipResolver, err := clientip.New(cfg.TrustedProxyCIDRs)
+	if err != nil {
+		log.Fatalf("failed to create client IP resolver: %v", err)
+	}
+	gatewayProxy, err := proxy.NewProxyWithResolver(cfg.Routes, ipResolver)
 	if err != nil {
 		log.Fatalf("failed to create proxy: %v", err)
 	}

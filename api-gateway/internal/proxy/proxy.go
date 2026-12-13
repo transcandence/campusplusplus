@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"sort"
 
+	"github.com/transcandence/campusplusplus/api-gateway/internal/clientip"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/config"
 )
 
@@ -28,7 +29,28 @@ func parsTarget(rawURL string) (*url.URL, error) {
 	return target, nil
 }
 
+// NewProxy builds a proxy that trusts no upstream proxy for client IP
+// resolution. Callers that need trusted proxy handling should use
+// NewProxyWithResolver.
 func NewProxy(routesConfig []config.RouteConfig) (*httputil.ReverseProxy, error) {
+	resolver, err := clientip.New(nil)
+	if err != nil {
+		return nil, err
+	}
+	return NewProxyWithResolver(routesConfig, resolver)
+}
+
+// NewProxyWithResolver builds a proxy using resolver to determine the client
+// IP written to X-Forwarded-For.
+func NewProxyWithResolver(routesConfig []config.RouteConfig, resolver *clientip.Resolver) (*httputil.ReverseProxy, error) {
+	if resolver == nil {
+		var err error
+		resolver, err = clientip.New(nil)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	routes := make([]route, 0, len(routesConfig))
 
 	for _, routeConfig := range routesConfig {
@@ -56,7 +78,7 @@ func NewProxy(routesConfig []config.RouteConfig) (*httputil.ReverseProxy, error)
 	circuitBreakerTransport := NewCircuitBreakerTransport(upstreamTransport, routes)
 
 	return &httputil.ReverseProxy{
-		Director:     newDirector(routes),
+		Rewrite:      newRewrite(routes, resolver),
 		Transport:    circuitBreakerTransport,
 		ErrorHandler: newErrorHandeler(),
 	}, nil
