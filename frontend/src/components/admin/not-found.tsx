@@ -24,6 +24,14 @@ export const NotFound = () => {
         <History />
         <Translate i18nKey="ra.action.back" />
       </Button>
+      <div className="mt-6 flex gap-4 text-xs">
+      <a href="/privacy" className="underline">
+        Privacy Policy
+      </a>
+      <a href="/terms" className="underline">
+        Terms of Service
+      </a>
+    </div>
     </div>
   );
 };

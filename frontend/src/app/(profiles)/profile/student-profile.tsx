@@ -195,6 +195,11 @@ export default function StudentProfile(){
           <button
             type="button"
             onClick={() => {
+
+               if (user.role === "admin") {
+                  router.push("/admin");
+                    return;
+              }
               if (user.role === "worker") {
                 switch (user.workerRole) {
                   case "housing_manager":

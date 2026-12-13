@@ -18,42 +18,59 @@ import (
 const minInternalAPITokenBytes = 32
 
 type Config struct {
-	HTTPAddr               string
-	Env                    string
-	DatabaseURL            string
-	DBMaxConns             int
-	JWTPrivateKeyPath      string
-	JWTPublicKeyPath       string
-	JWTAccessTTL           time.Duration
-	JWTRefreshTTL          time.Duration
+	// Server and runtime
+	// The environment, listen addresses and log verbosity.
+	Env      string
+	HTTPAddr string
+	GRPCAddr string
+	LogLevel string
+
+	// Network trust
+	TrustedProxies []string
+
+	// Database
+	DatabaseURL string
+	DBMaxConns  int
+
+	// Internal service authentication
+	InternalAPIToken string
+	InternalToken    string
+
+	// JWT
+	JWTPrivateKeyPath string
+	JWTPublicKeyPath  string
+	JWTIssuer         string
+	JWTAudience       string
+	JWTAccessTTL      time.Duration
+	JWTRefreshTTL     time.Duration
+
+	// Sessions and cookies
 	CookieSecure           bool
-	JWTIssuer              string
-	JWTAudience            string
-	InternalAPIToken       string
-	RateLimitLoginPerMin   int
 	MaxActiveSessions      int
-	GRPCAddr               string
-	InternalToken          string
 	SessionRetention       time.Duration
 	SessionCleanupInterval time.Duration
-	LogLevel               string
 
-	// Email verification (always on)
-	SMTPHost                         string
-	SMTPPort                         int
-	SMTPUsername                     string
-	SMTPPassword                     string
-	SMTPFrom                         string
+	// SMTP
+	SMTPHost        string
+	SMTPPort        int
+	SMTPRequireAuth bool
+	SMTPUsername    string
+	SMTPPassword    string
+	SMTPFrom        string
+
+	// Email verification
 	AppVerifyEmailURL                string
 	EmailVerificationTTL             time.Duration
-	EmailVerificationCleanupInterval time.Duration
 	EmailVerificationResendCooldown  time.Duration
 	EmailVerificationDailyCap        int
+	EmailVerificationCleanupInterval time.Duration
 
+	// Rate limiting
 	RateLimitRegisterPerMin int
 	RateLimitVerifyPerMin   int
 	RateLimitResendPerMin   int
-	TrustedProxies          []string
+	RateLimitLoginPerMin    int
+	RateLimitRefreshPerMin  int
 }
 
 func Load() (*Config, error) {
@@ -70,37 +87,71 @@ func load(requireEmailVerification bool) (*Config, error) {
 	}
 
 	c := &Config{
-		HTTPAddr:                  platformconfig.Getenv("HTTP_ADDR", ":8080"),
-		Env:                       platformconfig.Getenv("ENV", "dev"),
-		DatabaseURL:               os.Getenv("DATABASE_URL"),
-		DBMaxConns:                platformconfig.GetenvInt("DB_MAX_CONNS", 10),
-		JWTPrivateKeyPath:         platformconfig.Getenv("JWT_PRIVATE_KEY_PATH", "private.pem"),
-		JWTPublicKeyPath:          platformconfig.Getenv("JWT_PUBLIC_KEY_PATH", "public.pem"),
-		JWTIssuer:                 platformconfig.Getenv("JWT_ISSUER", "campus-identity"),
-		GRPCAddr:                  platformconfig.Getenv("GRPC_ADDR", ":9090"),
-		JWTAudience:               platformconfig.Getenv("JWT_AUDIENCE", "campus-api"),
-		LogLevel:                  platformconfig.Getenv("LOG_LEVEL", "info"),
-		CookieSecure:              platformconfig.GetenvBool("COOKIE_SECURE", true),
-		SMTPHost:                  platformconfig.Getenv("SMTP_HOST", ""),
-		SMTPPort:                  platformconfig.GetenvInt("SMTP_PORT", 587),
-		SMTPUsername:              platformconfig.Getenv("SMTP_USERNAME", ""),
-		SMTPFrom:                  platformconfig.Getenv("SMTP_FROM", ""),
+		// Server and runtime
+		Env:      platformconfig.Getenv("ENV", "dev"),
+		HTTPAddr: platformconfig.Getenv("HTTP_ADDR", ":8080"),
+		GRPCAddr: platformconfig.Getenv("GRPC_ADDR", ":9090"),
+		LogLevel: platformconfig.Getenv("LOG_LEVEL", "info"),
+
+		// Database
+		DatabaseURL: os.Getenv("DATABASE_URL"),
+		DBMaxConns:  platformconfig.GetenvInt("DB_MAX_CONNS", 10),
+
+		// JWT
+		JWTPrivateKeyPath: platformconfig.Getenv("JWT_PRIVATE_KEY_PATH", "private.pem"),
+		JWTPublicKeyPath:  platformconfig.Getenv("JWT_PUBLIC_KEY_PATH", "public.pem"),
+		JWTIssuer:         platformconfig.Getenv("JWT_ISSUER", "campus-identity"),
+		JWTAudience:       platformconfig.Getenv("JWT_AUDIENCE", "campus-api"),
+
+		// Sessions and cookies
+		CookieSecure:      platformconfig.GetenvBool("COOKIE_SECURE", true),
+		MaxActiveSessions: platformconfig.GetenvInt("MAX_ACTIVE_SESSIONS", 10),
+
+		// SMTP
+		SMTPHost:        platformconfig.Getenv("SMTP_HOST", ""),
+		SMTPPort:        platformconfig.GetenvInt("SMTP_PORT", 587),
+		SMTPRequireAuth: platformconfig.GetenvBool("SMTP_REQUIRE_AUTH", false),
+		SMTPUsername:    platformconfig.Getenv("SMTP_USERNAME", ""),
+		SMTPFrom:        platformconfig.Getenv("SMTP_FROM", ""),
+
+		// Email verification
 		AppVerifyEmailURL:         platformconfig.Getenv("APP_VERIFY_EMAIL_URL", ""),
 		EmailVerificationDailyCap: platformconfig.GetenvInt("EMAIL_VERIFICATION_DAILY_CAP", 5),
-		RateLimitRegisterPerMin:   platformconfig.GetenvInt("RATE_LIMIT_REGISTER_PER_MIN", 5),
-		RateLimitVerifyPerMin:     platformconfig.GetenvInt("RATE_LIMIT_VERIFY_PER_MIN", 10),
-		RateLimitResendPerMin:     platformconfig.GetenvInt("RATE_LIMIT_RESEND_PER_MIN", 5),
+
+		// Rate limiting
+		RateLimitRegisterPerMin: platformconfig.GetenvInt("RATE_LIMIT_REGISTER_PER_MIN", 5),
+		RateLimitVerifyPerMin:   platformconfig.GetenvInt("RATE_LIMIT_VERIFY_PER_MIN", 10),
+		RateLimitResendPerMin:   platformconfig.GetenvInt("RATE_LIMIT_RESEND_PER_MIN", 5),
+		RateLimitLoginPerMin:    platformconfig.GetenvInt("RATE_LIMIT_LOGIN_PER_MIN", 10),
+		RateLimitRefreshPerMin:  platformconfig.GetenvInt("RATE_LIMIT_REFRESH_PER_MIN", 30),
 	}
 
 	var err error
+
+	// TRUSTED_PROXIES
+	for _, p := range strings.Split(platformconfig.Getenv("TRUSTED_PROXIES", ""), ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			c.TrustedProxies = append(c.TrustedProxies, p)
+		}
+	}
+
+	// Secrets for service-to-service calls.
+	if c.InternalAPIToken, err = platformconfig.GetenvSecret("INTERNAL_API_TOKEN"); err != nil {
+		return nil, err
+	}
+	if c.InternalToken, err = platformconfig.GetenvSecret("INTERNAL_TOKEN"); err != nil {
+		return nil, err
+	}
+
+	// JWT lifetimes
 	if c.JWTAccessTTL, err = platformconfig.GetenvDuration("JWT_ACCESS_TTL", 10*time.Minute); err != nil {
 		return nil, fmt.Errorf("JWT_ACCESS_TTL: %w", err)
 	}
 	if c.JWTRefreshTTL, err = platformconfig.GetenvDuration("JWT_REFRESH_TTL", 30*24*time.Hour); err != nil {
 		return nil, fmt.Errorf("JWT_REFRESH_TTL: %w", err)
 	}
-	c.RateLimitLoginPerMin = platformconfig.GetenvInt("RATE_LIMIT_LOGIN_PER_MIN", 10)
-	c.MaxActiveSessions = platformconfig.GetenvInt("MAX_ACTIVE_SESSIONS", 10)
+
+	// Session cleanup
 	if c.SessionRetention, err = platformconfig.GetenvDuration("SESSION_RETENTION", 30*24*time.Hour); err != nil {
 		return nil, fmt.Errorf("SESSION_RETENTION: %w", err)
 	}
@@ -108,19 +159,38 @@ func load(requireEmailVerification bool) (*Config, error) {
 		return nil, fmt.Errorf("SESSION_CLEANUP_INTERVAL: %w", err)
 	}
 
-	// Required fields.
-	if c.InternalAPIToken, err = platformconfig.GetenvSecret("INTERNAL_API_TOKEN"); err != nil {
+	// SMTP password
+	if c.SMTPPassword, err = platformconfig.GetenvSecret("SMTP_PASSWORD"); err != nil {
 		return nil, err
 	}
+
+	// Email verification timings
+	if c.EmailVerificationTTL, err = platformconfig.GetenvDuration("EMAIL_VERIFICATION_TTL", 24*time.Hour); err != nil {
+		return nil, fmt.Errorf("EMAIL_VERIFICATION_TTL: %w", err)
+	}
+	if c.EmailVerificationResendCooldown, err = platformconfig.GetenvDuration("EMAIL_VERIFICATION_RESEND_COOLDOWN", 60*time.Second); err != nil {
+		return nil, fmt.Errorf("EMAIL_VERIFICATION_RESEND_COOLDOWN: %w", err)
+	}
+	if c.EmailVerificationCleanupInterval, err = platformconfig.GetenvDuration("EMAIL_VERIFICATION_CLEANUP_INTERVAL", time.Hour); err != nil {
+		return nil, fmt.Errorf("EMAIL_VERIFICATION_CLEANUP_INTERVAL: %w", err)
+	}
+
+	// Validation: always enforced
+
+	// Database
 	if c.DatabaseURL == "" {
 		return nil, fmt.Errorf("DATABASE_URL is required")
 	}
+
+	// Internal API token
 	if c.InternalAPIToken == "" {
 		return nil, fmt.Errorf("INTERNAL_API_TOKEN_PATH (or INTERNAL_API_TOKEN) is required")
 	}
 	if len(c.InternalAPIToken) < minInternalAPITokenBytes {
 		return nil, fmt.Errorf("internal API token must be at least %d bytes (got %d)", minInternalAPITokenBytes, len(c.InternalAPIToken))
 	}
+
+	// Sessions
 	if c.MaxActiveSessions < 1 {
 		return nil, fmt.Errorf("MAX_ACTIVE_SESSIONS must be at least 1")
 	}
@@ -130,50 +200,35 @@ func load(requireEmailVerification bool) (*Config, error) {
 	if c.SessionCleanupInterval <= 0 {
 		return nil, fmt.Errorf("SESSION_CLEANUP_INTERVAL must be positive")
 	}
-	if c.InternalToken, err = platformconfig.GetenvSecret("INTERNAL_TOKEN"); err != nil {
-		return nil, err
-	}
 
-	if c.EmailVerificationTTL, err = platformconfig.GetenvDuration("EMAIL_VERIFICATION_TTL", 24*time.Hour); err != nil {
-		return nil, fmt.Errorf("EMAIL_VERIFICATION_TTL: %w", err)
-	}
-	if c.EmailVerificationCleanupInterval, err = platformconfig.GetenvDuration("EMAIL_VERIFICATION_CLEANUP_INTERVAL", time.Hour); err != nil {
-		return nil, fmt.Errorf("EMAIL_VERIFICATION_CLEANUP_INTERVAL: %w", err)
-	}
-	if c.EmailVerificationResendCooldown, err = platformconfig.GetenvDuration("EMAIL_VERIFICATION_RESEND_COOLDOWN", 60*time.Second); err != nil {
-		return nil, fmt.Errorf("EMAIL_VERIFICATION_RESEND_COOLDOWN: %w", err)
-	}
-
-	smtpPassword, err := platformconfig.GetenvSecret("SMTP_PASSWORD")
-	if err != nil {
-		return nil, err
-	}
-	c.SMTPPassword = smtpPassword
-
-	rawTrustedProxies := platformconfig.Getenv("TRUSTED_PROXIES", "")
-	for _, p := range strings.Split(rawTrustedProxies, ",") {
-		p = strings.TrimSpace(p)
-		if p != "" {
-			c.TrustedProxies = append(c.TrustedProxies, p)
-		}
-	}
-
+	// Validation: only when email verification is required
 	if requireEmailVerification {
+		// Network trust
+		if len(c.TrustedProxies) == 0 {
+			return nil, fmt.Errorf("TRUSTED_PROXIES is required (set to the gateway's real network address)")
+		}
+
+		// SMTP
 		if c.SMTPHost == "" {
 			return nil, fmt.Errorf("SMTP_HOST is required")
 		}
 		if c.SMTPPort <= 0 || c.SMTPPort > 65535 {
 			return nil, fmt.Errorf("SMTP_PORT must be a valid port")
 		}
-		if c.SMTPUsername == "" {
-			return nil, fmt.Errorf("SMTP_USERNAME is required")
-		}
-		if c.SMTPPassword == "" {
-			return nil, fmt.Errorf("SMTP_PASSWORD (or SMTP_PASSWORD_PATH) is required")
+		// Credentials are mandatory in prod or when auth is explicitly required.
+		if c.Env == "prod" || c.SMTPRequireAuth {
+			if c.SMTPUsername == "" {
+				return nil, fmt.Errorf("SMTP_USERNAME is required")
+			}
+			if c.SMTPPassword == "" {
+				return nil, fmt.Errorf("SMTP_PASSWORD (or SMTP_PASSWORD_PATH) is required")
+			}
 		}
 		if c.SMTPFrom == "" {
 			return nil, fmt.Errorf("SMTP_FROM is required")
 		}
+
+		// Email verification
 		if c.AppVerifyEmailURL == "" {
 			return nil, fmt.Errorf("APP_VERIFY_EMAIL_URL is required")
 		}
@@ -184,20 +239,20 @@ func load(requireEmailVerification bool) (*Config, error) {
 		if c.EmailVerificationTTL <= 0 {
 			return nil, fmt.Errorf("EMAIL_VERIFICATION_TTL must be positive")
 		}
-		if c.EmailVerificationCleanupInterval <= 0 {
-			return nil, fmt.Errorf("EMAIL_VERIFICATION_CLEANUP_INTERVAL must be positive")
-		}
 		if c.EmailVerificationResendCooldown <= 0 {
 			return nil, fmt.Errorf("EMAIL_VERIFICATION_RESEND_COOLDOWN must be positive")
+		}
+		if c.EmailVerificationCleanupInterval <= 0 {
+			return nil, fmt.Errorf("EMAIL_VERIFICATION_CLEANUP_INTERVAL must be positive")
 		}
 		if c.EmailVerificationDailyCap < 1 {
 			return nil, fmt.Errorf("EMAIL_VERIFICATION_DAILY_CAP must be at least 1")
 		}
-		if c.RateLimitRegisterPerMin < 1 || c.RateLimitVerifyPerMin < 1 || c.RateLimitResendPerMin < 1 {
+
+		// Rate limiting
+		if c.RateLimitRegisterPerMin < 1 || c.RateLimitVerifyPerMin < 1 || c.RateLimitResendPerMin < 1 ||
+			c.RateLimitLoginPerMin < 1 || c.RateLimitRefreshPerMin < 1 {
 			return nil, fmt.Errorf("rate limits must be at least 1")
-		}
-		if len(c.TrustedProxies) == 0 {
-			return nil, fmt.Errorf("TRUSTED_PROXIES is required (set to the gateway's real network address)")
 		}
 	}
 

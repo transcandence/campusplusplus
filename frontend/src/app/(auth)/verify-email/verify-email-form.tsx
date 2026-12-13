@@ -19,7 +19,6 @@ export default function VerifyEmailForm() {
   const [token, setToken] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState(false);
   const router = useRouter();
   const [isCheckingToken, setIsCheckingToken] = useState(true);
   const hasProcessedToken = useRef(false);
@@ -103,26 +102,6 @@ export default function VerifyEmailForm() {
   if (isCheckingToken) {
     return null;
     }
-
-  if (success) {
-    return (
-      <div className={styles.form}>
-        <div className={styles.heading}>
-          <CheckCircle2 className={styles.successIcon} />
-          <h1 className={styles.title}>Email verified!</h1>
-          <p className={styles.subtitle}>
-            Your account is now active. You can log in to Campus++.
-          </p>
-        </div>
-
-        <Link href="/login" className={styles.submitButton}>
-          <span>Go to login</span>
-          <ArrowRight className={styles.submitArrow} />
-        </Link>
-      </div>
-    );
-  }
-
   return (
     <form onSubmit={handleSubmit} className={styles.form}>
       <div className={styles.heading}>

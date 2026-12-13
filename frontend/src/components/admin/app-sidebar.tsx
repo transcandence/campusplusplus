@@ -80,7 +80,18 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarFooter />
+      
+      <SidebarFooter>
+    <div className="flex flex-col gap-2 px-2 py-2">
+    <a href="/privacy" className="text-xs underline">
+      Privacy Policy
+    </a>
+
+    <a href="/terms" className="text-xs underline">
+      Terms of Service
+    </a>
+    </div>
+  </SidebarFooter>
     </Sidebar>
   );
 }

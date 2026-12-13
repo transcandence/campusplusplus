@@ -10,15 +10,17 @@ export const metadata: Metadata = {
 
 export default function TermsOfServicePage() {
   return (
-    <LegalPage title="Terms of Service" lastUpdated="December 3, 2026">
+    <LegalPage title="Terms of Service" lastUpdated="December 13, 2026">
       <section>
         <h2 className={styles.sectionTitle}>
           1. Accounts & Eligibility
         </h2>
         <p className={styles.paragraph}>
-          Campus++ is intended for authorized students, residents, and campus
-          staff. You are responsible for keeping your login credentials
-          confidential and your profile information accurate.
+          Campus++ is intended for authorized students, residents, campus staff,
+          and service operators. You are responsible for providing accurate
+          information, keeping your login credentials confidential, and using
+          your account responsibly. You must not share your account or allow
+          others to access it.
         </p>
       </section>
 
@@ -27,9 +29,9 @@ export default function TermsOfServicePage() {
           2. Campus Services
         </h2>
         <p className={styles.paragraph}>
-          Room cleaning and housing requests submitted through Campus++ 
-          are subject to staff availability, active residence status, 
-          and applicable campus policies. Submitting a request does not guarantee immediate service or approval.
+          Housing assignments and room-cleaning services are managed according
+          to campus policies, availability, and eligibility requirements.
+          Submitting a request does not guarantee approval or immediate service.
         </p>
       </section>
 
@@ -38,7 +40,7 @@ export default function TermsOfServicePage() {
           3. Acceptable Use
         </h2>
         <p className={styles.paragraph}>
-          You agree Not to:
+          You agree not to:
         </p>
         <ul className={styles.paragraph}>
           <li>Misuse or disrupt the platform.</li>
@@ -61,9 +63,28 @@ export default function TermsOfServicePage() {
         </h2>
         <p className={styles.paragraph}>
           Campus administration may suspend or restrict accounts that violate
-          these terms or compromise platform and residence security.
+          these terms, misuse the platform, or compromise the security of
+          Campus++ or its users.
         </p>
       </section>
+      <section>
+        <h2 className={styles.sectionTitle}>
+          5. Platform Availability
+        </h2>
+        <p className={styles.paragraph}>
+          We work to keep Campus++ available and reliable, but temporary
+          interruptions, maintenance, or technical issues may occur.
+        </p>
+      </section>
+      <section>
+        <h2 className={styles.sectionTitle}>
+          6. Changes to These Terms
+        </h2>
+        <p className={styles.paragraph}>
+          We may update these Terms of Service as Campus++ evolves.
+          Important changes will be communicated through the platform.
+        </p>
+    </section>
     </LegalPage>
   );
 }
