@@ -4,11 +4,27 @@ package middleware
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/transcandence/campusplusplus/api-gateway/internal/config"
 )
+
+var cfg *config.Config
+
+func TestMain(m *testing.M) {
+	var err error
+
+	cfg, err = config.Load()
+	if err != nil {
+		panic(err)
+	}
+
+	os.Exit(m.Run())
+}
 
 func TestRateLimiterAllowsRequestsWithinCapacity(t *testing.T) {
 	rl := NewRateLimiter(3, 1)
@@ -200,7 +216,7 @@ func TestRateLimiterMiddlewareAllowsValidUser(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	handler := rl.Middleware(next)
+	handler := rl.Middleware(next, cfg.Proutes)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/housing", nil)
 	req.Header.Set("X-User-Id", "123")
@@ -220,7 +236,7 @@ func TestRateLimiterMiddlewareRejectsMissingUserID(t *testing.T) {
 		t.Fatal("next handler should not be called")
 	})
 
-	handler := rl.Middleware(next)
+	handler := rl.Middleware(next, cfg.Proutes)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/housing", nil)
 	rec := httptest.NewRecorder()
@@ -239,7 +255,7 @@ func TestRateLimiterMiddlewareRejectsInvalidUserID(t *testing.T) {
 		t.Fatal("next handler should not be called")
 	})
 
-	handler := rl.Middleware(next)
+	handler := rl.Middleware(next, cfg.Proutes)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/housing", nil)
 	req.Header.Set("X-User-Id", "not-a-number")
@@ -259,7 +275,7 @@ func TestRateLimiterMiddlewareReturns429(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	handler := rl.Middleware(next)
+	handler := rl.Middleware(next, cfg.Proutes)
 
 	// First request consumes the only token.
 	req1 := httptest.NewRequest(http.MethodGet, "/api/v1/housing", nil)
@@ -295,28 +311,34 @@ func TestRateLimiterMiddlewareReturns429(t *testing.T) {
 	}
 }
 
+
 func TestRateLimiterMiddlewareBypassesPublicRoute(t *testing.T) {
-	rl := NewRateLimiter(1, 1)
+    rl := NewRateLimiter(1, 1)
 
-	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	})
+    next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+        w.WriteHeader(http.StatusOK)
+    })
 
-	handler := rl.Middleware(next)
+    publicRoutes := []config.PublicRoute{
+        {
+            Id:     "health",
+            Method: http.MethodGet,
+            Path:   "/healthz",
+        },
+    }
 
-	// /healthz is a public gateway route.
-	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
-	rec := httptest.NewRecorder()
+    handler := rl.Middleware(next, publicRoutes)
 
-	handler.ServeHTTP(rec, req)
+    req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+    rec := httptest.NewRecorder()
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf(
-			"expected public route to bypass rate limiter, got %d",
-			rec.Code,
-		)
-	}
+    handler.ServeHTTP(rec, req)
+
+    if rec.Code != http.StatusOK {
+        t.Fatalf("expected public route GET /healthz to bypass rate limiter, got %d", rec.Code)
+    }
 }
+
 
 func TestRateLimiterConstructorUsesDefaults(t *testing.T) {
 	rl := NewRateLimiter(0, 0)
