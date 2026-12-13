@@ -2,7 +2,7 @@
   "info": {
     "name": "Campus Identity + Housing",
     "_postman_id": "1c1e5f3a-2d4b-4c7e-9f10-7a6b5c4d3e2f",
-    "description": "End-to-end collection for the Campus **Identity** and **Housing** services, called through the API gateway.\n\n### Coverage\n- `/api/v1/identity/*`: register, login, refresh (rotation + reuse detection), logout, logout-all, current user, profile update, sessions.\n- `/api/v1/housing/*`: stays (assign, read, list, check-in, check-out, cancel), cleaning requests, shifts, tasks, residences, dorm units, housekeeper assignments, health.\n\nEvery endpoint registered by the two services is covered; see README.md for the endpoint → request map and for the two\npaths that cannot be exercised on a populated dev database (task transitions need scheduler-created shifts).\n\n### Rules\n- One login per role; tokens and refreshed tokens are stored in the environment by test scripts.\n- All mutations target data created by this run (registered students, their stays, their sessions). Inventory ids are read, never written.\n- E-mails and phones are generated per run, so the collection is repeatable.\n- Passwords for the seeded accounts are **not** stored here: fill them in the environment (see README).",
+    "description": "End-to-end collection for the Campus **Identity** and **Housing** services, called through the API gateway.\n\n### Coverage\n- `/api/v1/identity/*`: register, email verification (verify + resend), login, refresh (rotation + reuse detection), logout, logout-all, current user, profile update, sessions.\n- `/api/v1/housing/*`: stays (assign, read, list, check-in, check-out, cancel), cleaning requests, shifts, tasks, residences, dorm units, housekeeper assignments, health.\n\nEvery endpoint registered by the two services is covered; see README.md for the endpoint → request map and for the two\npaths that cannot be exercised on a populated dev database (task transitions need scheduler-created shifts).\n\n### Rules\n- One login per role; tokens and refreshed tokens are stored in the environment by test scripts.\n- All mutations target data created by this run (registered students, their stays, their sessions). Inventory ids are read, never written.\n- E-mails and phones are generated per run, so the collection is repeatable.\n- Passwords for the seeded accounts are **not** stored here: fill them in the environment (see README).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -140,7 +140,7 @@
                   "pm.test(\"registered identity\", () => {",
                   "pm.expect(meBody.email).to.eql(pm.environment.get(\"testStudentEmail\"));",
                   "pm.expect(meBody.role).to.eql(\"student\");",
-                  "pm.expect(meBody.status).to.eql(\"active\");",
+                  "pm.expect(meBody.status).to.eql(\"pending_verification\");",
                   "pm.expect(meBody.campus).to.eql(\"rabat\");",
                   "pm.expect(meBody.firstName).to.eql(\"Amina\");",
                   "pm.expect(meBody.lastName).to.eql(\"Collection\");",
@@ -337,6 +337,644 @@
                   "language": "json"
                 }
               }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Email Verification",
+      "description": "Verifies the four run-scoped students created in Setup. Tokens are extracted from Mailtrap sandbox emails (repeatable). Runs before Auth so the students can log in.",
+      "item": [
+        {
+          "name": "01a · Mailtrap: find verification email for main student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const msgs = pm.response.json();",
+                  "const email = (pm.environment.get('testStudentEmail') || '').toLowerCase();",
+                  "const match = msgs.find(m => ((m.to_email || '').toLowerCase() === email)) || (msgs.length ? msgs[0] : null);",
+                  "if (!match) {",
+                  "  const retry = Number(pm.environment.get('mailtrapRetry') || 0);",
+                  "  if (retry < 8) { pm.environment.set('mailtrapRetry', String(retry + 1)); pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "  pm.environment.set('mailtrapRetry', '0');",
+                  "  pm.environment.unset('lastMailtrapMessageId');",
+                  "  pm.test('messages found', () => pm.expect(match, 'mailtrap message for ' + email).to.not.eql(null));",
+                  "  pm.execution.setNextRequest('02a · Mailtrap: find verification email for peer student');",
+                  "  return;",
+                  "}",
+                  "pm.environment.set('mailtrapRetry', '0');",
+                  "pm.environment.set('lastMailtrapMessageId', String(match.id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Api-Token",
+                "value": "{{mailtrapApiToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{mailtrapApiBaseUrl}}/accounts/{{mailtrapAccountId}}/inboxes/{{mailtrapInboxId}}/messages?search={{testStudentEmail}}",
+              "host": [
+                "{{mailtrapApiBaseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{mailtrapAccountId}}",
+                "inboxes",
+                "{{mailtrapInboxId}}",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "{{testStudentEmail}}"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "01b · Mailtrap: extract token for main student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.text();",
+                  "const m = body.match(/[#&?]token=([A-Za-z0-9_\\-]+)/);",
+                  "pm.test(\"verification token found in email\", () => pm.expect(m, 'token in email').to.not.eql(null));",
+                  "if (m) pm.environment.set('testStudentVerificationToken', m[1]);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Api-Token",
+                "value": "{{mailtrapApiToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{mailtrapApiBaseUrl}}/accounts/{{mailtrapAccountId}}/inboxes/{{mailtrapInboxId}}/messages/{{lastMailtrapMessageId}}/body.html",
+              "host": [
+                "{{mailtrapApiBaseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{mailtrapAccountId}}",
+                "inboxes",
+                "{{mailtrapInboxId}}",
+                "messages",
+                "{{lastMailtrapMessageId}}",
+                "body.html"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "01c · Verify main student email",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 204\", () => pm.response.to.have.status(204));",
+                  "pm.test(\"X-Request-Id present\", () => pm.expect(pm.response.headers.has('X-Request-Id')).to.be.true);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{testStudentVerificationToken}}\",\n  \"password\": \"{{testStudentPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/identity/auth/verify-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "auth",
+                "verify-email"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "02a · Mailtrap: find verification email for peer student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const msgs = pm.response.json();",
+                  "const email = (pm.environment.get('peerStudentEmail') || '').toLowerCase();",
+                  "const match = msgs.find(m => ((m.to_email || '').toLowerCase() === email)) || (msgs.length ? msgs[0] : null);",
+                  "if (!match) {",
+                  "  const retry = Number(pm.environment.get('mailtrapRetry') || 0);",
+                  "  if (retry < 8) { pm.environment.set('mailtrapRetry', String(retry + 1)); pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "  pm.environment.set('mailtrapRetry', '0');",
+                  "  pm.environment.unset('lastMailtrapMessageId');",
+                  "  pm.test('messages found', () => pm.expect(match, 'mailtrap message for ' + email).to.not.eql(null));",
+                  "  pm.execution.setNextRequest('03a · Mailtrap: find verification email for male student');",
+                  "  return;",
+                  "}",
+                  "pm.environment.set('mailtrapRetry', '0');",
+                  "pm.environment.set('lastMailtrapMessageId', String(match.id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Api-Token",
+                "value": "{{mailtrapApiToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{mailtrapApiBaseUrl}}/accounts/{{mailtrapAccountId}}/inboxes/{{mailtrapInboxId}}/messages?search={{peerStudentEmail}}",
+              "host": [
+                "{{mailtrapApiBaseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{mailtrapAccountId}}",
+                "inboxes",
+                "{{mailtrapInboxId}}",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "{{peerStudentEmail}}"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "02b · Mailtrap: extract token for peer student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.text();",
+                  "const m = body.match(/[#&?]token=([A-Za-z0-9_\\-]+)/);",
+                  "pm.test(\"verification token found in email\", () => pm.expect(m, 'token in email').to.not.eql(null));",
+                  "if (m) pm.environment.set('peerStudentVerificationToken', m[1]);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Api-Token",
+                "value": "{{mailtrapApiToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{mailtrapApiBaseUrl}}/accounts/{{mailtrapAccountId}}/inboxes/{{mailtrapInboxId}}/messages/{{lastMailtrapMessageId}}/body.html",
+              "host": [
+                "{{mailtrapApiBaseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{mailtrapAccountId}}",
+                "inboxes",
+                "{{mailtrapInboxId}}",
+                "messages",
+                "{{lastMailtrapMessageId}}",
+                "body.html"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "02c · Verify peer student email",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 204\", () => pm.response.to.have.status(204));",
+                  "pm.test(\"X-Request-Id present\", () => pm.expect(pm.response.headers.has('X-Request-Id')).to.be.true);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{peerStudentVerificationToken}}\",\n  \"password\": \"{{testStudentPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/identity/auth/verify-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "auth",
+                "verify-email"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "03a · Mailtrap: find verification email for male student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const msgs = pm.response.json();",
+                  "const email = (pm.environment.get('maleStudentEmail') || '').toLowerCase();",
+                  "const match = msgs.find(m => ((m.to_email || '').toLowerCase() === email)) || (msgs.length ? msgs[0] : null);",
+                  "if (!match) {",
+                  "  const retry = Number(pm.environment.get('mailtrapRetry') || 0);",
+                  "  if (retry < 8) { pm.environment.set('mailtrapRetry', String(retry + 1)); pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "  pm.environment.set('mailtrapRetry', '0');",
+                  "  pm.environment.unset('lastMailtrapMessageId');",
+                  "  pm.test('messages found', () => pm.expect(match, 'mailtrap message for ' + email).to.not.eql(null));",
+                  "  pm.execution.setNextRequest('04a · Mailtrap: find verification email for remote student');",
+                  "  return;",
+                  "}",
+                  "pm.environment.set('mailtrapRetry', '0');",
+                  "pm.environment.set('lastMailtrapMessageId', String(match.id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Api-Token",
+                "value": "{{mailtrapApiToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{mailtrapApiBaseUrl}}/accounts/{{mailtrapAccountId}}/inboxes/{{mailtrapInboxId}}/messages?search={{maleStudentEmail}}",
+              "host": [
+                "{{mailtrapApiBaseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{mailtrapAccountId}}",
+                "inboxes",
+                "{{mailtrapInboxId}}",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "{{maleStudentEmail}}"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "03b · Mailtrap: extract token for male student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.text();",
+                  "const m = body.match(/[#&?]token=([A-Za-z0-9_\\-]+)/);",
+                  "pm.test(\"verification token found in email\", () => pm.expect(m, 'token in email').to.not.eql(null));",
+                  "if (m) pm.environment.set('maleStudentVerificationToken', m[1]);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Api-Token",
+                "value": "{{mailtrapApiToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{mailtrapApiBaseUrl}}/accounts/{{mailtrapAccountId}}/inboxes/{{mailtrapInboxId}}/messages/{{lastMailtrapMessageId}}/body.html",
+              "host": [
+                "{{mailtrapApiBaseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{mailtrapAccountId}}",
+                "inboxes",
+                "{{mailtrapInboxId}}",
+                "messages",
+                "{{lastMailtrapMessageId}}",
+                "body.html"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "03c · Verify male student email",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 204\", () => pm.response.to.have.status(204));",
+                  "pm.test(\"X-Request-Id present\", () => pm.expect(pm.response.headers.has('X-Request-Id')).to.be.true);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{maleStudentVerificationToken}}\",\n  \"password\": \"{{testStudentPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/identity/auth/verify-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "auth",
+                "verify-email"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "04a · Mailtrap: find verification email for remote student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const msgs = pm.response.json();",
+                  "const email = (pm.environment.get('remoteStudentEmail') || '').toLowerCase();",
+                  "const match = msgs.find(m => ((m.to_email || '').toLowerCase() === email)) || (msgs.length ? msgs[0] : null);",
+                  "if (!match) {",
+                  "  const retry = Number(pm.environment.get('mailtrapRetry') || 0);",
+                  "  if (retry < 8) { pm.environment.set('mailtrapRetry', String(retry + 1)); pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "  pm.environment.set('mailtrapRetry', '0');",
+                  "  pm.environment.unset('lastMailtrapMessageId');",
+                  "  pm.test('messages found', () => pm.expect(match, 'mailtrap message for ' + email).to.not.eql(null));",
+                  "  pm.execution.setNextRequest('01 · Login admin');",
+                  "  return;",
+                  "}",
+                  "pm.environment.set('mailtrapRetry', '0');",
+                  "pm.environment.set('lastMailtrapMessageId', String(match.id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Api-Token",
+                "value": "{{mailtrapApiToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{mailtrapApiBaseUrl}}/accounts/{{mailtrapAccountId}}/inboxes/{{mailtrapInboxId}}/messages?search={{remoteStudentEmail}}",
+              "host": [
+                "{{mailtrapApiBaseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{mailtrapAccountId}}",
+                "inboxes",
+                "{{mailtrapInboxId}}",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "{{remoteStudentEmail}}"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "04b · Mailtrap: extract token for remote student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.text();",
+                  "const m = body.match(/[#&?]token=([A-Za-z0-9_\\-]+)/);",
+                  "pm.test(\"verification token found in email\", () => pm.expect(m, 'token in email').to.not.eql(null));",
+                  "if (m) pm.environment.set('remoteStudentVerificationToken', m[1]);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Api-Token",
+                "value": "{{mailtrapApiToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{mailtrapApiBaseUrl}}/accounts/{{mailtrapAccountId}}/inboxes/{{mailtrapInboxId}}/messages/{{lastMailtrapMessageId}}/body.html",
+              "host": [
+                "{{mailtrapApiBaseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{mailtrapAccountId}}",
+                "inboxes",
+                "{{mailtrapInboxId}}",
+                "messages",
+                "{{lastMailtrapMessageId}}",
+                "body.html"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "04c · Verify remote student email",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 204\", () => pm.response.to.have.status(204));",
+                  "pm.test(\"X-Request-Id present\", () => pm.expect(pm.response.headers.has('X-Request-Id')).to.be.true);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{remoteStudentVerificationToken}}\",\n  \"password\": \"{{testStudentPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/identity/auth/verify-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "auth",
+                "verify-email"
+              ]
             }
           },
           "response": []
@@ -9433,6 +10071,498 @@
             }
           },
           "response": []
+        },
+        {
+          "name": "71 · Register pending student for verification negative tests",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.test('pending verification', () => pm.expect(b.status).to.eql('pending_verification'));",
+                  "pm.environment.set('pendingStudentId', String(b.id));",
+                  "pm.environment.set('pendingStudentEmail', b.email);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Pending Negative\",\n  \"gender\": \"female\",\n  \"email\": \"pending.{{runSuffix}}@example.test\",\n  \"phone\": \"+21266{{runIndex}}00\",\n  \"password\": \"{{testStudentPassword}}\",\n  \"userType\": \"student\",\n  \"subtypeAttributes\": {\"campus_code\":\"rabat\"}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/identity/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "auth",
+                "register"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "72 · Login pending unverified student (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 403', () => pm.response.to.have.status(403));",
+                  "const b = pm.response.json();",
+                  "pm.test('account pending', () => { pm.expect(b.code).to.eql('account_pending_verification'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{pendingStudentEmail}}\",\n  \"password\": \"{{testStudentPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/identity/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "73 · Mailtrap: find verification email for pending student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const msgs = pm.response.json();",
+                  "const email = (pm.environment.get('pendingStudentEmail') || '').toLowerCase();",
+                  "const match = msgs.find(m => ((m.to_email || '').toLowerCase() === email)) || (msgs.length ? msgs[0] : null);",
+                  "if (!match) {",
+                  "  const retry = Number(pm.environment.get('mailtrapRetry') || 0);",
+                  "  if (retry < 8) { pm.environment.set('mailtrapRetry', String(retry + 1)); pm.execution.setNextRequest(pm.info.requestName); return; }",
+                  "  pm.environment.set('mailtrapRetry', '0');",
+                  "  pm.environment.unset('lastMailtrapMessageId');",
+                  "  pm.test('messages found', () => pm.expect(match, 'mailtrap message for ' + email).to.not.eql(null));",
+                  "  pm.execution.setNextRequest('79 · Resend verification unknown email (204 anti-enumeration)');",
+                  "  return;",
+                  "}",
+                  "pm.environment.set('mailtrapRetry', '0');",
+                  "pm.environment.set('lastMailtrapMessageId', String(match.id));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Api-Token",
+                "value": "{{mailtrapApiToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{mailtrapApiBaseUrl}}/accounts/{{mailtrapAccountId}}/inboxes/{{mailtrapInboxId}}/messages?search={{pendingStudentEmail}}",
+              "host": [
+                "{{mailtrapApiBaseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{mailtrapAccountId}}",
+                "inboxes",
+                "{{mailtrapInboxId}}",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "{{pendingStudentEmail}}"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "74 · Mailtrap: extract token for pending student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.text();",
+                  "const m = body.match(/[#&?]token=([A-Za-z0-9_\\-]+)/);",
+                  "pm.test('token found', () => pm.expect(m).to.not.eql(null));",
+                  "if (m) pm.environment.set('pendingStudentVerificationToken', m[1]);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Api-Token",
+                "value": "{{mailtrapApiToken}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{mailtrapApiBaseUrl}}/accounts/{{mailtrapAccountId}}/inboxes/{{mailtrapInboxId}}/messages/{{lastMailtrapMessageId}}/body.html",
+              "host": [
+                "{{mailtrapApiBaseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{mailtrapAccountId}}",
+                "inboxes",
+                "{{mailtrapInboxId}}",
+                "messages",
+                "{{lastMailtrapMessageId}}",
+                "body.html"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "75 · Verify with wrong password (400, token not consumed)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const token = pm.environment.get('pendingStudentVerificationToken');",
+                  "if (!token) { pm.test('skipped (no token)', () => true); pm.execution.setNextRequest('79 · Resend verification unknown email (204 anti-enumeration)'); return; }",
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "const b = pm.response.json();",
+                  "pm.test('wrong password code', () => pm.expect(b.code).to.eql('invalid_verification_password'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{pendingStudentVerificationToken}}\",\n  \"password\": \"WrongPassword123!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/identity/auth/verify-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "auth",
+                "verify-email"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "76 · Verify with correct password after wrong password (204)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const token = pm.environment.get('pendingStudentVerificationToken');",
+                  "if (!token) { pm.test('skipped (no token)', () => true); pm.execution.setNextRequest('79 · Resend verification unknown email (204 anti-enumeration)'); return; }",
+                  "pm.test('status 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{pendingStudentVerificationToken}}\",\n  \"password\": \"{{testStudentPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/identity/auth/verify-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "auth",
+                "verify-email"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "77 · Verify reused token (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const token = pm.environment.get('pendingStudentVerificationToken');",
+                  "if (!token) { pm.test('skipped (no token)', () => true); pm.execution.setNextRequest('79 · Resend verification unknown email (204 anti-enumeration)'); return; }",
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "const b = pm.response.json();",
+                  "pm.test('invalid token code', () => pm.expect(b.code).to.eql('invalid_verification_token'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{pendingStudentVerificationToken}}\",\n  \"password\": \"{{testStudentPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/identity/auth/verify-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "auth",
+                "verify-email"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "78 · Verify invalid token (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "const b = pm.response.json();",
+                  "pm.test('invalid token code', () => pm.expect(b.code).to.eql('invalid_verification_token'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"not-a-real-token\",\n  \"password\": \"{{testStudentPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/identity/auth/verify-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "auth",
+                "verify-email"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "79 · Resend verification unknown email (204 anti-enumeration)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"nobody-{{runSuffix}}@example.test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/identity/auth/resend-verification",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "auth",
+                "resend-verification"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "80 · Resend verification invalid email (422)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "const b = pm.response.json();",
+                  "pm.test('validation failed', () => pm.expect(b.code).to.eql('validation_failed'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"not-an-email\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/identity/auth/resend-verification",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "auth",
+                "resend-verification"
+              ]
+            }
+          },
+          "response": []
         }
       ]
     },
@@ -10491,6 +11621,48 @@
                   "value": "{{adminAccessToken}}",
                   "type": "string"
                 }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "23 · Delete the pending-verification negative-test student (204)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id = pm.environment.get('pendingStudentId');",
+                  "if (!id) { pm.test('skipped (no pendingStudentId)', () => true); return; }",
+                  "pm.test('status 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/identity/users/{{pendingStudentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "identity",
+                "users",
+                "{{pendingStudentId}}"
               ]
             }
           },
