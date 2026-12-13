@@ -44,7 +44,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	case "suspend":
 		return runSuspend(ctx, args[1:], stdout, stderr)
 	case "reactivate":
-		return runSetCompanyStatus(ctx, "reactivate", "active", args[1:], stdout, stderr)
+		return runReactivate(ctx, args[1:], stdout, stderr)
 	default:
 		if strings.HasPrefix(args[0], "-") {
 			// Preserve the original invocation style: partner-company --name ...
@@ -67,67 +67,6 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Identity applies key revocation and company suspension immediately.")
 	fmt.Fprintln(w, "The gateway may keep accepting a cached key for PARTNER_CACHE_TTL (default 10s).")
-}
-
-func runSetCompanyStatus(ctx context.Context, command, status string, args []string, stdout, stderr io.Writer) error {
-	flags := flag.NewFlagSet("partner-company "+command, flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	name := flags.String("name", "", "exact company name (required)")
-	flags.Usage = func() {
-		fmt.Fprintf(stderr, "Usage: partner-company %s --name COMPANY\n", command)
-		flags.PrintDefaults()
-	}
-	if err := flags.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return nil
-		}
-		return err
-	}
-	if flags.NArg() != 0 {
-		return fmt.Errorf("%s does not accept positional arguments", command)
-	}
-	*name = strings.TrimSpace(*name)
-	if *name == "" {
-		return errors.New("--name is required")
-	}
-
-	pool, err := openDatabase(ctx)
-	if err != nil {
-		return err
-	}
-	defer pool.Close()
-
-	companyID, err := resolveCompanyID(ctx, pool, *name, false)
-	if err != nil {
-		return err
-	}
-
-	var current string
-	if err := pool.QueryRow(ctx, `SELECT status FROM partner_companies WHERE id = $1`, companyID).Scan(&current); err != nil {
-		return fmt.Errorf("reading company %q status: %w", *name, err)
-	}
-	if current == status {
-		_, err := fmt.Fprintf(stdout, "Company (id=%d, name=%q) is already %s.\n", companyID, *name, status)
-		return err
-	}
-
-	result, err := pool.Exec(ctx, `UPDATE partner_companies SET status = $1 WHERE id = $2`, status, companyID)
-	if err != nil {
-		return fmt.Errorf("updating company %q status: %w", *name, err)
-	}
-	if result.RowsAffected() == 0 {
-		return fmt.Errorf("company %q was deleted while updating its status", *name)
-	}
-
-	if status == "suspended" {
-		_, err = fmt.Fprintf(stdout, "Suspended company (id=%d, name=%q). Its API keys may keep authenticating at the gateway for up to PARTNER_CACHE_TTL (default 10s).\n", companyID, *name)
-	} else {
-		_, err = fmt.Fprintf(stdout, "Reactivated company (id=%d, name=%q).\n", companyID, *name)
-	}
-	if err != nil {
-		return fmt.Errorf("writing output: %w", err)
-	}
-	return nil
 }
 
 func runDelete(ctx context.Context, args []string, stdout, stderr io.Writer) error {
