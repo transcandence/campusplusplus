@@ -149,10 +149,7 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 // writeProblem emits an RFC 9457 problem+json response with the request id
 // header, matching the shape the rest of the gateway uses.
 func writeProblem(w http.ResponseWriter, r *http.Request, status int, code, detail string) {
-	requestID := r.Header.Get("X-Request-Id")
-	if requestID == "" {
-		requestID = "unknown"
-	}
+	id := requestID(r)
 	problem := ProblemDetails{
 		Type:      "about:blank",
 		Title:     http.StatusText(status),
@@ -160,10 +157,10 @@ func writeProblem(w http.ResponseWriter, r *http.Request, status int, code, deta
 		Code:      code,
 		Detail:    detail,
 		Instance:  r.URL.Path,
-		RequestID: requestID,
+		RequestID: id,
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
-	w.Header().Set("X-Request-Id", requestID)
+	w.Header().Set("X-Request-Id", id)
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(problem)
 }

@@ -61,11 +61,7 @@ func isInternalPath(Path string) bool {
 }
 
 func writeProblem401(w http.ResponseWriter, r *http.Request, detail string) {
-	requestID := r.Header.Get("X-Request-Id")
-
-	if requestID == "" {
-		requestID = "unknown"
-	}
+	id := requestID(r)
 
 	problem := ProblemDetails{
 		Type:      "https://api.campus.ma/errors/unauthorized",
@@ -74,11 +70,11 @@ func writeProblem401(w http.ResponseWriter, r *http.Request, detail string) {
 		Code:      "invalid_token",
 		Detail:    detail,
 		Instance:  r.URL.Path,
-		RequestID: requestID,
+		RequestID: id,
 	}
 
 	w.Header().Set("Content-Type", "application/problem+json")
-	w.Header().Set("X-Request-Id", requestID)
+	w.Header().Set("X-Request-Id", id)
 	w.Header().Set("WWW-Authenticate", `Bearer realm="campus-api"`)
 
 	w.WriteHeader(http.StatusUnauthorized)
