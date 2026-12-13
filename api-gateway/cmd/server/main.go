@@ -41,8 +41,8 @@ func main() {
 		Limiter: ratelimit.New(cfg.PartnerRateLimitPerMin, cfg.PartnerRateLimitPerMin, 0, nil),
 	}
 	rateLimiter := middleware.NewRateLimiter(100, 10)
-	rateLimitedProxy := rateLimiter.Middleware(gatewayProxy)
-	protectedProxy := middleware.JwtAuth(publicKey, rateLimitedProxy)
+	rateLimitedProxy := rateLimiter.Middleware(gatewayProxy, cfg.Proutes)
+	protectedProxy := middleware.JwtAuth(publicKey, rateLimitedProxy, cfg.Proutes)
 	partnerProxy := middleware.PartnerAuth(partnerDeps, protectedProxy)
 	metricsProxy := middleware.Metrics(partnerProxy)
 	mux := http.NewServeMux()

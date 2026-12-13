@@ -725,6 +725,29 @@ export interface components {
             /** Format: int64 */
             dormUnitId: number;
             /**
+             * @description Canonical code of the unit to clean, e.g. `12A2-1`, `12A2-CORR`.
+             *     Denormalised into the task so an operator never needs to read the
+             *     whole inventory to know where to go.
+             * @example 12A2-1
+             */
+            dormUnitCode: string;
+            dormUnitType: components["schemas"]["DormUnitType"];
+            /**
+             * @description Name of the residence owning the unit.
+             * @example R1
+             */
+            residenceName: string;
+            /**
+             * @description Building code inside the residence.
+             * @example A
+             */
+            buildingCode: string;
+            /**
+             * @description Floor number inside the building (0 = ground floor).
+             * @example 2
+             */
+            floorNumber: number;
+            /**
              * Format: int64
              * @description Null for common-area tasks.
              */

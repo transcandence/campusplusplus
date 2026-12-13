@@ -21,6 +21,13 @@ type Config struct {
 	IdentityGRPCAddr string
 	InternalToken    string
 	IdentityTimeout  time.Duration
+
+	// DemoMode relaxes calendar rules for a live defence. It must never be
+	// enabled with ENV=prod: the algorithm itself is unchanged, only the
+	// booking window/target date can be compressed.
+	DemoMode         bool
+	DemoBookForToday bool
+	DemoAllowSunday  bool
 }
 
 func Load() (*Config, error) {
@@ -41,6 +48,13 @@ func Load() (*Config, error) {
 
 	if c.DatabaseURL == "" {
 		return nil, fmt.Errorf("DATABASE_URL is required")
+	}
+
+	c.DemoMode = platformconfig.GetenvBool("DEMO_MODE", false)
+	c.DemoBookForToday = platformconfig.GetenvBool("DEMO_BOOK_FOR_TODAY", c.DemoMode)
+	c.DemoAllowSunday = platformconfig.GetenvBool("DEMO_ALLOW_SUNDAY", c.DemoMode)
+	if c.Env == "prod" && (c.DemoMode || c.DemoBookForToday || c.DemoAllowSunday) {
+		return nil, fmt.Errorf("demo flags (DEMO_MODE/DEMO_BOOK_FOR_TODAY/DEMO_ALLOW_SUNDAY) are forbidden when ENV=prod")
 	}
 	var err error
 	if c.IdentityTimeout, err = platformconfig.GetenvDuration("IDENTITY_GRPC_TIMEOUT", 2*time.Second); err != nil {

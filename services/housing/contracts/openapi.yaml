@@ -1463,6 +1463,11 @@ components:
           id,
           shiftId,
           dormUnitId,
+          dormUnitCode,
+          dormUnitType,
+          residenceName,
+          buildingCode,
+          floorNumber,
           block,
           taskOrder,
           status,
@@ -1480,6 +1485,27 @@ components:
         dormUnitId:
           type: integer
           format: int64
+        dormUnitCode:
+          type: string
+          description: |
+            Canonical code of the unit to clean, e.g. `12A2-1`, `12A2-CORR`.
+            Denormalised into the task so an operator never needs to read the
+            whole inventory to know where to go.
+          example: "12A2-1"
+        dormUnitType:
+          $ref: "#/components/schemas/DormUnitType"
+        residenceName:
+          type: string
+          description: Name of the residence owning the unit.
+          example: "R1"
+        buildingCode:
+          type: string
+          description: Building code inside the residence.
+          example: "A"
+        floorNumber:
+          type: integer
+          description: Floor number inside the building (0 = ground floor).
+          example: 2
         cleaningRequestId:
           type: integer
           format: int64
