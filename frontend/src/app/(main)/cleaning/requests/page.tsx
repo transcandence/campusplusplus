@@ -5,13 +5,13 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, CircleAlert } from "lucide-react";
 
-import AuthHeader from "@/components/auth/login-header/auth-header";
-import AuthFooter from "@/components/auth/page-footer/auth-footer";
+
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 import { housingApi } from "@/lib/auth/api";
 import { ApiError } from "@platform/api-client";
 import { useAuth } from "@/providers/auth-provider";
 import { useRouter } from "next/navigation";
+import StatusBadge from "@/components/ui/status-badge/status-badge";
 
 
 import styles from "./page.module.css";
@@ -129,7 +129,6 @@ export default function CleaningRequestsPage() {
 
   return (
     <>
-      <AuthHeader variant="solid" />
         {error && (
             <div className={styles.errorMessage}>
             <CircleAlert size={20} />
@@ -168,9 +167,7 @@ export default function CleaningRequestsPage() {
                 <article key={request.id} className={styles.card}>
                 <div className={styles.cardHeader}>
                     <h2>Cleaning Service</h2>
-                    <span className={`${styles.status} ${styles[request.status]}`}>
-                        {request.status}
-                    </span>
+                    <StatusBadge status={request.status} />
                 </div>
 
                 <div className={styles.details}>
@@ -191,8 +188,6 @@ export default function CleaningRequestsPage() {
           </section>
         ))}
       </main>
-
-      <AuthFooter />
     </>
   );
 }

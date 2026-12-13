@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	defaultPartnerCacheTTL      = 45 * time.Second
+	defaultPartnerCacheTTL      = 10 * time.Second
 	defaultPartnerCacheMaxSize  = 10_000
 	defaultPartnerRatePerMin    = 60
 	defaultIntrospectionTimeout = 2 * time.Second

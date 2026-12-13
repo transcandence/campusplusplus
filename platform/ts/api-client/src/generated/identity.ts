@@ -15,13 +15,20 @@ export interface paths {
         put?: never;
         /**
          * Register a new user account
-         * @description Creates a new user account. Requires a full name, a valid email,
+         * @description Creates a new student account. Requires a full name, a valid email,
          *     a password, and a user type.
          *
-         *     The account is **active immediately**: there is no email-verification
-         *     step in the current implementation, so the user can log in as soon as
-         *     registration succeeds. The phone number is optional profile data and
-         *     cannot be used as a login identifier.
+         *     The account is created as **pending_verification**. A verification
+         *     email is sent to the provided address. The user must verify the email
+         *     (with the verification token and password) before logging in.
+         *     `/auth/login` returns `403 account_pending_verification` until then.
+         *
+         *     If a pending self-registered student account already exists for the
+         *     email, registration is replaced in place and a new verification email
+         *     is issued (subject to cooldown/daily cap).
+         *
+         *     The phone number is optional profile data and cannot be used as a
+         *     login identifier.
          *
          *     **Self-service registration is limited to `student`.**
          *     Worker accounts — including `housekeeper_operator`, and the other
@@ -277,6 +284,57 @@ export interface paths {
         patch: operations["updateUser"];
         trace?: never;
     };
+    "/identity/auth/verify-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify a registration email
+         * @description Confirms a student registration email using the one-time token sent by
+         *     email and the password chosen during registration. On success, the
+         *     account becomes `active` and can log in.
+         *
+         *     The token is single-use and time-limited. Invalid, expired, consumed,
+         *     or ineligible tokens return `400 invalid_verification_token`.
+         *     A wrong password returns `400 invalid_verification_password` and does
+         *     not consume the token.
+         */
+        post: operations["verifyEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/identity/auth/resend-verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resend a registration verification email
+         * @description Sends a new verification email for a pending student registration.
+         *
+         *     To avoid account enumeration, this endpoint returns `204` for any
+         *     syntactically valid email, even if no pending account exists or the
+         *     account is already active.
+         */
+        post: operations["resendVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/identity/internal/partner-keys/introspect": {
         parameters: {
             query?: never;
@@ -329,7 +387,7 @@ export interface components {
             gender?: "male" | "female";
             /**
              * Format: email
-             * @description Login identifier. Required; the account is active immediately.
+             * @description Login identifier. Required; a verification email is sent to this address.
              */
             email: string;
             /** @description Optional profile data; not a login identifier. */
@@ -355,6 +413,22 @@ export interface components {
             /** Format: email */
             email?: string;
             phone?: string;
+        };
+        VerifyEmailRequest: {
+            /** @description One-time email verification token from the verification email. */
+            token: string;
+            /**
+             * Format: password
+             * @description The password chosen during registration.
+             */
+            password: string;
+        };
+        ResendVerificationRequest: {
+            /**
+             * Format: email
+             * @description Email address used during registration.
+             */
+            email: string;
         };
         RefreshRequest: {
             /**
@@ -700,7 +774,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description User registered successfully. */
+            /** @description User registered successfully (pending email verification). */
             201: {
                 headers: {
                     "Cache-Control": components["headers"]["CacheControlNoStore"];
@@ -1098,6 +1172,67 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    verifyEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyEmailRequest"];
+            };
+        };
+        responses: {
+            /** @description Email verified; account is now active. */
+            204: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Verification token is invalid/expired/used, or password is wrong. */
+            400: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["ValidationError"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    resendVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResendVerificationRequest"];
+            };
+        };
+        responses: {
+            /** @description If a pending eligible account exists, a verification email was sent. */
+            204: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
             422: components["responses"]["ValidationError"];
             429: components["responses"]["TooManyRequests"];
         };

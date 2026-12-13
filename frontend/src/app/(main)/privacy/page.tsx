@@ -38,10 +38,9 @@ export default function PrivacyPolicyPage() {
           3. Security & Storage
         </h2>
         <p className={styles.paragraph}>
-          Traffic runs over HTTPS, passwords are stored as salted hashes, and
-          authentication uses an HttpOnly refresh cookie alongside local theme
-          and session preferences. We do not sell or share your data with third
-          parties.
+          Traffic is transmitted over HTTPS, passwords are stored as salted hashes, and authentication uses an HttpOnly refresh token cookie 
+          to maintain user sessions. The application also uses browser storage 
+          to remember theme and session preferences.
         </p>
       </section>
 

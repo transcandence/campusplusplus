@@ -1,28 +1,25 @@
 "use client";
 
-import { useState, useEffect, useRef, type SubmitEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 import Link from "next/link";
 import {
   UserRound,
   Mail,
   Phone,
-  LockKeyhole,
-  Eye,
-  EyeOff,
   UsersRound,
-  ChevronDown,
-  Check,
   CircleAlert,
   CheckCircle2,
   ArrowRight,
   LoaderCircle,
-  type LucideIcon,
 } from "lucide-react";
 
 import { identityApi } from "../../../lib/auth/api";
 import styles from "./register-form.module.css";
 import { registerSchema } from "../../../lib/validation/register-schema";
 import { ApiError } from "@platform/api-client";
+import PasswordInput from "@/components/ui/password-input/password-input";
+import FormField from "@/components/ui/form-field/form-field";
+import Select from "@/components/ui/select/select";
 
 
 type Affiliation =
@@ -46,141 +43,6 @@ type RegisterPayload = {
     affiliation: Affiliation;
   };
 };
-
-type SelectOption = {
-  value: string;
-  label: string;
-};
-
-function PasswordInput({
-  id,
-  name,
-  placeholder,
-}: {
-  id: string;
-  name: string;
-  placeholder: string;
-}) {
-  const [show, setShow] = useState(false);
-
-  return (
-    <div className={styles.field}>
-      <LockKeyhole className={styles.fieldIcon} />
-
-      <input
-        id={id}
-        name={name}
-        type={show ? "text" : "password"}
-        placeholder={placeholder}
-        minLength={8}
-        required
-        className={styles.input}
-      />
-
-      <button
-        type="button"
-        className={styles.passwordToggle}
-        onClick={() => setShow((current) => !current)}
-      >
-        {show ? (
-          <EyeOff className={styles.passwordToggleIcon} />
-        ) : (
-          <Eye className={styles.passwordToggleIcon} />
-        )}
-      </button>
-    </div>
-  );
-}
-
-function Select({
-  id,
-  name,
-  placeholder,
-  icon: Icon,
-  options,
-  onChange,
-}: {
-  id: string;
-  name: string;
-  placeholder: string;
-  icon: LucideIcon;
-  options: SelectOption[];
-  onChange?: (value: string) => void;
-}) {
-  const [selected, setSelected] = useState("");
-  const [open, setOpen] = useState(false);
-  const wrapperRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function handleReset() {
-      setSelected("");
-      setOpen(false);
-      onChange?.("");
-    }
-
-    const form = wrapperRef.current?.closest("form");
-    form?.addEventListener("reset", handleReset);
-
-    return () => form?.removeEventListener("reset", handleReset);
-  }, [onChange]);
-
-  const selectedOption = options.find(
-    (option) => option.value === selected,
-  );
-
-  function handleSelect(value: string) {
-    setSelected(value);
-    setOpen(false);
-    onChange?.(value);
-  }
-
-  return (
-    <div className={styles.selectWrapper} ref={wrapperRef}>
-      <input type="hidden" id={id} name={name} value={selected} />
-
-      <button
-        type="button"
-        className={styles.selectButton}
-        onClick={() => setOpen((current) => !current)}
-      >
-        <Icon className={styles.fieldIcon} />
-
-        <span
-          className={`${styles.selectText} ${selected
-              ? styles.selectTextSelected
-              : styles.selectTextPlaceholder
-            }`}
-        >
-          {selectedOption?.label ?? placeholder}
-        </span>
-
-        <ChevronDown
-          className={`${styles.chevron} ${open ? styles.chevronOpen : ""
-            }`}
-        />
-      </button>
-
-      {open && (
-        <ul className={styles.optionsList}>
-          {options.map((option) => (
-            <li
-              key={option.value}
-              className={`${styles.option} ${selected === option.value ? styles.optionSelected : ""
-                }`}
-              onClick={() => handleSelect(option.value)}
-            >
-              {option.label}
-
-              {selected === option.value && (
-                <Check className={styles.optionCheck} />
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
 
 export default function RegisterForm() {
 
@@ -309,61 +171,37 @@ export default function RegisterForm() {
           </div>
         )}
 
-        <div className={styles.formGroup}>
-          <label className={styles.label} htmlFor="fullName">
-            Full Name
-          </label>
+              <FormField
+                id="fullName"
+                name="fullName"
+                label="Full Name"
+                type="text"
+                placeholder="Enter your full name"
+                autoComplete="name"
+                icon={UserRound}
+                required
+              />
 
-          <div className={styles.field}>
-            <UserRound className={styles.fieldIcon} />
-            <input
-              id="fullName"
-              name="fullName"
-              type="text"
-              placeholder="Enter your full name"
-              autoComplete="name"
-              required
-              className={styles.input}
-            />
-          </div>
-        </div>
+                <FormField
+                  id="email"
+                  name="email"
+                  label="Email"
+                  type="email"
+                  placeholder="Enter your email"
+                  autoComplete="email"
+                  icon={Mail}
+                  required
+                />
 
-        <div className={styles.formGroup}>
-          <label className={styles.label} htmlFor="email">
-            Email
-          </label>
-
-          <div className={styles.field}>
-            <Mail className={styles.fieldIcon} />
-            <input
-              id="email"
-              name="email"
-              type="email"
-              placeholder="Enter your email"
-              autoComplete="email"
-              required
-              className={styles.input}
-            />
-          </div>
-        </div>
-
-        <div className={styles.formGroup}>
-          <label className={styles.label} htmlFor="phone">
-            Phone
-          </label>
-
-          <div className={styles.field}>
-            <Phone className={styles.fieldIcon} />
-            <input
-              id="phone"
-              name="phone"
-              type="tel"
-              placeholder="Enter your phone number"
-              autoComplete="tel"
-              className={styles.input}
-            />
-          </div>
-        </div>
+                <FormField
+                  id="phone"
+                  name="phone"
+                  label="Phone"
+                  type="tel"
+                  placeholder="Enter your phone number"
+                  autoComplete="tel"
+                  icon={Phone}
+                />
 
         <div className={styles.formGroup}>
           <label className={styles.label} htmlFor="password">
@@ -374,6 +212,7 @@ export default function RegisterForm() {
             id="password"
             name="password"
             placeholder="Enter your password"
+            minLength={8}
           />
         </div>
 
@@ -383,9 +222,10 @@ export default function RegisterForm() {
           </label>
 
           <PasswordInput
-            id="confirmPassword"
-            name="confirmPassword"
-            placeholder="Confirm your password"
+          id="confirmPassword"
+          name="confirmPassword"
+          placeholder="Confirm your password"
+          minLength={8}
           />
         </div>
           <div className={styles.formGroup}>
