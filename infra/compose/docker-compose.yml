@@ -3,8 +3,6 @@ services:
     build:
       context: ../..
       dockerfile: api-gateway/Dockerfile
-    ports:
-      - "8080:8080"
     env_file:
       - ../../api-gateway/.env.docker
     environment:
@@ -39,8 +37,6 @@ services:
     build:
       context: ../../
       dockerfile: services/identity/api/Dockerfile
-    ports:
-      - "127.0.0.1:4040:8080"
     expose:
       - "8080"
       - "9090"
@@ -116,8 +112,6 @@ services:
     build:
       context: ../../
       dockerfile: services/housing/api/Dockerfile
-    ports:
-      - "4041:8080"
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_housing?sslmode=disable
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
@@ -285,8 +279,8 @@ services:
       context: ../..
       dockerfile: frontend/Dockerfile
     container_name: campus-frontend
-    ports:
-      - "3000:3000"
+    expose:
+      - "3000"
     environment:
       NODE_ENV: development
     volumes:
@@ -340,7 +334,7 @@ services:
       - app_net
 
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    image: gcr.io/cadvisor/cadvisor:v0.61.1
     container_name: cadvisor
     restart: unless-stopped
     privileged: true

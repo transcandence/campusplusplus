@@ -19,6 +19,10 @@ export default function VerifyEmailForm() {
   const [token, setToken] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+<<<<<<< HEAD
+=======
+  const [success, setSuccess] = useState(false);
+>>>>>>> origin/dev
   const router = useRouter();
   const [isCheckingToken, setIsCheckingToken] = useState(true);
   const hasProcessedToken = useRef(false);
