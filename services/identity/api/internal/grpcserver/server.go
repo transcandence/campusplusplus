@@ -30,28 +30,29 @@ func New(students StudentReader, log *slog.Logger) *Server {
 	return &Server{students: students, log: log}
 }
 
-func (s *Server) GetStudent(ctx context.Context, req *identityv1.GetStudentRequest) (*identityv1.GetStudentResponse, error) {
-	if req.GetStudentId() <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "student_id is required")
+func (s *Server) GetUser(ctx context.Context, req *identityv1.GetUserRequest) (*identityv1.GetUserResponse, error) {
+	if req.GetUserId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "user_id is required")
 	}
 
-	u, err := s.students.FindByID(ctx, req.GetStudentId())
+	u, err := s.students.FindByID(ctx, req.GetUserId())
 	if err != nil {
 		if errors.Is(err, model.ErrUserNotFound) {
-			return nil, status.Error(codes.NotFound, "student not found")
+			return nil, status.Error(codes.NotFound, "user not found")
 		}
-		s.log.Error("grpc get student", "student_id", req.GetStudentId(), "error", err)
+		s.log.Error("grpc get user", "user_id", req.GetUserId(), "error", err)
 		return nil, status.Error(codes.Internal, "lookup failed")
 	}
 
-	return &identityv1.GetStudentResponse{
-		Id:         u.ID,
-		Gender:     deref(u.Gender),
-		CampusId:   u.CampusID,
-		Role:       string(u.Role),
-		WorkerRole: workerRole(u),
-		Status:     string(u.Status),
-		Deleted:    u.DeletedAt != nil,
+	return &identityv1.GetUserResponse{
+		Id:               u.ID,
+		Gender:           deref(u.Gender),
+		CampusId:         u.CampusID,
+		Role:             string(u.Role),
+		WorkerRole:       workerRole(u),
+		Status:           string(u.Status),
+		Deleted:          u.DeletedAt != nil,
+		PartnerCompanyId: u.PartnerCompanyID, // NEW
 	}, nil
 }
 
