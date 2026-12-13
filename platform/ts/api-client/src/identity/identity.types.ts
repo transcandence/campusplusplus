@@ -23,3 +23,4 @@ export type AdminUpdateUserRequest = components["schemas"]["AdminUpdateUserReque
 export type UserRole = components["schemas"]["UserRole"];
 export type UserStatus = components["schemas"]["UserStatus"];
 export type WorkerRole = components["schemas"]["WorkerRole"];
+export type ListUsersParams = NonNullable<operations["listUsers"]["parameters"]["query"]>;

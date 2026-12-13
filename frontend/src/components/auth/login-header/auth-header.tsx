@@ -37,9 +37,9 @@ export default function AuthHeader({
   const logout = auth.logout;
   const logoutAll = auth.logoutAll;
 
-  if (pathname?.startsWith("/admin")) {
-    return null;
-  }
+  // if (pathname?.startsWith("/admin")) {
+  //   return null;
+  // }
 
   async function handleLogout() {
     try {

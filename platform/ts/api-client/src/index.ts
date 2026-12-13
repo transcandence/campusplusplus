@@ -20,6 +20,7 @@ export type {
   UserRole,
   UserStatus,
   WorkerRole,
+  ListUsersParams,
 } from "./identity/identity.types";
 
 export { createHousingApi } from "./housing/housing.api";
