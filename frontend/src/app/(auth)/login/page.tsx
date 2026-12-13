@@ -30,6 +30,9 @@ export default function LoginPage() {
       }
       else if (user.workerRole === "housekeeper_operator") {
         router.replace("/housekeeper");
+      }
+      else if (user.workerRole === "admin") {
+        router.replace("/admin");
       }  
       else {
       router.replace("/profile");
