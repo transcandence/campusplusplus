@@ -166,8 +166,18 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 				partnerIntrospectionDuration.Observe(time.Since(start).Seconds())
 
 				if deps.Inflight != nil {
-					<-deps.Inflight
-					partnerIntrospectionInflight.Dec()
+				    select {
+				    case deps.Inflight <- struct{}{}:
+				        defer func() {
+				            <-deps.Inflight
+				            partnerIntrospectionInflight.Dec()
+				        }()
+						
+				        partnerIntrospectionInflight.Inc()
+						
+				    default:
+				        return nil, errBulkheadFull
+				    }
 				}
 
 				if err != nil {
