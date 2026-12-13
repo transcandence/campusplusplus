@@ -261,7 +261,7 @@ The following implementation decisions supplement the original design above:
   partner companies/keys/operators is `0008`; Housing's partner-company column
   is migration `0010`, after its existing `0009`.
 
-The 45-second successful-key cache means revocation is **not strictly
+The 10-second successful-key cache means revocation is **not strictly
 immediate**: a Gateway may accept a recently revoked key until its cache entry
 expires (or the process restarts). This is the chosen trade-off between
 introspection traffic and revocation latency.
