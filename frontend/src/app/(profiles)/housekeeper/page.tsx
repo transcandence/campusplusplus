@@ -3,208 +3,297 @@
 import { useState, useEffect } from "react";
 import { MapPin } from "lucide-react";
 
-import type { CleaningShift, CleaningTask, DormUnit,} from "@platform/api-client";
+import AuthHeader from "@/components/auth/login-header/auth-header";
+import AuthFooter from "@/components/auth/page-footer/auth-footer";
+import type { CleaningShift, CleaningTask } from "@platform/api-client";
 import { housingApi } from "@/lib/auth/api";
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 import { getApiErrorMessage } from "@/lib/utils/problem-details";
 import styles from "./page.module.css";
 
+type TaskBlock = "morning" | "afternoon";
 
 type HousekeeperTask = {
   task: CleaningTask;
   shift: CleaningShift;
-  unit: DormUnit | undefined;
 };
 
+const EMPTY_COUNTS: Record<TaskBlock, number> = { morning: 0, afternoon: 0 };
+
 export default function HousekeeperPage() {
-  
-    const [tasks, setTasks] = useState<HousekeeperTask[]>([]);
-    const [totalTasks, setTotalTasks] = useState(0);
-    const [processedTasks, setProcessedTasks] = useState(0);
+  const [tasks, setTasks] = useState<HousekeeperTask[]>([]);
+  const [initialCounts, setInitialCounts] =
+    useState<Record<TaskBlock, number>>(EMPTY_COUNTS);
+  const [activeBlock, setActiveBlock] = useState<TaskBlock>("morning");
 
-    const [isLoading, setIsLoading] = useState(true);
-    const [isProcessing, setIsProcessing] = useState(false);
-    const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [error, setError] = useState("");
 
-    useAuthRedirect({
+  const { shouldWait } = useAuthRedirect({
     whenUnauthenticated: "/login?returnTo=%2Fhousekeeper",
     requiredWorkerRole: "housekeeper_operator",
     whenUnauthorized: "/",
-    });
+  });
 
-    useEffect(() => {
+  useEffect(() => {
+    if (shouldWait) return;
+
     async function loadTasks() {
-        try {
+      try {
         setIsLoading(true);
         setError("");
 
         const shifts = await housingApi.listMyShifts();
-        
+
         const activeShifts = shifts.filter(
-        (shift) => shift.status !== "completed",
+          (shift) =>
+            shift.status !== "completed" && shift.status !== "cancelled",
         );
 
-        const tasksByShift = await Promise.all(
-        activeShifts.map(async (shift) => {
+        // Each shift is a half-day block. Count all tasks (including done and
+        // skipped) for the progress label, but only queue the actionable ones.
+        const perShift = await Promise.all(
+          activeShifts.map(async (shift) => {
             const shiftTasks = await housingApi.listCleaningTasks({
-            shiftId: shift.id,
+              shiftId: shift.id,
             });
 
-            return shiftTasks.filter((task) =>
-                task.status === "pending" ||
-                task.status === "in_progress",      );
-        }),
+            const counts: Record<TaskBlock, number> = {
+              morning: 0,
+              afternoon: 0,
+            };
+            shiftTasks.forEach((task) => {
+              counts[task.block] += 1;
+            });
+
+            return {
+              shift,
+              counts,
+              tasks: shiftTasks.filter(
+                (task) =>
+                  task.status === "pending" || task.status === "in_progress",
+              ),
+            };
+          }),
         );
 
         const combinedTasks: HousekeeperTask[] = [];
+        const counts: Record<TaskBlock, number> = { morning: 0, afternoon: 0 };
 
-        activeShifts.forEach((shift, index) => {
-        tasksByShift[index].forEach((task) => {
-            combinedTasks.push({
-            task,
-            shift,
-            unit: undefined,
-            });
-        });
-        });
-
-        const units = await housingApi.listDormUnits();
-
-        combinedTasks.forEach((item) => {
-        item.unit = units.find(
-            (unit) => unit.id === item.task.dormUnitId,
-        );
+        perShift.forEach(({ shift, counts: shiftCounts, tasks: shiftTasks }) => {
+          counts.morning += shiftCounts.morning;
+          counts.afternoon += shiftCounts.afternoon;
+          shiftTasks.forEach((task) => {
+            combinedTasks.push({ task, shift });
+          });
         });
 
         setTasks(combinedTasks);
-        setTotalTasks(combinedTasks.length);
+        setInitialCounts(counts);
 
-        console.log("My assigned shifts:", shifts);
+        const morningRemaining = combinedTasks.filter(
+          (item) => item.task.block === "morning",
+        ).length;
+        const afternoonRemaining = combinedTasks.filter(
+          (item) => item.task.block === "afternoon",
+        ).length;
 
-        }catch (err) {
-        setError(getApiErrorMessage(err, "Unable to load your tasks."),
+        setActiveBlock(
+          morningRemaining > 0
+            ? "morning"
+            : afternoonRemaining > 0
+              ? "afternoon"
+              : "morning",
         );
-        } finally {
+      } catch (err) {
+        setError(getApiErrorMessage(err, "Unable to load your tasks."));
+      } finally {
         setIsLoading(false);
-        }
+      }
     }
 
     loadTasks();
-    }, []);
+  }, [shouldWait]);
 
-    const currentTask = tasks[0];
+  const morningTasks = tasks.filter((item) => item.task.block === "morning");
+  const afternoonTasks = tasks.filter(
+    (item) => item.task.block === "afternoon",
+  );
+  const blockTasks =
+    activeBlock === "morning" ? morningTasks : afternoonTasks;
+  const currentTask = blockTasks[0];
+  const blockTotal = initialCounts[activeBlock];
+  const blockProcessed = Math.max(blockTotal - blockTasks.length, 0);
 
-    if (isLoading) {
-    return (
-        <>
-        <main className={styles.container}>
-            <h1>My Cleaning Tasks</h1>
-            <p className={styles.message}>Loading your tasks...</p>
-        </main>
-        </>
-    );
-    }
-
-    if (error && tasks.length === 0) {
-    return (
-        <>
-        <main className={styles.container}>
-            <h1>My Cleaning Tasks</h1>
-            <p className={styles.message}>{error}</p>
-        </main>
-        </>
-    );
-    }
-
-
-    async function handleNextTask() {
-    if (!currentTask || isProcessing) 
-        return;
+  async function handleNextTask() {
+    if (!currentTask || isProcessing) return;
 
     try {
-        setIsProcessing(true);
-        setError("");
+      setIsProcessing(true);
+      setError("");
 
-        const task = currentTask.task;
+      const task = currentTask.task;
 
-        if (task.status === "pending") {
-            await housingApi.startCleaningTask(task.id);
-        }
+      if (task.status === "pending") {
+        await housingApi.startCleaningTask(task.id);
+      }
 
-        await housingApi.completeCleaningTask(task.id);
+      await housingApi.completeCleaningTask(task.id);
 
-        setTasks((previous) => previous.filter((item) => item.task.id !== task.id),
-        );
-        setProcessedTasks((previous) => previous + 1);
+      setTasks((previous) =>
+        previous.filter((item) => item.task.id !== task.id),
+      );
     } catch (err) {
-        setError(getApiErrorMessage(err, "Unable to complete this task."),);
+      setError(getApiErrorMessage(err, "Unable to complete this task."));
     } finally {
-        setIsProcessing(false);
+      setIsProcessing(false);
     }
-    }
+  }
 
-
-    async function handleSkipTask() {
-    if (!currentTask || isProcessing) 
-        return;
+  async function handleSkipTask() {
+    if (!currentTask || isProcessing) return;
 
     try {
-        setIsProcessing(true);
-        setError("");
+      setIsProcessing(true);
+      setError("");
 
-        const taskId = currentTask.task.id;
+      const taskId = currentTask.task.id;
 
-        await housingApi.skipCleaningTask(taskId);
+      await housingApi.skipCleaningTask(taskId);
 
-        setTasks((previous) => previous.filter((item) => item.task.id !== taskId),
-        );
-        setProcessedTasks((previous) => previous + 1);
+      setTasks((previous) =>
+        previous.filter((item) => item.task.id !== taskId),
+      );
     } catch (err) {
-        setError(getApiErrorMessage(err, "Unable to skip this task."),);
+      setError(getApiErrorMessage(err, "Unable to skip this task."));
     } finally {
-        setIsProcessing(false);
+      setIsProcessing(false);
     }
-    }
- 
-  
+  }
+
+  if (shouldWait) {
+    return (
+      <>
+        <AuthHeader variant="solid" />
+        <main className={styles.container}>
+          <h1>My Cleaning Tasks</h1>
+          <p className={styles.message}>Checking access permission...</p>
+        </main>
+        <AuthFooter />
+      </>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <>
+        <AuthHeader variant="solid" />
+        <main className={styles.container}>
+          <h1>My Cleaning Tasks</h1>
+          <p className={styles.message}>Loading your tasks...</p>
+        </main>
+        <AuthFooter />
+      </>
+    );
+  }
+
+  if (error && tasks.length === 0) {
+    return (
+      <>
+        <AuthHeader variant="solid" />
+        <main className={styles.container}>
+          <h1>My Cleaning Tasks</h1>
+          <p className={styles.message}>{error}</p>
+        </main>
+        <AuthFooter />
+      </>
+    );
+  }
+
   return (
     <>
       <main className={styles.container}>
         <h1>My Cleaning Tasks</h1>
+
+        <div className={styles.tabs} role="tablist" aria-label="Cleaning blocks">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeBlock === "morning"}
+            className={`${styles.tab} ${
+              activeBlock === "morning" ? styles.tabActive : ""
+            }`}
+            onClick={() => setActiveBlock("morning")}
+          >
+            Morning
+            <span className={styles.tabCount}>{morningTasks.length}</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeBlock === "afternoon"}
+            className={`${styles.tab} ${
+              activeBlock === "afternoon" ? styles.tabActive : ""
+            }`}
+            onClick={() => setActiveBlock("afternoon")}
+          >
+            Afternoon
+            <span className={styles.tabCount}>{afternoonTasks.length}</span>
+          </button>
+        </div>
 
         {error && <p className={styles.message}>{error}</p>}
 
         {currentTask ? (
           <section className={styles.card}>
             <MapPin size={24} />
-            <h2>{currentTask.unit?.code ?? "Location unavailable"}</h2>
+            <h2>{currentTask.task.dormUnitCode}</h2>
+            <p>
+              {currentTask.task.residenceName} · Building{" "}
+              {currentTask.task.buildingCode} · Floor{" "}
+              {currentTask.task.floorNumber} · {currentTask.task.dormUnitType}
+            </p>
+            {currentTask.task.plannedStartTime && (
+              <p>
+                Planned {currentTask.task.plannedStartTime}
+                {currentTask.task.plannedEndTime
+                  ? ` – ${currentTask.task.plannedEndTime}`
+                  : ""}
+              </p>
+            )}
             <p>{currentTask.shift.shiftDate}</p>
-            <p>{currentTask.shift.block}</p>
+            <p>{currentTask.task.block}</p>
 
             <span>
-              Task {processedTasks + 1} of {totalTasks}
+              Task {blockProcessed + 1} of {blockTotal}
             </span>
 
             <div className={styles.actions}>
-                <button
-                    onClick={handleSkipTask}
-                    className={styles.skipButton}
-                    disabled={isProcessing}
-                >
-                    Skip
-                </button>
+              <button
+                onClick={handleSkipTask}
+                className={styles.skipButton}
+                disabled={isProcessing}
+              >
+                Skip
+              </button>
 
-                <button
-                    onClick={handleNextTask}
-                    className={styles.nextButton}
-                    disabled={isProcessing}
-                >
-                    Complete task
-                </button>
+              <button
+                onClick={handleNextTask}
+                className={styles.nextButton}
+                disabled={isProcessing}
+              >
+                Complete task
+              </button>
             </div>
           </section>
         ) : (
-          <p className={styles.message}>All tasks completed!</p>
+          <p className={styles.message}>
+            {blockTotal === 0
+              ? `No ${activeBlock} tasks.`
+              : `All ${activeBlock} tasks completed!`}
+          </p>
         )}
       </main>
     </>

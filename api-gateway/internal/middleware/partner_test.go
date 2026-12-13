@@ -154,7 +154,7 @@ func TestPartnerAuthFullChainReachesUpstream(t *testing.T) {
 	})
 
 	genericLimiter := NewRateLimiter(100, 10)
-	chain := PartnerAuth(deps, JwtAuth(nil, genericLimiter.Middleware(upstream)))
+	chain := PartnerAuth(deps, JwtAuth(nil, genericLimiter.Middleware(upstream, cfg.Proutes), cfg.Proutes))
 
 	rec := serve(chain, partnerRequest("campus_partner_valid"))
 	if rec.Code != http.StatusNoContent {

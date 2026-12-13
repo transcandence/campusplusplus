@@ -145,6 +145,11 @@ func TestCompleteTaskClosesCleaningAndStampsUnit(t *testing.T) {
 	if task.Status != model.CleaningTaskStatusDone {
 		t.Fatalf("task status = %q, want done", task.Status)
 	}
+	if task.DormUnitCode == "" || task.DormUnitType != "room" ||
+		task.BuildingCode != "A" || task.FloorNumber != 0 ||
+		task.ResidenceName != "Integration Residence" {
+		t.Fatalf("completed task location = %+v, want code/room/A/0/Integration Residence", task)
+	}
 
 	var requestStatus string
 	var lastCleaned *time.Time
@@ -281,11 +286,24 @@ func TestSupervisorViewsAndSkip(t *testing.T) {
 	if err := pool.QueryRow(ctx,
 		`INSERT INTO cleaning_tasks
 		     (shift_id, dorm_unit_id, cleaning_request_id, task_order, status, block)
-		 VALUES ($1, $2, $3, 1, 'in_progress', 'morning')
+		 VALUES ($1, $2, $3, 1, 'pending', 'morning')
 		 RETURNING id`,
 		shiftID, unitID, requestID,
 	).Scan(&taskID); err != nil {
 		t.Fatalf("insert task: %v", err)
+	}
+
+	tasks, err := repo.ListTasksForOperator(ctx, operatorID, model.TaskFilter{ShiftID: &shiftID})
+	if err != nil {
+		t.Fatalf("ListTasksForOperator: %v", err)
+	}
+	if len(tasks) != 1 || tasks[0].ID != taskID {
+		t.Fatalf("operator tasks = %+v, want task %d", tasks, taskID)
+	}
+	if tasks[0].DormUnitCode == "" || tasks[0].DormUnitType != "room" ||
+		tasks[0].BuildingCode != "A" || tasks[0].FloorNumber != 0 ||
+		tasks[0].ResidenceName != "Ops Residence" {
+		t.Fatalf("task location = %+v, want code/room/A/0/Ops Residence", tasks[0])
 	}
 
 	t.Cleanup(func() {
@@ -325,6 +343,23 @@ func TestSupervisorViewsAndSkip(t *testing.T) {
 		t.Fatalf("assignments = %+v, want %d", assignments, assignmentID)
 	}
 
+	started, err := repo.StartTask(ctx, taskID, operatorID)
+	if err != nil {
+		t.Fatalf("StartTask: %v", err)
+	}
+	if started.Status != model.CleaningTaskStatusInProgress {
+		t.Fatalf("started task status = %q, want in_progress", started.Status)
+	}
+	var shiftStatus string
+	if err := pool.QueryRow(ctx,
+		`SELECT status::text FROM cleaning_shifts WHERE id = $1`, shiftID,
+	).Scan(&shiftStatus); err != nil {
+		t.Fatalf("read shift status after start: %v", err)
+	}
+	if shiftStatus != model.CleaningShiftStatusInProgress {
+		t.Fatalf("shift status after start = %q, want in_progress", shiftStatus)
+	}
+
 	task, err := repo.SkipTask(ctx, taskID, operatorID)
 	if err != nil {
 		t.Fatalf("SkipTask: %v", err)
@@ -340,6 +375,14 @@ func TestSupervisorViewsAndSkip(t *testing.T) {
 	}
 	if requestStatus != model.CleaningRequestStatusCancelled {
 		t.Fatalf("request status = %q, want cancelled", requestStatus)
+	}
+	if err := pool.QueryRow(ctx,
+		`SELECT status::text FROM cleaning_shifts WHERE id = $1`, shiftID,
+	).Scan(&shiftStatus); err != nil {
+		t.Fatalf("read shift status after skip: %v", err)
+	}
+	if shiftStatus != model.CleaningShiftStatusCancelled {
+		t.Fatalf("shift status after skip = %q, want cancelled", shiftStatus)
 	}
 
 	if err := repo.DeleteHousekeeperAssignment(ctx, assignmentID, campusID); err != nil {

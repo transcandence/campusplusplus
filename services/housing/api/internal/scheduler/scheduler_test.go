@@ -865,6 +865,20 @@ func TestSundayIsCommonOnly(t *testing.T) {
 	}
 }
 
+// TestSundayAllowSundayAcceptsLiving checks that demo mode can lift the
+// common-only Sunday rule without changing the packing algorithm.
+func TestSundayAllowSundayAcceptsLiving(t *testing.T) {
+	input := scene()
+	input.Date = time.Date(2026, time.December, 6, 0, 0, 0, 0, time.UTC) // Sunday
+	input.AllowSunday = true
+
+	plan := BuildPlan(input)
+
+	if len(plan.Accepted) == 0 {
+		t.Fatal("accepted=0 living requests on Sunday with AllowSunday, want > 0")
+	}
+}
+
 // TestMissingOperatorForCommonIsOverBudget checks that a residence with common
 // areas but no half-day makes the plan infeasible instead of silently leaving
 // its common areas out. Three common shifts for one operator (two half-days)

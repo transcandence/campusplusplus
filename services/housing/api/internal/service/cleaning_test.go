@@ -147,3 +147,44 @@ func TestCreateCleaningRequestRejectsSunday(t *testing.T) {
 		t.Fatalf("error = %v, want ErrSundayNoLiving", err)
 	}
 }
+
+func TestCreateCleaningRequestDemoBooksToday(t *testing.T) {
+	repo := &recordingRepo{}
+	svc := &CleaningService{
+		repo: repo,
+		loc:  time.UTC,
+		now:  func() time.Time { return time.Date(2026, time.December, 8, 12, 0, 0, 0, time.UTC) },
+		// Daytime would be outside the production window; demo targets today.
+		demoBookForToday: true,
+	}
+
+	got, err := svc.CreateCleaningRequest(context.Background(), 1, nil, model.CleaningSlotMorning)
+	if err != nil {
+		t.Fatalf("CreateCleaningRequest: %v", err)
+	}
+	want := time.Date(2026, time.December, 8, 0, 0, 0, 0, time.UTC)
+	if !got.ScheduledDate.Equal(want) || !repo.date.Equal(want) {
+		t.Fatalf("scheduled date = %s (repo %s), want %s", got.ScheduledDate, repo.date, want)
+	}
+}
+
+func TestCreateCleaningRequestDemoAllowsSunday(t *testing.T) {
+	repo := &recordingRepo{}
+	svc := &CleaningService{
+		repo: repo,
+		loc:  time.UTC,
+		now:  func() time.Time { return time.Date(2026, time.December, 6, 12, 0, 0, 0, time.UTC) },
+		// 2026-12-06 is a Sunday. Demo mode lifts the common-only rule.
+		demoBookForToday: true,
+		demoAllowSunday:  true,
+	}
+
+	got, err := svc.CreateCleaningRequest(context.Background(), 1, nil, model.CleaningSlotMorning)
+	if err != nil {
+		t.Fatalf("CreateCleaningRequest: %v", err)
+	}
+	want := time.Date(2026, time.December, 6, 0, 0, 0, 0, time.UTC)
+	if !got.ScheduledDate.Equal(want) || !repo.date.Equal(want) {
+		t.Fatalf("scheduled date = %s (repo %s), want %s", got.ScheduledDate, repo.date, want)
+	}
+}

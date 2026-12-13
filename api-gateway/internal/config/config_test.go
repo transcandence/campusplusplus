@@ -16,12 +16,19 @@ routes:
     upstream: http://identity:8080
     strip_prefix: /api/v1
 `)
+	publicRoutesFile := writeRoutesFile(t, `
+publicroute:
+  - id: healthz
+    method: GET
+    path: /healthz
+`)
 
 	t.Setenv("IDENTITY_URL", "http://identity:8080")
 	t.Setenv("HOUSING_URL", "http://housing:8080")
 	t.Setenv("JWT_PUBLIC_KEY_PATH", "public.pem")
 	t.Setenv("INTERNAL_API_TOKEN", strings.Repeat("x", 64))
 	t.Setenv("ROUTES_CONFIG_PATH", routesFile)
+	t.Setenv("PUBLIC_ROUTES_CONFIG_PATH", publicRoutesFile)
 }
 
 func TestLoadFromEnvDefaultPartnerCacheTTL(t *testing.T) {

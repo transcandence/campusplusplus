@@ -28,11 +28,9 @@ type Config struct {
 	Port             string
 	JWTPublicKeyPath string
 	Routes           []RouteConfig
+	Proutes          []PublicRoute
 	IdentityURL      string
 	HousingURL       string
-	// InternalApiToken authenticates the gateway to identity's internal
-	// introspection endpoint. It is the same token that guards
-	// POST /identity/internal/partner-keys/introspect.
 	InternalApiToken string
 
 	// TrustedProxyCIDRs lists upstream proxies allowed to set
@@ -77,12 +75,18 @@ func LoadFromEnv() (*Config, error) {
 		return nil, fmt.Errorf("JWT_PUBLIC_KEY_PATH is required")
 	}
 
-	routesFile := getEnv("ROUTES_CONFIG_PATH", "config/routes.yaml")
+	routesFile := getEnv("ROUTES_CONFIG_PATH", "/config/routes.yaml")
 	routesConfig, err := LoadRoutes(routesFile)
 	if err != nil {
 		return nil, fmt.Errorf("loading routes config: %w", err)
 	}
 	cfg.Routes = routesConfig.Routes
+	proutesFile := getEnv("PUBLIC_ROUTES_CONFIG_PATH", "/config/public_routes.yaml")
+	proutesConfig, err := LoadPRoutes(proutesFile)
+	if err != nil {
+		return nil, fmt.Errorf("loading public routes config: %w", err)
+	}
+	cfg.Proutes = proutesConfig.PRoutes
 
 	token, err := platformconfig.GetenvSecret("INTERNAL_API_TOKEN")
 	if err != nil {

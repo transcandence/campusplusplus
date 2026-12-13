@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/model"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/repository"
@@ -14,14 +15,26 @@ type Stays struct {
 	stays     *repository.StayRepository
 	inventory *repository.InventoryRepository
 	directory StudentDirectory
+	loc       *time.Location
+	now       func() time.Time
 }
 
 func NewStays(
 	stays *repository.StayRepository,
 	inventory *repository.InventoryRepository,
 	directory StudentDirectory,
+	loc *time.Location,
 ) *Stays {
-	return &Stays{stays: stays, inventory: inventory, directory: directory}
+	if loc == nil {
+		loc = time.UTC
+	}
+	return &Stays{
+		stays:     stays,
+		inventory: inventory,
+		directory: directory,
+		loc:       loc,
+		now:       time.Now,
+	}
 }
 
 func (s *Stays) List(ctx context.Context, acct model.Account, f model.StayFilter) ([]model.Stay, error) {
@@ -195,6 +208,9 @@ func (s *Stays) CheckIn(ctx context.Context, acct model.Account, id int64) (*mod
 	if err != nil {
 		return nil, err
 	}
+	if err := validateCheckInWindow(planned, s.today()); err != nil {
+		return nil, err
+	}
 
 	// Re-validate at the planned -> active boundary: the student may have
 	// been suspended, moved campus, or the unit policy may have changed
@@ -234,7 +250,11 @@ func (s *Stays) CheckOut(ctx context.Context, acct model.Account, id int64) (*mo
 	if !acct.CanCheckInOut() {
 		return nil, model.Forbidden("housing manager or housing operator only")
 	}
-	if _, err := s.authorizeStay(ctx, acct, id); err != nil {
+	active, err := s.authorizeStay(ctx, acct, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateCheckOutWindow(active, s.today()); err != nil {
 		return nil, err
 	}
 
@@ -270,6 +290,34 @@ func (s *Stays) Cancel(ctx context.Context, acct model.Account, id int64, reason
 	default:
 		return nil, err
 	}
+}
+
+// today returns the current calendar date in the service timezone, encoded as
+// a UTC midnight time.Time so it compares cleanly with PostgreSQL DATE values.
+func (s *Stays) today() time.Time {
+	now := s.now().In(s.loc)
+	y, m, d := now.Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}
+
+// Stays use half-open [start_date, end_date) ranges. Check-in is allowed on the
+// start date and rejected once the end date is reached. Check-out only requires
+// that the stay has started; late check-out remains possible.
+func validateCheckInWindow(stay *model.Stay, today time.Time) error {
+	if today.Before(stay.StartDate) {
+		return model.Conflict("stay_not_started", "stay has not started yet")
+	}
+	if !today.Before(stay.EndDate) {
+		return model.Conflict("stay_ended", "stay has already ended")
+	}
+	return nil
+}
+
+func validateCheckOutWindow(stay *model.Stay, today time.Time) error {
+	if today.Before(stay.StartDate) {
+		return model.Conflict("stay_not_started", "stay has not started yet")
+	}
+	return nil
 }
 
 func (s *Stays) authorizeStay(ctx context.Context, acct model.Account, id int64) (*model.Stay, error) {
@@ -345,8 +393,8 @@ func validateCreate(in model.CreateStayParams) error {
 		return model.Invalid("startDate", "required", "startDate is required")
 	case in.EndDate.IsZero():
 		return model.Invalid("endDate", "required", "endDate is required")
-	case in.EndDate.Before(in.StartDate):
-		return model.Invalid("endDate", "before_start_date", "endDate must not be before startDate")
+	case !in.EndDate.After(in.StartDate):
+		return model.Invalid("endDate", "before_start_date", "endDate must be after startDate")
 	}
 	return nil
 }
