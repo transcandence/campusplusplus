@@ -16,6 +16,8 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
+var errBulkheadFull = errors.New("partner introspection bulkhead full")
+
 const (
 	HeaderAPIKey        = "X-API-Key"
 	HeaderPartnerPrefix = "X-Partner-"
@@ -39,6 +41,7 @@ type PartnerDeps struct {
 	Limiter           *ratelimit.Limiter
 	KeyMaxLen         int
 	Flight            *singleflight.Group
+	Inflight          chan struct{}
 	IntrospectTimeout time.Duration
 }
 
@@ -121,6 +124,15 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 					return cached, nil
 				}
 
+				if deps.Inflight != nil {
+					select {
+					case deps.Inflight <- struct{}{}:
+						partnerIntrospectionInflight.Inc()
+					default:
+						return nil, errBulkheadFull
+					}
+				}
+
 				timeout := deps.IntrospectTimeout
 				if timeout <= 0 {
 					timeout = 2 * time.Second
@@ -131,6 +143,12 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 				start := time.Now()
 				key, err := deps.Client.Introspect(ctx, hash)
 				partnerIntrospectionDuration.Observe(time.Since(start).Seconds())
+
+				if deps.Inflight != nil {
+					<-deps.Inflight
+					partnerIntrospectionInflight.Dec()
+				}
+
 				if err != nil {
 					return nil, err
 				}
@@ -147,10 +165,14 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 					return
 				}
 				partnerAuthTotal.WithLabelValues("unavailable").Inc()
-				introspectionFailureLog.warn(logger, "partner key introspection failed",
-					"path", r.URL.Path,
-					"error", err.Error(),
-				)
+				if errors.Is(err, errBulkheadFull) {
+					w.Header().Set("Retry-After", "1")
+				} else {
+					introspectionFailureLog.warn(logger, "partner key introspection failed",
+						"path", r.URL.Path,
+						"error", err.Error(),
+					)
+				}
 				writeProblem(w, r, http.StatusServiceUnavailable, "upstream_unavailable", "Partner key validation is temporarily unavailable.")
 				return
 			}

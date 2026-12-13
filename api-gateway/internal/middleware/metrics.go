@@ -68,6 +68,15 @@ var (
 		},
 		[]string{"scope"},
 	)
+
+	partnerIntrospectionInflight = promauto.NewGauge(
+		prometheus.GaugeOpts{
+			Namespace: "campus",
+			Subsystem: "gateway",
+			Name:      "partner_introspection_inflight",
+			Help:      "Partner key introspections currently in flight.",
+		},
+	)
 )
 
 func Metrics(next http.Handler) http.Handler {
