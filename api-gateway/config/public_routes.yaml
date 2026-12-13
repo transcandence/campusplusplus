@@ -22,3 +22,11 @@ publicroute:
   - id:  housing-healthz
     method: GET
     path: /api/v1/housing/healthz
+  
+  - id: verify-email
+    method: POST
+    path: /api/v1/identity/auth/verify-email
+
+  - id: resend-verification
+    method: POST
+    path: /api/v1/identity/auth/resend-verification

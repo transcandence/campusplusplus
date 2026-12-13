@@ -2,7 +2,7 @@
 
 import { useState, type SubmitEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   Mail,
   CircleAlert,
@@ -18,21 +18,22 @@ import { ApiError } from "@platform/api-client";
 import PasswordInput from "@/components/ui/password-input/password-input";
 import FormField from "@/components/ui/form-field/form-field";
 
-import { safeNextPath } from "../../../lib/auth/next-path";
-import { identityApi } from "../../../lib/auth/api";
-
 type LoginPayload = {
   email: string;
   password: string;
 };
 
 export default function LoginForm() {
-  const router = useRouter();
+
+  
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
   const { login } = useAuth();
+  const searchParams = useSearchParams();
+
+  const emailVerified = searchParams.get("verified") === "true";
 
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
@@ -65,20 +66,8 @@ export default function LoginForm() {
       await login(payload);
       setSuccess("You have logged in successfully!");
       form.reset();
-
-      const next = new URLSearchParams(window.location.search).get("next");
-      if (next) {
-        router.replace(safeNextPath(window.location.search));
-        return;
-      }
-
-      try {
-        const me = await identityApi.getMe();
-        router.replace(me.role === "admin" ? "/admin" : "/");
-      } catch {
-        router.replace("/");
-      }
     }
+    
     catch (err) {
       if (err instanceof ApiError) {
         switch (err.status) {
@@ -117,6 +106,15 @@ export default function LoginForm() {
           Log in to your Campus++ account
         </p>
       </div>
+
+      {emailVerified && (
+      <div className={styles.successMessage}>
+        <Check className={styles.messageIcon} />
+        <span>
+          Your email has been verified! You can now log in.
+        </span>
+      </div>
+      )}
 
       <fieldset disabled={loading} className={styles.fields}>
         {error && (

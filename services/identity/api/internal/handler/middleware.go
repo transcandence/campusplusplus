@@ -43,7 +43,8 @@ func InternalApiTokenMiddleware(expectedToken string) MiddlewareFunc {
 	expectedBytes := []byte(expectedToken)
 
 	return func(c *gin.Context) {
-		if _, exists := c.Get(InternalApiTokenScopes); !exists {
+		// generated.go stores this scope under the string form of the key.
+		if _, exists := c.Get(string(InternalApiTokenScopes)); !exists {
 			c.Next()
 			return
 		}
