@@ -604,7 +604,7 @@ type RefreshRequest struct {
 
 // RegisterRequest defines model for RegisterRequest.
 type RegisterRequest struct {
-	// Email Login identifier. Required; the account is active immediately.
+	// Email Login identifier. Required; a verification email is sent to this address.
 	Email    openapi_types.Email    `json:"email"`
 	FullName string                 `json:"fullName"`
 	Gender   *RegisterRequestGender `json:"gender,omitempty"`
@@ -629,6 +629,12 @@ type RegisterRequestGender string
 // accounts (housekeeper operators, supervisors, housing managers),
 // guests and admin are provisioned by the platform.
 type RegisterRequestUserType string
+
+// ResendVerificationRequest defines model for ResendVerificationRequest.
+type ResendVerificationRequest struct {
+	// Email Email address used during registration.
+	Email openapi_types.Email `json:"email"`
+}
 
 // SessionSummary defines model for SessionSummary.
 type SessionSummary struct {
@@ -783,6 +789,15 @@ type ValidationProblem struct {
 	Type string `json:"type"`
 }
 
+// VerifyEmailRequest defines model for VerifyEmailRequest.
+type VerifyEmailRequest struct {
+	// Password The password chosen during registration.
+	Password *string `json:"password,omitempty"`
+
+	// Token One-time email verification token from the verification email.
+	Token string `json:"token"`
+}
+
 // WorkerRole defines model for WorkerRole.
 type WorkerRole string
 
@@ -850,6 +865,12 @@ type RefreshJSONRequestBody = RefreshRequest
 // RegisterJSONRequestBody defines body for Register for application/json ContentType.
 type RegisterJSONRequestBody = RegisterRequest
 
+// ResendVerificationJSONRequestBody defines body for ResendVerification for application/json ContentType.
+type ResendVerificationJSONRequestBody = ResendVerificationRequest
+
+// VerifyEmailJSONRequestBody defines body for VerifyEmail for application/json ContentType.
+type VerifyEmailJSONRequestBody = VerifyEmailRequest
+
 // IntrospectPartnerKeyJSONRequestBody defines body for IntrospectPartnerKey for application/json ContentType.
 type IntrospectPartnerKeyJSONRequestBody = PartnerKeyIntrospectionRequest
 
@@ -879,6 +900,12 @@ type ServerInterface interface {
 	// Register Register a new user account
 	// (POST /identity/auth/register)
 	Register(c *gin.Context)
+	// ResendVerification Resend a registration verification email
+	// (POST /identity/auth/resend-verification)
+	ResendVerification(c *gin.Context)
+	// VerifyEmail Verify a registration email
+	// (POST /identity/auth/verify-email)
+	VerifyEmail(c *gin.Context)
 	// IntrospectPartnerKey Resolve a partner API key (gateway only)
 	// (POST /identity/internal/partner-keys/introspect)
 	IntrospectPartnerKey(c *gin.Context)
@@ -985,6 +1012,32 @@ func (siw *ServerInterfaceWrapper) Register(c *gin.Context) {
 	}
 
 	siw.Handler.Register(c)
+}
+
+// ResendVerification operation middleware
+func (siw *ServerInterfaceWrapper) ResendVerification(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ResendVerification(c)
+}
+
+// VerifyEmail operation middleware
+func (siw *ServerInterfaceWrapper) VerifyEmail(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.VerifyEmail(c)
 }
 
 // IntrospectPartnerKey operation middleware
@@ -1296,5 +1349,7 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.DELETE(options.BaseURL+"/identity/users/:userId", wrapper.DeleteUser)
 	router.GET(options.BaseURL+"/identity/users/:userId", wrapper.GetUserById)
 	router.PATCH(options.BaseURL+"/identity/users/:userId", wrapper.UpdateUser)
+	router.POST(options.BaseURL+"/identity/auth/verify-email", wrapper.VerifyEmail)
+	router.POST(options.BaseURL+"/identity/auth/resend-verification", wrapper.ResendVerification)
 	router.POST(options.BaseURL+"/identity/internal/partner-keys/introspect", wrapper.IntrospectPartnerKey)
 }

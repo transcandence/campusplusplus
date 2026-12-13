@@ -65,13 +65,20 @@ paths:
       operationId: register
       summary: Register a new user account
       description: |
-        Creates a new user account. Requires a full name, a valid email,
+        Creates a new student account. Requires a full name, a valid email,
         a password, and a user type.
 
-        The account is **active immediately**: there is no email-verification
-        step in the current implementation, so the user can log in as soon as
-        registration succeeds. The phone number is optional profile data and
-        cannot be used as a login identifier.
+        The account is created as **pending_verification**. A verification
+        email is sent to the provided address. The user must verify the email
+        (with the verification token and password) before logging in.
+        `/auth/login` returns `403 account_pending_verification` until then.
+
+        If a pending self-registered student account already exists for the
+        email, registration is replaced in place and a new verification email
+        is issued (subject to cooldown/daily cap).
+
+        The phone number is optional profile data and cannot be used as a
+        login identifier.
 
         **Self-service registration is limited to `student`.**
         Worker accounts — including `housekeeper_operator`, and the other
@@ -88,7 +95,7 @@ paths:
               $ref: "#/components/schemas/RegisterRequest"
       responses:
         "201":
-          description: User registered successfully.
+          description: User registered successfully (pending email verification).
           headers:
             Cache-Control:
               $ref: "#/components/headers/CacheControlNoStore"
@@ -699,6 +706,95 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /identity/auth/verify-email:
+    post:
+      tags: [Auth]
+      operationId: verifyEmail
+      summary: Verify a registration email
+      description: |
+        Confirms a student registration email using the one-time token sent by
+        email and the password chosen during registration. On success, the
+        account becomes `active` and can log in.
+
+        The token is single-use and time-limited. Invalid, expired, consumed,
+        or ineligible tokens return `400 invalid_verification_token`.
+        A wrong password returns `400 invalid_verification_password` and does
+        not consume the token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyEmailRequest"
+      responses:
+        "204":
+          description: Email verified; account is now active.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "400":
+          description: Verification token is invalid/expired/used, or password is wrong.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                invalidVerificationToken:
+                  value:
+                    type: https://api.campus.ma/errors/invalid-verification-token
+                    title: Invalid verification token
+                    status: 400
+                    code: invalid_verification_token
+                    detail: The verification token is invalid, expired, or has already been used.
+                    requestId: 0192f5b1-2c3d-7e4f-9a0b-1c2d3e4f5a6b
+                invalidVerificationPassword:
+                  value:
+                    type: https://api.campus.ma/errors/invalid-verification-password
+                    title: Invalid verification password
+                    status: 400
+                    code: invalid_verification_password
+                    detail: The verification password is incorrect.
+                    requestId: 0192f5b1-2c3d-7e4f-9a0b-1c2d3e4f5a6b
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /identity/auth/resend-verification:
+    post:
+      tags: [Auth]
+      operationId: resendVerification
+      summary: Resend a registration verification email
+      description: |
+        Sends a new verification email for a pending student registration.
+
+        To avoid account enumeration, this endpoint returns `204` for any
+        syntactically valid email, even if no pending account exists or the
+        account is already active.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResendVerificationRequest"
+      responses:
+        "204":
+          description: If a pending eligible account exists, a verification email was sent.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /identity/internal/partner-keys/introspect:
     post:
       tags: [Internal]
@@ -1038,7 +1134,7 @@ components:
           type: string
           format: email
           maxLength: 254
-          description: Login identifier. Required; the account is active immediately.
+          description: Login identifier. Required; a verification email is sent to this address.
         phone:
           type: string
           maxLength: 20
@@ -1079,6 +1175,35 @@ components:
         phone:
           type: string
           maxLength: 20
+
+    VerifyEmailRequest:
+      type: object
+      required: [token, password]
+      additionalProperties: false
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: One-time email verification token from the verification email.
+        password:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 8
+          maxLength: 72
+          description: The password chosen during registration.
+
+    ResendVerificationRequest:
+      type: object
+      required: [email]
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: Email address used during registration.
 
     RefreshRequest:
       type: object

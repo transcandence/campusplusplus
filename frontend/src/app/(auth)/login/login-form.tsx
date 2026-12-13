@@ -4,9 +4,6 @@ import { useState, type SubmitEvent } from "react";
 import Link from "next/link";
 import {
   Mail,
-  LockKeyhole,
-  Eye,
-  EyeOff,
   CircleAlert,
   Check,
   ArrowRight,
@@ -17,60 +14,21 @@ import styles from "./login-form.module.css";
 import { loginSchema } from "../../../lib/validation/login-schema";
 import { useAuth } from "../../../providers/auth-provider";
 import { ApiError } from "@platform/api-client";
+import PasswordInput from "@/components/ui/password-input/password-input";
+import FormField from "@/components/ui/form-field/form-field";
+
 
 type LoginPayload = {
   email: string;
   password: string;
 };
 
-function PasswordInput({
-  id,
-  name,
-  placeholder,
-  autoComplete,
-}: {
-  id: string;
-  name: string;
-  placeholder: string;
-  autoComplete: string;
-}) {
-  const [show, setShow] = useState(false);
-
-  return (
-    <div className={styles.field}>
-      <LockKeyhole className={styles.fieldIcon} />
-
-      <input
-        id={id}
-        name={name}
-        type={show ? "text" : "password"}
-        placeholder={placeholder}
-        autoComplete={autoComplete}
-        required
-        className={styles.input}
-      />
-
-      <button
-        type="button"
-        className={styles.passwordToggle}
-        onClick={() => setShow((current) => !current)}
-      >
-        {show ? (
-          <EyeOff className={styles.passwordToggleIcon} />
-        ) : (
-          <Eye className={styles.passwordToggleIcon} />
-        )}
-      </button>
-    </div>
-  );
-}
-
 export default function LoginForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const { login, } = useAuth();
+  const { login } = useAuth();
 
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
@@ -159,25 +117,16 @@ export default function LoginForm() {
           </div>
         )}
 
-        <div className={styles.formGroup}>
-          <label className={styles.label} htmlFor="identifier">
-            Email
-          </label>
-
-          <div className={styles.field}>
-            <Mail className={styles.fieldIcon} />
-
-            <input
+              <FormField
               id="identifier"
               name="identifier"
+              label="Email"
               type="email"
               placeholder="Enter your email"
               autoComplete="username"
+              icon={Mail}
               required
-              className={styles.input}
             />
-          </div>
-        </div>
 
         <div className={styles.formGroup}>
           <div className={styles.labelRow}>

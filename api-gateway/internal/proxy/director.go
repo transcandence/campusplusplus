@@ -92,10 +92,13 @@ func newDirector(routes []route) func(*http.Request) {
 			return
 		}
 		if clientIP, _, err := net.SplitHostPort(req.RemoteAddr); err == nil {
-			if prior, ok := req.Header["X-Forwarded-For"]; ok {
-				clientIP = strings.Join(prior, ", ") + ", " + clientIP
+			// Preserve X-Forwarded-For when an upstream edge proxy (nginx) already
+			// normalized it; only set it when missing.
+			if req.Header.Get("X-Forwarded-For") == "" {
+				req.Header.Set("X-Forwarded-For", clientIP)
 			}
-			req.Header.Set("X-Forwarded-For", clientIP)
+		} else {
+			req.Header.Del("X-Forwarded-For")
 		}
 		if req.Header.Get("X-Forwarded-Proto") == "" {
 			if req.TLS != nil {

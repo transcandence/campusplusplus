@@ -34,6 +34,10 @@ func isPublicRoute(Method, Path string) bool {
 		return true
 	case Method == http.MethodPost && Path == "/api/v1/identity/auth/register":
 		return true
+	case Method == http.MethodPost && Path == "/api/v1/identity/auth/verify-email":
+		return true
+	case Method == http.MethodPost && Path == "/api/v1/identity/auth/resend-verification":
+		return true
 	case Method == http.MethodGet && Path == "/healthz":
 		return true
 	case Method == http.MethodGet && Path == "/api/v1/housing/healthz":
