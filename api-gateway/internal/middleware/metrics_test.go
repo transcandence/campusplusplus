@@ -73,3 +73,23 @@ func TestNormalizeRoutePartner(t *testing.T) {
 		t.Fatalf("normalizeRoute() = %q, want /api/v1/partner", got)
 	}
 }
+
+func TestPartnerPreAuthMetrics(t *testing.T) {
+	beforeLimited := testutil.ToFloat64(partnerAuthTotal.WithLabelValues("limited"))
+	beforePreAuth := testutil.ToFloat64(partnerLimiterRejectionsTotal.WithLabelValues("preauth"))
+
+	client := &mapIntrospector{keys: map[string]partnerintrospect.Key{}}
+	deps := newPartnerDeps(t, client)
+	deps.PreAuth = ratelimit.New(1, 1, 0, nil)
+	handler := PartnerAuth(deps, okHandler(http.StatusNoContent))
+
+	serve(handler, preauthRequest("wrong-1", "203.0.113.1:1234"))
+	serve(handler, preauthRequest("wrong-2", "203.0.113.1:1234"))
+
+	if got := testutil.ToFloat64(partnerAuthTotal.WithLabelValues("limited")) - beforeLimited; got != 1 {
+		t.Errorf("limited delta = %v, want 1", got)
+	}
+	if got := testutil.ToFloat64(partnerLimiterRejectionsTotal.WithLabelValues("preauth")) - beforePreAuth; got != 1 {
+		t.Errorf("preauth rejection delta = %v, want 1", got)
+	}
+}

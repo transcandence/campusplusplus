@@ -127,6 +127,8 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 			if deps.PreAuth != nil && ipKey != "" {
 				res := deps.PreAuth.Allow(ipKey)
 				if !res.Allowed {
+					partnerAuthTotal.WithLabelValues("limited").Inc()
+					partnerLimiterRejectionsTotal.WithLabelValues("preauth").Inc()
 					w.Header().Set("Retry-After", strconv.Itoa(int(res.RetryAfter.Seconds()+0.999)))
 					writeProblem(w, r, http.StatusTooManyRequests, "rate_limited", "Too many partner requests.")
 					return
@@ -183,11 +185,14 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 					writeProblem(w, r, http.StatusUnauthorized, "invalid_api_key", "The partner API key is invalid or has been revoked.")
 					return
 				}
+
 				if deps.PreAuth != nil && ipKey != "" {
 					deps.PreAuth.Refund(ipKey, 1)
 				}
+
 				partnerAuthTotal.WithLabelValues("unavailable").Inc()
 				if errors.Is(err, errBulkheadFull) {
+					partnerLimiterRejectionsTotal.WithLabelValues("bulkhead").Inc()
 					w.Header().Set("Retry-After", "1")
 				} else {
 					introspectionFailureLog.warn(logger, "partner key introspection failed",
