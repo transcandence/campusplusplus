@@ -1,4 +1,4 @@
- import { ApiError } from "@platform/api-client";
+import { ApiError } from "@platform/api-client";
 
  export function getApiErrorMessage(
     error: unknown,
@@ -54,8 +54,6 @@
         return fallback;
     }
     }
-import { ApiError } from "@platform/api-client";
-
 export interface ProblemDetails {
   message: string;
   status: number | null;
