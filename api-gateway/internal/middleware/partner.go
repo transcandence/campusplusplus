@@ -118,7 +118,7 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 					return
 				}
 				partnerAuthTotal.WithLabelValues("unavailable").Inc()
-				logger.Warn("partner key introspection failed",
+				introspectionFailureLog.warn(logger, "partner key introspection failed",
 					"path", r.URL.Path,
 					"error", err.Error(),
 				)
