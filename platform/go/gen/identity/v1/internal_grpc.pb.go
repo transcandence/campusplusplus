@@ -19,7 +19,7 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	InternalIdentityService_GetStudent_FullMethodName        = "/identity.v1.InternalIdentityService/GetStudent"
+	InternalIdentityService_GetUser_FullMethodName           = "/identity.v1.InternalIdentityService/GetUser"
 	InternalIdentityService_LookupUserByEmail_FullMethodName = "/identity.v1.InternalIdentityService/LookupUserByEmail"
 )
 
@@ -27,7 +27,7 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type InternalIdentityServiceClient interface {
-	GetStudent(ctx context.Context, in *GetStudentRequest, opts ...grpc.CallOption) (*GetStudentResponse, error)
+	GetUser(ctx context.Context, in *GetUserRequest, opts ...grpc.CallOption) (*GetUserResponse, error)
 	LookupUserByEmail(ctx context.Context, in *LookupUserByEmailRequest, opts ...grpc.CallOption) (*LookupUserByEmailResponse, error)
 }
 
@@ -39,10 +39,10 @@ func NewInternalIdentityServiceClient(cc grpc.ClientConnInterface) InternalIdent
 	return &internalIdentityServiceClient{cc}
 }
 
-func (c *internalIdentityServiceClient) GetStudent(ctx context.Context, in *GetStudentRequest, opts ...grpc.CallOption) (*GetStudentResponse, error) {
+func (c *internalIdentityServiceClient) GetUser(ctx context.Context, in *GetUserRequest, opts ...grpc.CallOption) (*GetUserResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetStudentResponse)
-	err := c.cc.Invoke(ctx, InternalIdentityService_GetStudent_FullMethodName, in, out, cOpts...)
+	out := new(GetUserResponse)
+	err := c.cc.Invoke(ctx, InternalIdentityService_GetUser_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +63,7 @@ func (c *internalIdentityServiceClient) LookupUserByEmail(ctx context.Context, i
 // All implementations must embed UnimplementedInternalIdentityServiceServer
 // for forward compatibility.
 type InternalIdentityServiceServer interface {
-	GetStudent(context.Context, *GetStudentRequest) (*GetStudentResponse, error)
+	GetUser(context.Context, *GetUserRequest) (*GetUserResponse, error)
 	LookupUserByEmail(context.Context, *LookupUserByEmailRequest) (*LookupUserByEmailResponse, error)
 	mustEmbedUnimplementedInternalIdentityServiceServer()
 }
@@ -75,8 +75,8 @@ type InternalIdentityServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedInternalIdentityServiceServer struct{}
 
-func (UnimplementedInternalIdentityServiceServer) GetStudent(context.Context, *GetStudentRequest) (*GetStudentResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method GetStudent not implemented")
+func (UnimplementedInternalIdentityServiceServer) GetUser(context.Context, *GetUserRequest) (*GetUserResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetUser not implemented")
 }
 func (UnimplementedInternalIdentityServiceServer) LookupUserByEmail(context.Context, *LookupUserByEmailRequest) (*LookupUserByEmailResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method LookupUserByEmail not implemented")
@@ -103,20 +103,20 @@ func RegisterInternalIdentityServiceServer(s grpc.ServiceRegistrar, srv Internal
 	s.RegisterService(&InternalIdentityService_ServiceDesc, srv)
 }
 
-func _InternalIdentityService_GetStudent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetStudentRequest)
+func _InternalIdentityService_GetUser_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetUserRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(InternalIdentityServiceServer).GetStudent(ctx, in)
+		return srv.(InternalIdentityServiceServer).GetUser(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: InternalIdentityService_GetStudent_FullMethodName,
+		FullMethod: InternalIdentityService_GetUser_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(InternalIdentityServiceServer).GetStudent(ctx, req.(*GetStudentRequest))
+		return srv.(InternalIdentityServiceServer).GetUser(ctx, req.(*GetUserRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -147,8 +147,8 @@ var InternalIdentityService_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*InternalIdentityServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
-			MethodName: "GetStudent",
-			Handler:    _InternalIdentityService_GetStudent_Handler,
+			MethodName: "GetUser",
+			Handler:    _InternalIdentityService_GetUser_Handler,
 		},
 		{
 			MethodName: "LookupUserByEmail",
