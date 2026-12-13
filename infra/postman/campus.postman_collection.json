@@ -132,7 +132,7 @@
                   "pm.expect(meBody.id).to.be.a(\"number\");",
                   "pm.expect(meBody.email).to.be.a(\"string\");",
                   "pm.expect([\"1337\",\"ABS\",\"FGSES\",\"SHBM\",\"SAS\",\"CC\",\"AEM\",\"um6p\"]).to.include(meBody.affiliation);",
-                  "pm.expect([\"student\",\"staff\",\"admin\",\"guest\",\"worker\"]).to.include(meBody.role);",
+                  "pm.expect([\"student\",\"admin\",\"guest\",\"worker\"]).to.include(meBody.role);",
                   "pm.expect([\"pending_verification\",\"active\",\"suspended\"]).to.include(meBody.status);",
                   "pm.expect(meBody.campus).to.be.a(\"string\");",
                   "});",
@@ -1808,7 +1808,7 @@
                   "pm.expect(meBody.id).to.be.a(\"number\");",
                   "pm.expect(meBody.email).to.be.a(\"string\");",
                   "pm.expect([\"1337\",\"ABS\",\"FGSES\",\"SHBM\",\"SAS\",\"CC\",\"AEM\",\"um6p\"]).to.include(meBody.affiliation);",
-                  "pm.expect([\"student\",\"staff\",\"admin\",\"guest\",\"worker\"]).to.include(meBody.role);",
+                  "pm.expect([\"student\",\"admin\",\"guest\",\"worker\"]).to.include(meBody.role);",
                   "pm.expect([\"pending_verification\",\"active\",\"suspended\"]).to.include(meBody.status);",
                   "pm.expect(meBody.campus).to.be.a(\"string\");",
                   "});",
@@ -2692,7 +2692,7 @@
                 {
                   "key": "role",
                   "value": "student",
-                  "description": "Enum: student | staff | admin | guest | worker."
+                  "description": "Enum: student | admin | guest | worker."
                 },
                 {
                   "key": "status",
@@ -2913,7 +2913,7 @@
           "response": []
         },
         {
-          "name": "21 · Update every editable field and demote to staff (admin)",
+          "name": "21 · Update every editable field and demote to guest (admin)",
           "event": [
             {
               "listen": "test",
@@ -2928,7 +2928,7 @@
                   "pm.expect(v.email).to.eql(\"col.operator.updated.\" + pm.environment.get(\"runSuffix\") + \"@campus.ma\");",
                   "pm.expect(v.gender).to.eql(\"female\");",
                   "pm.expect(v.affiliation).to.eql(\"FGSES\");",
-                  "pm.expect(v.role).to.eql(\"staff\");",
+                  "pm.expect(v.role).to.eql(\"guest\");",
                   "pm.expect(v.workerRole == null).to.be.true;",
                   "pm.expect(v.status).to.eql(\"active\");",
                   "});",
@@ -2956,7 +2956,7 @@
                 "{{adminCreatedUserId}}"
               ]
             },
-            "description": "Full partial update: names, e-mail, phone, gender, affiliation, campus, role and status. Demoting a worker to `staff` requires `workerRole: null`, because the role↔workerRole invariant must hold afterwards.",
+            "description": "Full partial update: names, e-mail, phone, gender, affiliation, campus, role and status. Demoting a worker to `guest` requires `workerRole: null`, because the role↔workerRole invariant must hold afterwards.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2969,7 +2969,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"firstName\": \"Collection\",\n  \"lastName\": \"Operator Updated\",\n  \"email\": \"col.operator.updated.{{runSuffix}}@campus.ma\",\n  \"phone\": \"{{adminCreatedPhone}}\",\n  \"gender\": \"female\",\n  \"affiliation\": \"FGSES\",\n  \"campus\": \"rabat\",\n  \"role\": \"staff\",\n  \"workerRole\": null,\n  \"status\": \"active\"\n}",
+              "raw": "{\n  \"firstName\": \"Collection\",\n  \"lastName\": \"Operator Updated\",\n  \"email\": \"col.operator.updated.{{runSuffix}}@campus.ma\",\n  \"phone\": \"{{adminCreatedPhone}}\",\n  \"gender\": \"female\",\n  \"affiliation\": \"FGSES\",\n  \"campus\": \"rabat\",\n  \"role\": \"guest\",\n  \"workerRole\": null,\n  \"status\": \"active\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

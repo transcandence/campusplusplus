@@ -2,7 +2,6 @@ import { z } from "zod";
 
 export const USER_ROLES = [
   { id: "student", name: "Student" },
-  { id: "staff", name: "Staff" },
   { id: "admin", name: "Admin" },
   { id: "guest", name: "Guest" },
   { id: "worker", name: "Worker" },
@@ -46,7 +45,7 @@ export const GENDERS = [
 // Include an empty choice so an admin can clear a nullable gender.
 export const GENDERS_WITH_EMPTY = [{ id: "", name: "None" }, ...GENDERS];
 
-const roleEnum = z.enum(["student", "staff", "admin", "guest", "worker"]);
+const roleEnum = z.enum(["student", "admin", "guest", "worker"]);
 const statusEnum = z.enum(["pending_verification", "active", "suspended"]);
 const affiliationEnum = z.enum([
   "1337",

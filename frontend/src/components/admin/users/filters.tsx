@@ -50,11 +50,11 @@ function SearchFilter({
   }, [value, applied, source, filterValues, setFilters, displayedFilters]);
 
   return (
-    <label className="flex flex-col gap-1 text-sm">
+    <label className="flex w-full min-w-0 flex-col gap-1 text-sm sm:flex-1">
       <span className="text-muted-foreground">Search</span>
       <input
         type="search"
-        className="h-9 rounded-md border border-border bg-background px-2 text-foreground outline-none focus:ring-1 focus:ring-ring"
+        className="h-9 w-full rounded-md border border-border bg-background px-2 text-foreground outline-none focus:ring-1 focus:ring-ring"
         placeholder={placeholder}
         value={value}
         onChange={(event) => setValue(event.target.value)}
@@ -76,10 +76,10 @@ function SelectFilter({
   const value = (filterValues[source] as string | undefined) ?? "";
 
   return (
-    <label className="flex flex-col gap-1 text-sm">
+    <label className="flex w-full flex-col gap-1 text-sm sm:w-44 sm:flex-none">
       <span className="text-muted-foreground">{label}</span>
       <select
-        className="h-9 rounded-md border border-border bg-background px-2 text-foreground outline-none focus:ring-1 focus:ring-ring"
+        className="h-9 w-full rounded-md border border-border bg-background px-2 text-foreground outline-none focus:ring-1 focus:ring-ring"
         style={{ accentColor: "var(--foreground)", outlineColor: "var(--ring)" }}
         value={value}
         onChange={(event) => {
@@ -107,7 +107,7 @@ function SelectFilter({
 
 export function UserFilterBar() {
   return (
-    <div className="my-2 flex flex-wrap items-end gap-2">
+    <div className="my-2 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-2">
       <SearchFilter source="q" placeholder="Search users..." />
       <SelectFilter source="role" label="Role" choices={USER_ROLES} />
       <SelectFilter source="status" label="Status" choices={USER_STATUSES} />

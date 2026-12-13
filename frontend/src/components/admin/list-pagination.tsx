@@ -106,7 +106,7 @@ export const ListPagination = ({
 
   return (
     <div
-      className={`flex items-center justify-end space-x-2 gap-4 ${className}`}
+      className={`flex flex-wrap items-center justify-center gap-x-3 gap-y-2 sm:justify-end ${className}`}
     >
       <div className="hidden md:flex items-center space-x-2">
         <p className="text-sm font-medium">
@@ -132,7 +132,7 @@ export const ListPagination = ({
           </SelectContent>
         </Select>
       </div>
-      <div className="text-sm text-muted-foreground">
+      <div className="hidden text-sm text-muted-foreground min-[480px]:block">
         <Translate
           i18nKey="ra.navigation.page_range_info"
           options={{
@@ -146,8 +146,8 @@ export const ListPagination = ({
             : null}
         </Translate>
       </div>
-      <Pagination className="-w-full -mx-auto">
-        <PaginationContent>
+      <Pagination className="mx-0 w-auto flex-none">
+        <PaginationContent className="flex-wrap justify-center">
           <PaginationItem>
             {hasPreviousPage ? (
               <PaginationLink

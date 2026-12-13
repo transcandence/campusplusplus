@@ -44,8 +44,15 @@ export function UserDeleteButton({
 
   if (isSelf) {
     return (
-      <Button variant="outline" disabled title="You cannot delete your own account">
-        <Trash /> Delete
+      <Button
+        variant="outline"
+        disabled
+        title="You cannot delete your own account"
+        aria-label="Delete user"
+        className="gap-0 px-2 sm:gap-2 sm:px-3"
+      >
+        <Trash />
+        <span className="hidden sm:inline">Delete</span>
       </Button>
     );
   }
@@ -77,12 +84,15 @@ export function UserDeleteButton({
     <>
       <Button
         variant="destructive"
+        aria-label="Delete user"
+        className="gap-0 px-2 sm:gap-2 sm:px-3"
         onClick={(event) => {
           event.stopPropagation();
           setOpen(true);
         }}
       >
-        <Trash /> Delete
+        <Trash />
+        <span className="hidden sm:inline">Delete</span>
       </Button>
       <Confirm
         isOpen={open}

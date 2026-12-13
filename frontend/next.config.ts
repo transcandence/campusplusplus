@@ -5,6 +5,11 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@platform/api-client"],
   cacheComponents: true,
   partialPrefetching: true,
+  turbopack: {
+    rules: {
+      "globals.css": { loaders: ["@tailwindcss/turbopack"] },
+    },
+  },
 };
 
 export default nextConfig;

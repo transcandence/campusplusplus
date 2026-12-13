@@ -68,13 +68,16 @@ export const EditButton = (props: EditButtonProps) => {
   });
   return (
     <LinkBase
-      className={cn(buttonVariants({ variant: "outline" }))}
+      className={cn(
+        buttonVariants({ variant: "outline" }),
+        "gap-0 px-2 sm:gap-2 sm:px-3",
+      )}
       to={link}
       onClick={stopPropagation}
       aria-label={typeof label === "string" ? label : undefined}
     >
       <Pencil />
-      {label}
+      {label ? <span className="hidden sm:inline">{label}</span> : null}
     </LinkBase>
   );
 };
