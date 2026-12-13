@@ -28,7 +28,7 @@ text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,san
 <text class="s" x="180" y="214" text-anchor="middle" dominant-baseline="central">keyed by key hash</text>
 <rect class="n" x="80" y="268" width="200" height="56" rx="8"/>
 <text class="t" x="180" y="286" text-anchor="middle" dominant-baseline="central">Ask Identity</text>
-<text class="s" x="180" y="304" text-anchor="middle" dominant-baseline="central">cache result for 45 s</text>
+<text class="s" x="180" y="304" text-anchor="middle" dominant-baseline="central">cache result for 10 s</text>
 <rect class="n" x="80" y="358" width="200" height="56" rx="8"/>
 <text class="t" x="180" y="376" text-anchor="middle" dominant-baseline="central">Token bucket</text>
 <text class="s" x="180" y="394" text-anchor="middle" dominant-baseline="central">per KeyID, 60/min</text>
