@@ -58,6 +58,15 @@ func CORSMiddleware() gin.HandlerFunc {
 	}
 }
 
+func MaxBodyMiddleware(maxBytes int64) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if maxBytes > 0 && c.Request.Body != nil {
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes)
+		}
+		c.Next()
+	}
+}
+
 func BearerAuthMiddleware(publicKey *rsa.PublicKey) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if _, required := c.Get(BearerAuthScopes); !required {

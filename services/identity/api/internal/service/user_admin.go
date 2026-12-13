@@ -157,10 +157,20 @@ func (s *AuthService) UpdateUser(ctx context.Context, actorID int64, actorRole m
 		return nil, err
 	}
 
-	if input.Status != nil && *input.Status == model.StatusSuspended {
+	if view.Status == model.StatusSuspended ||
+		view.Role != current.Role ||
+		!sameWorkerRole(view.WorkerRole, current.WorkerRole) ||
+		view.Campus != current.Campus {
 		_ = s.sessionRepo.RevokeAllByUserID(ctx, targetID)
 	}
 	return view, nil
+}
+
+func sameWorkerRole(a, b *auth.WorkerRole) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 func (s *AuthService) DeleteUser(ctx context.Context, actorID int64, actorRole model.Role, targetID int64) error {
