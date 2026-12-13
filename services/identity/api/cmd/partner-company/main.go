@@ -42,7 +42,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	case "revoke-key":
 		return runRevokeKey(ctx, args[1:], stdout, stderr)
 	case "suspend":
-		return runSetCompanyStatus(ctx, "suspend", "suspended", args[1:], stdout, stderr)
+		return runSuspend(ctx, args[1:], stdout, stderr)
 	case "reactivate":
 		return runSetCompanyStatus(ctx, "reactivate", "active", args[1:], stdout, stderr)
 	default:
