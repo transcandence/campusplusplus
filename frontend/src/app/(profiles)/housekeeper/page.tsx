@@ -213,8 +213,6 @@ export default function HousekeeperPage() {
 
   return (
     <>
-      <AuthHeader variant="solid" />
-
       <main className={styles.container}>
         <h1>My Cleaning Tasks</h1>
 
@@ -298,8 +296,6 @@ export default function HousekeeperPage() {
           </p>
         )}
       </main>
-
-      <AuthFooter />
     </>
   );
 }

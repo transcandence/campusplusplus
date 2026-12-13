@@ -354,12 +354,6 @@
   animation: spin var(--motion-spinner-duration) linear infinite;
 }
 
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .loginPrompt {
   margin: var(--spacing-2) 0 0;
   color: var(--color-text-secondary);
@@ -384,10 +378,6 @@
 }
 
 @media (max-width: 640px) {
-  /* .title {
-    font-size: var(--typography-font-size-xl);
-  } */
-
   .heading {
     margin-bottom: var(--spacing-6);
   }

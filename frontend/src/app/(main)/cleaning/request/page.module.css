@@ -14,6 +14,10 @@
   margin-bottom: var(--spacing-7, 28px);
 }
 
+:global(body) {
+  background: var(--color-background-page);
+}
+
 .header h1 {
   margin: 0 0 var(--spacing-2, 8px);
   color: var(--color-text-primary, #1f1235);
@@ -152,13 +156,6 @@
 .spinner {
   animation: spin var(--motion-spinner-duration) linear infinite;
 }
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 
 @media (max-width: 550px) {
   .container {

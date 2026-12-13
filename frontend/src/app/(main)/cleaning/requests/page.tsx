@@ -5,8 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, CircleAlert } from "lucide-react";
 
-import AuthHeader from "@/components/auth/login-header/auth-header";
-import AuthFooter from "@/components/auth/page-footer/auth-footer";
+
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 import { housingApi } from "@/lib/auth/api";
 import { ApiError } from "@platform/api-client";
@@ -129,7 +128,6 @@ export default function CleaningRequestsPage() {
 
   return (
     <>
-      <AuthHeader variant="solid" />
         {error && (
             <div className={styles.errorMessage}>
             <CircleAlert size={20} />
@@ -191,8 +189,6 @@ export default function CleaningRequestsPage() {
           </section>
         ))}
       </main>
-
-      <AuthFooter />
     </>
   );
 }

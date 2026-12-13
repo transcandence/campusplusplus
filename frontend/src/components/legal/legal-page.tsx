@@ -17,8 +17,6 @@ export default function LegalPage({
 }) {
   return (
     <div className={styles.legalLayout}>
-      <AuthHeader />
-
       <main className={styles.page}>
         <article className={styles.container}>
           <Link href="/" className={styles.backLink}>
@@ -34,8 +32,6 @@ export default function LegalPage({
           <div className={styles.sections}>{children}</div>
         </article>
       </main>
-
-      <AuthFooter />
     </div>
   );
 }
