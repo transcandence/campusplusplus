@@ -1,0 +1,24 @@
+publicroute:
+  - id: logout
+    method: POST
+    path: /api/v1/identity/auth/logout
+
+  - id: login
+    method: POST
+    path: /api/v1/identity/auth/login
+
+  - id: refresh
+    method: POST
+    path: /api/v1/identity/auth/refresh
+
+  - id: register
+    method: POST
+    path: /api/v1/identity/auth/register
+
+  - id: identity-healthz
+    method: GET
+    path: healthz
+
+  - id:  housing-healthz
+    method: GET
+    path: /api/v1/housing/healthz
