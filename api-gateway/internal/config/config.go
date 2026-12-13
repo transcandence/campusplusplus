@@ -30,7 +30,6 @@ type Config struct {
 	Routes           []RouteConfig
 	Proutes          []PublicRoute
 	IdentityURL      string
-	HousingURL       string
 	InternalApiToken string
 
 	// TrustedProxyCIDRs lists upstream proxies allowed to set
@@ -58,7 +57,6 @@ func LoadFromEnv() (*Config, error) {
 	cfg := &Config{
 		Port:             getEnv("PORT", ":8080"),
 		IdentityURL:      os.Getenv("IDENTITY_URL"),
-		HousingURL:       os.Getenv("HOUSING_URL"),
 		JWTPublicKeyPath: os.Getenv("JWT_PUBLIC_KEY_PATH"),
 	}
 
@@ -67,9 +65,6 @@ func LoadFromEnv() (*Config, error) {
 	}
 	if cfg.IdentityURL == "" {
 		return nil, fmt.Errorf("missing required environment variable: IDENTITY_URL")
-	}
-	if cfg.HousingURL == "" {
-		return nil, fmt.Errorf("missing required environment variable: HOUSING_URL")
 	}
 	if cfg.JWTPublicKeyPath == "" {
 		return nil, fmt.Errorf("JWT_PUBLIC_KEY_PATH is required")
