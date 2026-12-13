@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -57,21 +56,6 @@ type Config struct {
 	TrustedProxies          []string
 }
 
-func getenvBool(key string, fallback bool) bool {
-	value := platformconfig.Getenv(key, "")
-
-	if value == "" {
-		return fallback
-	}
-
-	parsed, err := strconv.ParseBool(value)
-	if err != nil {
-		return fallback
-	}
-
-	return parsed
-}
-
 func Load() (*Config, error) {
 	return load(false)
 }
@@ -96,7 +80,7 @@ func load(requireEmailVerification bool) (*Config, error) {
 		GRPCAddr:                  platformconfig.Getenv("GRPC_ADDR", ":9090"),
 		JWTAudience:               platformconfig.Getenv("JWT_AUDIENCE", "campus-api"),
 		LogLevel:                  platformconfig.Getenv("LOG_LEVEL", "info"),
-		CookieSecure:              getenvBool("COOKIE_SECURE", true),
+		CookieSecure:              platformconfig.GetenvBool("COOKIE_SECURE", true),
 		SMTPHost:                  platformconfig.Getenv("SMTP_HOST", ""),
 		SMTPPort:                  platformconfig.GetenvInt("SMTP_PORT", 587),
 		SMTPUsername:              platformconfig.Getenv("SMTP_USERNAME", ""),
