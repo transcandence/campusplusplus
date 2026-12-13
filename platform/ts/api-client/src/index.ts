@@ -12,8 +12,15 @@ export type {
   TokenResponse,
   UserMe,
   Problem,
+  // admin user management
+  UserAdminView,
+  UsersPage,
+  AdminCreateUserRequest,
+  AdminUpdateUserRequest,
+  UserRole,
+  UserStatus,
+  WorkerRole,
 } from "./identity/identity.types";
-
 
 export { createHousingApi } from "./housing/housing.api";
 
