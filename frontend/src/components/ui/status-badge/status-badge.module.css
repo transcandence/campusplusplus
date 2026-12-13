@@ -1,0 +1,47 @@
+.badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--spacing-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--typography-font-size-xs);
+  font-weight: var(--typography-font-weight-semibold);
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.default {
+  padding: 7px 13px;
+}
+
+.profile {
+  padding: var(--spacing-2) var(--spacing-3);
+}
+
+.success {
+  background: var(--color-status-success-background);
+  color: var(--color-status-success-text);
+}
+
+.warning {
+  background: var(--color-status-warning-background);
+  color: var(--color-status-warning-text);
+}
+
+.information {
+  background: var(--color-status-information-background);
+  color: var(--color-status-information-text);
+}
+
+.error {
+  background: var(--color-status-error-background);
+  color: var(--color-status-error-text);
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: var(--radius-pill);
+  background: currentColor;
+}

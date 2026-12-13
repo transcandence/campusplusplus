@@ -20,6 +20,8 @@ import { useAuth } from "@/providers/auth-provider";
 import styles from "./student-profile.module.css";
 import { identityApi, housingApi } from "@/lib/auth/api";
 import { ApiError } from "@platform/api-client";
+import Avatar from "@/components/ui/avatar/avatar";
+import StatusBadge from "@/components/ui/status-badge/status-badge";
 
 
 type Stay = Awaited<ReturnType<typeof housingApi.getMyStay>>;
@@ -238,9 +240,7 @@ export default function StudentProfile(){
 
         <section className={styles.profileCard}>
           <div className={styles.profileIdentity}>
-            <div className={styles.avatar}>
-                <UserRound size={32} strokeWidth={1.8} />
-            </div>
+            <Avatar />
 
             <div className={styles.profileText}>
               <h2 className={styles.profileName}>{fullName}</h2>
@@ -259,16 +259,11 @@ export default function StudentProfile(){
             </div>
           </div>
 
-          <span
-            className={`${styles.statusBadge} ${
-              user.status === "active"
-                ? styles.statusActive
-                : styles.statusOther
-            }`}
-          >
-            <span className={styles.statusDot} />
-            {user.status}
-          </span>
+          <StatusBadge
+          status={user.status}
+          showDot
+          variant="profile"
+        />
         </section>
 
         <section className={styles.section}>

@@ -221,6 +221,9 @@ func (h *AuthHandler) Register(c *gin.Context) {
 			respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "Invalid input")
 		case errors.Is(err, model.ErrInvalidRole):
 			respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeInvalidRole, model.MsgInvalidRole)
+		case errors.Is(err, model.ErrVerificationCooldown), errors.Is(err, model.ErrVerificationDailyCap):
+			c.Header("Retry-After", "60")
+			respondProblem(c, http.StatusTooManyRequests, model.ErrCodeRateLimited, "Too many verification requests. Please try again later.")
 		default:
 			respondProblem(c, http.StatusInternalServerError, model.ErrCodeInternalError, model.MsgInternalError)
 		}
@@ -493,4 +496,60 @@ func (h *AuthHandler) clearRefreshCookie(c *gin.Context) {
 		h.cookieSecure,
 		true,
 	)
+}
+
+func (h *AuthHandler) VerifyEmail(c *gin.Context) {
+	var req VerifyEmailRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondProblem(c, http.StatusBadRequest, model.ErrCodeValidationFailed, model.MsgInvalidBody)
+		return
+	}
+
+	token := strings.TrimSpace(req.Token)
+	if token == "" || req.Password == nil || *req.Password == "" {
+		respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "token and password are required")
+		return
+	}
+	if len(token) > 512 || len(*req.Password) < 8 || len(*req.Password) > 72 {
+		respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "Invalid verification request")
+		return
+	}
+
+	err := h.authService.VerifyEmail(c.Request.Context(), token, *req.Password)
+	if err != nil {
+		switch {
+		case errors.Is(err, model.ErrInvalidVerificationToken):
+			respondProblem(c, http.StatusBadRequest, model.ErrCodeInvalidVerificationToken, model.MsgInvalidVerificationToken)
+		case errors.Is(err, model.ErrInvalidVerificationPassword):
+			respondProblem(c, http.StatusBadRequest, model.ErrCodeInvalidVerificationPassword, model.MsgInvalidVerificationPassword)
+		default:
+			respondProblem(c, http.StatusInternalServerError, model.ErrCodeInternalError, model.MsgInternalError)
+		}
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
+func (h *AuthHandler) ResendVerification(c *gin.Context) {
+	var req ResendVerificationRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		respondProblem(c, http.StatusBadRequest, model.ErrCodeValidationFailed, model.MsgInvalidBody)
+		return
+	}
+
+	emailStr, ok := normalizeEmail(string(req.Email))
+	if !ok {
+		respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "Email is required and must be valid")
+		return
+	}
+
+	// Anti-enumeration: always 204 for valid format.
+	if err := h.authService.ResendVerification(c.Request.Context(), emailStr); err != nil {
+		log.Printf("resend verification failed: %v", err)
+		respondProblem(c, http.StatusInternalServerError, model.ErrCodeInternalError, model.MsgInternalError)
+		return
+	}
+
+	c.Status(http.StatusNoContent)
 }
