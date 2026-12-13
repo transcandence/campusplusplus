@@ -30,6 +30,13 @@ PG_USER="${POSTGRES_USER:-campus}"
 HOUSING_DB="${HOUSING_DB:-campus_housing}"
 IDENTITY_DB="${IDENTITY_DB:-campus_identity}"
 PLAN_DATE="${E2E_PLAN_DATE:-$(TZ=Africa/Casablanca date -d '+1 day' +%F)}"
+# Sunday plans are common-only by design, so a living request can never be
+# scheduled on a Sunday. The scenario asserts one scheduled request; when the
+# default plan day is Sunday, move it to Monday. An explicit E2E_PLAN_DATE is
+# always honoured so the Sunday rule can still be tested on purpose.
+if [[ -z "${E2E_PLAN_DATE:-}" && "$(TZ=Africa/Casablanca date -d "$PLAN_DATE" +%u)" == "7" ]]; then
+  PLAN_DATE="$(TZ=Africa/Casablanca date -d "$PLAN_DATE +1 day" +%F)"
+fi
 STAMP="$(date +%s)"
 CAMPUS_CODE="e2e${STAMP}"
 STUDENT_EMAIL="e2e.cleaning.${STAMP}@campus.ma"
@@ -282,6 +289,16 @@ call_api "$HOUSING_API" GET "/housing/cleaning-tasks?shiftId=$SHIFT_ID" "$OPERAT
 TASK_ID="$(jq -r --argjson req "$REQUEST_ID" '.[] | select(.cleaningRequestId == $req) | .id' <<<"$HTTP_BODY" | head -n1)"
 [[ -n "$TASK_ID" && "$TASK_ID" != "null" ]] || fail "no task for request $REQUEST_ID: $HTTP_BODY"
 ok "operator shift=$SHIFT_ID task=$TASK_ID"
+
+# The task must carry its own location so the operator UI never needs to read
+# the (forbidden) inventory endpoint just to know where to go.
+UNIT_CODE="$(jq -r --argjson id "$TASK_ID" '.[] | select(.id == $id) | .dormUnitCode' <<<"$HTTP_BODY")"
+RESIDENCE_NAME="$(jq -r --argjson id "$TASK_ID" '.[] | select(.id == $id) | .residenceName' <<<"$HTTP_BODY")"
+BUILDING_CODE="$(jq -r --argjson id "$TASK_ID" '.[] | select(.id == $id) | .buildingCode' <<<"$HTTP_BODY")"
+[[ -n "$UNIT_CODE" && "$UNIT_CODE" != "null" ]] || fail "task $TASK_ID has no dormUnitCode: $HTTP_BODY"
+[[ -n "$RESIDENCE_NAME" && "$RESIDENCE_NAME" != "null" ]] || fail "task $TASK_ID has no residenceName: $HTTP_BODY"
+[[ -n "$BUILDING_CODE" && "$BUILDING_CODE" != "null" ]] || fail "task $TASK_ID has no buildingCode: $HTTP_BODY"
+ok "task location code=$UNIT_CODE residence=$RESIDENCE_NAME building=$BUILDING_CODE"
 
 log "Starting and completing the task over HTTP"
 call_api "$HOUSING_API" POST "/housing/cleaning-tasks/$TASK_ID/start" "$OPERATOR_TOKEN"

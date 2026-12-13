@@ -46,7 +46,31 @@ func BuildPlan(input PlanInput) Plan {
 	c := newPlanContext(input)
 	morning, afternoon := c.initialHalfDayAlloc(input.NMax)
 	c.optimizeHalfDays(morning, afternoon, maxHalfDayMoves)
-	return c.buildHalfDays(morning, afternoon)
+
+	plan := c.buildHalfDays(morning, afternoon)
+	if len(plan.NoCapacity) == 0 {
+		return plan
+	}
+
+	noCapacityBefore := len(plan.NoCapacity)
+	moves, capReached := c.reallocateSurplus(morning, afternoon, 2*input.NMax)
+	if moves == 0 {
+		plan.NoCapacityBefore = noCapacityBefore
+		return plan
+	}
+
+	final := c.buildHalfDays(morning, afternoon)
+	if len(final.NoCapacity) > noCapacityBefore ||
+		len(final.OverBudget) > len(plan.OverBudget) {
+		// The local evaluations are optimistic; never ship a plan that is
+		// worse than the one we started from.
+		plan.NoCapacityBefore = noCapacityBefore
+		return plan
+	}
+	final.NoCapacityBefore = noCapacityBefore
+	final.Phase2Moves = moves
+	final.Phase2CapReached = capReached
+	return final
 }
 
 // planContext holds the input indices reused by every packing attempt.
@@ -103,7 +127,7 @@ func newPlanContext(input PlanInput) *planContext {
 		evalCache:              make(map[residenceEvalKey]residenceEval),
 	}
 
-	sunday := input.Date.Weekday() == time.Sunday
+	sunday := input.Date.Weekday() == time.Sunday && !input.AllowSunday
 	for _, res := range input.Residences {
 		c.resIDs = append(c.resIDs, res.ID)
 		for _, u := range res.Units {
