@@ -101,7 +101,6 @@ func (h *AuthHandler) ListUsers(c *gin.Context, params ListUsersParams) {
 		respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "invalid campus filter")
 		return
 	}
-
 	var campusFilter *string
 	if params.Campus != nil && *params.Campus != "" {
 		norm := strings.ToLower(strings.TrimSpace(*params.Campus))
@@ -310,9 +309,6 @@ func (h *AuthHandler) DeleteUser(c *gin.Context, userId int64) {
 	c.Status(http.StatusNoContent)
 }
 
-// buildUpdateInput maps the request to an AdminUpdateUserInput, resolving the
-// campus code and validating each provided field. raw is used to detect
-// explicit nulls for nullable fields (phone, gender, workerRole).
 func (h *AuthHandler) buildUpdateInput(c *gin.Context, req AdminUpdateUserRequest, raw map[string]json.RawMessage) (model.AdminUpdateUserInput, error) {
 	var input model.AdminUpdateUserInput
 	if req.FirstName != nil {

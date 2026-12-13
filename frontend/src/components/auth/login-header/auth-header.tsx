@@ -30,6 +30,11 @@ export default function AuthHeader({
   const logout = auth.logout;
   const logoutAll = auth.logoutAll;
 
+  // The admin panel has its own shell; don't render the public app header there.
+  if (pathname?.startsWith("/admin")) {
+    return null;
+  }
+
   async function handleLogout() {
     try {
       await logout();

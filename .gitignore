@@ -36,3 +36,4 @@ platform/go/tests/
 
 # Nix + direnv
 .direnv/
+.pnpm-store/
