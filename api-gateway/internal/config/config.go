@@ -57,13 +57,13 @@ func LoadFromEnv() (*Config, error) {
 		return nil, fmt.Errorf("JWT_PUBLIC_KEY_PATH is required")
 	}
 
-	routesFile := getEnv("ROUTES_CONFIG_PATH", "../../config/routes.yaml")
+	routesFile := getEnv("ROUTES_CONFIG_PATH", "/config/routes.yaml")
 	routesConfig, err := LoadRoutes(routesFile)
 	if err != nil {
 		return nil, fmt.Errorf("loading routes config: %w", err)
 	}
 	cfg.Routes = routesConfig.Routes
-	proutesFile := getEnv("PUBLIC_ROUTES_CONFIG_PATH", "../../config/public_routes.yaml")
+	proutesFile := getEnv("PUBLIC_ROUTES_CONFIG_PATH", "/config/public_routes.yaml")
 	proutesConfig, err := LoadPRoutes(proutesFile)
 	if err != nil{
 		return nil, fmt.Errorf("loading public routes config: %w", err)
