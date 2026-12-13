@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/joho/godotenv"
+	"github.com/transcandence/campusplusplus/api-gateway/internal/clientip"
 	platformconfig "github.com/transcandence/campusplusplus/platform/go/config"
 )
 
@@ -15,20 +16,37 @@ const (
 	defaultPartnerCacheMaxSize  = 10_000
 	defaultPartnerRatePerMin    = 60
 	defaultIntrospectionTimeout = 2 * time.Second
+	defaultPartnerKeyMaxLen     = 128
+
+	defaultPartnerPreAuthPerMin         = 60
+	defaultPartnerPreAuthBurst          = 20
+	defaultPartnerPreAuthMaxKeys        = 10_000
+	defaultPartnerIntrospectMaxInflight = 32
 )
 
 type Config struct {
 	Port             string
 	JWTPublicKeyPath string
 	Routes           []RouteConfig
-	Proutes 		 []PublicRoute
+	Proutes          []PublicRoute
 	IdentityURL      string
 	HousingURL       string
 	InternalApiToken string
-	PartnerCacheTTL        time.Duration
-	PartnerCacheMaxSize    int
-	PartnerRateLimitPerMin int
-	IntrospectionTimeout   time.Duration
+
+	// TrustedProxyCIDRs lists upstream proxies allowed to set
+	// X-Forwarded-For. Empty means no proxy is trusted.
+	TrustedProxyCIDRs []string
+
+	// Partner surface tuning.
+	PartnerCacheTTL              time.Duration
+	PartnerCacheMaxSize          int
+	PartnerRateLimitPerMin       int
+	PartnerKeyMaxLen             int
+	PartnerPreAuthPerMin         int
+	PartnerPreAuthBurst          int
+	PartnerPreAuthMaxKeys        int
+	PartnerIntrospectMaxInflight int
+	IntrospectionTimeout         time.Duration
 }
 
 func Load() (*Config, error) {
@@ -65,11 +83,10 @@ func LoadFromEnv() (*Config, error) {
 	cfg.Routes = routesConfig.Routes
 	proutesFile := getEnv("PUBLIC_ROUTES_CONFIG_PATH", "/config/public_routes.yaml")
 	proutesConfig, err := LoadPRoutes(proutesFile)
-	if err != nil{
+	if err != nil {
 		return nil, fmt.Errorf("loading public routes config: %w", err)
 	}
 	cfg.Proutes = proutesConfig.PRoutes
-	
 
 	token, err := platformconfig.GetenvSecret("INTERNAL_API_TOKEN")
 	if err != nil {
@@ -83,18 +100,46 @@ func LoadFromEnv() (*Config, error) {
 	}
 	cfg.InternalApiToken = token
 
+	cfg.TrustedProxyCIDRs = splitCSV(os.Getenv("TRUSTED_PROXY_CIDRS"))
+	if _, err := clientip.New(cfg.TrustedProxyCIDRs); err != nil {
+		return nil, fmt.Errorf("invalid TRUSTED_PROXY_CIDRS: %w", err)
+	}
+
 	cfg.PartnerCacheTTL, err = platformconfig.GetenvDuration("PARTNER_CACHE_TTL", defaultPartnerCacheTTL)
 	if err != nil {
 		return nil, fmt.Errorf("invalid PARTNER_CACHE_TTL: %w", err)
 	}
 	cfg.PartnerCacheMaxSize = platformconfig.GetenvInt("PARTNER_CACHE_MAX_SIZE", defaultPartnerCacheMaxSize)
 	cfg.PartnerRateLimitPerMin = platformconfig.GetenvInt("PARTNER_RATE_LIMIT_PER_MIN", defaultPartnerRatePerMin)
+	cfg.PartnerKeyMaxLen = platformconfig.GetenvInt("PARTNER_KEY_MAX_LEN", defaultPartnerKeyMaxLen)
+	if cfg.PartnerKeyMaxLen <= 0 {
+		return nil, fmt.Errorf("PARTNER_KEY_MAX_LEN must be positive")
+	}
+	cfg.PartnerPreAuthPerMin = platformconfig.GetenvInt("PARTNER_PREAUTH_PER_MIN", defaultPartnerPreAuthPerMin)
+	cfg.PartnerPreAuthBurst = platformconfig.GetenvInt("PARTNER_PREAUTH_BURST", defaultPartnerPreAuthBurst)
+	cfg.PartnerPreAuthMaxKeys = platformconfig.GetenvInt("PARTNER_PREAUTH_MAX_KEYS", defaultPartnerPreAuthMaxKeys)
+	cfg.PartnerIntrospectMaxInflight = platformconfig.GetenvInt("PARTNER_INTROSPECT_MAX_INFLIGHT", defaultPartnerIntrospectMaxInflight)
+	if cfg.PartnerPreAuthPerMin > 0 && cfg.PartnerPreAuthBurst < 1 {
+		return nil, fmt.Errorf("PARTNER_PREAUTH_BURST must be at least 1 when the pre-auth budget is enabled")
+	}
 	cfg.IntrospectionTimeout, err = platformconfig.GetenvDuration("PARTNER_INTROSPECTION_TIMEOUT", defaultIntrospectionTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("invalid PARTNER_INTROSPECTION_TIMEOUT: %w", err)
 	}
 
 	return cfg, nil
+}
+
+func splitCSV(value string) []string {
+	parts := strings.Split(value, ",")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
 }
 
 func getEnv(key, fallback string) string {

@@ -1,10 +1,10 @@
-
 package middleware
 
 import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -16,6 +16,13 @@ import (
 var cfg *config.Config
 
 func TestMain(m *testing.M) {
+	os.Setenv("IDENTITY_URL", "http://identity:8080")
+	os.Setenv("HOUSING_URL", "http://housing:8080")
+	os.Setenv("JWT_PUBLIC_KEY_PATH", "unused.pem")
+	os.Setenv("INTERNAL_API_TOKEN", strings.Repeat("x", 64))
+	os.Setenv("ROUTES_CONFIG_PATH", "../../config/routes.yaml")
+	os.Setenv("PUBLIC_ROUTES_CONFIG_PATH", "../../config/public_routes.yaml")
+
 	var err error
 
 	cfg, err = config.Load()
@@ -311,34 +318,32 @@ func TestRateLimiterMiddlewareReturns429(t *testing.T) {
 	}
 }
 
-
 func TestRateLimiterMiddlewareBypassesPublicRoute(t *testing.T) {
-    rl := NewRateLimiter(1, 1)
+	rl := NewRateLimiter(1, 1)
 
-    next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-        w.WriteHeader(http.StatusOK)
-    })
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
 
-    publicRoutes := []config.PublicRoute{
-        {
-            Id:     "health",
-            Method: http.MethodGet,
-            Path:   "/healthz",
-        },
-    }
+	publicRoutes := []config.PublicRoute{
+		{
+			Id:     "health",
+			Method: http.MethodGet,
+			Path:   "/healthz",
+		},
+	}
 
-    handler := rl.Middleware(next, publicRoutes)
+	handler := rl.Middleware(next, publicRoutes)
 
-    req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
-    rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	rec := httptest.NewRecorder()
 
-    handler.ServeHTTP(rec, req)
+	handler.ServeHTTP(rec, req)
 
-    if rec.Code != http.StatusOK {
-        t.Fatalf("expected public route GET /healthz to bypass rate limiter, got %d", rec.Code)
-    }
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected public route GET /healthz to bypass rate limiter, got %d", rec.Code)
+	}
 }
-
 
 func TestRateLimiterConstructorUsesDefaults(t *testing.T) {
 	rl := NewRateLimiter(0, 0)

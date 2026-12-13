@@ -3,15 +3,15 @@ package middleware
 import (
 	"crypto/rsa"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
-	"fmt"
 	"os"
 	"strconv"
 	"strings"
 
-	"github.com/transcandence/campusplusplus/platform/go/auth"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/config"
+	"github.com/transcandence/campusplusplus/platform/go/auth"
 )
 
 var logger = slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -25,8 +25,6 @@ type ProblemDetails struct {
 	Instance  string `json:"instance,omitempty"`
 	RequestID string `json:"requestId"`
 }
-
-
 
 func isPublicRoute(Method, Path string, proutesConfig []config.PublicRoute) bool {
 	for _, prouteConfig := range proutesConfig {
@@ -51,11 +49,7 @@ func isInternalPath(Path string) bool {
 }
 
 func writeProblem401(w http.ResponseWriter, r *http.Request, detail string) {
-	requestID := r.Header.Get("X-Request-Id")
-
-	if requestID == "" {
-		requestID = "unknown"
-	}
+	id := requestID(r)
 
 	problem := ProblemDetails{
 		Type:      "https://api.campus.ma/errors/unauthorized",
@@ -64,11 +58,11 @@ func writeProblem401(w http.ResponseWriter, r *http.Request, detail string) {
 		Code:      "invalid_token",
 		Detail:    detail,
 		Instance:  r.URL.Path,
-		RequestID: requestID,
+		RequestID: id,
 	}
 
 	w.Header().Set("Content-Type", "application/problem+json")
-	w.Header().Set("X-Request-Id", requestID)
+	w.Header().Set("X-Request-Id", id)
 	w.Header().Set("WWW-Authenticate", `Bearer realm="campus-api"`)
 
 	w.WriteHeader(http.StatusUnauthorized)
@@ -81,7 +75,7 @@ func JwtAuth(publicKey *rsa.PublicKey, next http.Handler, proutes []config.Publi
 		r.Header.Del("X-User-Role")
 		r.Header.Del("X-Campus-Id")
 		r.Header.Del("X-Session-Id")
-	
+
 		if len(proutes) == 0 {
 			panic("proutes is empty")
 		}
@@ -97,7 +91,7 @@ func JwtAuth(publicKey *rsa.PublicKey, next http.Handler, proutes []config.Publi
 			return
 		}
 
-		fmt.Printf("DEBUG: method=%q path=%q configured_routes=%+v\n",r.Method, r.URL.Path, proutes,)
+		fmt.Printf("DEBUG: method=%q path=%q configured_routes=%+v\n", r.Method, r.URL.Path, proutes)
 		if isPublicRoute(r.Method, r.URL.Path, proutes) {
 			logger.Info("auth bypassed for public route", "method", r.Method, "path", r.URL.Path,
 				"remote_addr", r.RemoteAddr,

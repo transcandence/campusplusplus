@@ -28,6 +28,7 @@ type Limiter struct {
 	burst     float64
 	maxKeys   int
 	now       func() time.Time
+	lastSweep time.Time
 }
 
 // New returns a limiter allowing perMinute requests per key with a burst up
@@ -66,7 +67,7 @@ func (l *Limiter) Allow(key string) Result {
 	b, ok := l.buckets[key]
 	if !ok {
 		if len(l.buckets) >= l.maxKeys {
-			l.evictStalest()
+			l.makeRoom(now)
 		}
 		b = &bucket{tokens: l.burst, lastRefill: now}
 		l.buckets[key] = b
@@ -95,18 +96,54 @@ func (l *Limiter) Allow(key string) Result {
 	return Result{Allowed: false, RetryAfter: wait}
 }
 
-// evictStalest removes the bucket whose last refill is oldest. Called with
-// the mutex held.
-func (l *Limiter) evictStalest() {
-	var victim string
-	var oldest time.Time
-	for k, b := range l.buckets {
-		if victim == "" || b.lastRefill.Before(oldest) {
-			victim = k
-			oldest = b.lastRefill
+// makeRoom frees at least one bucket when the map is at capacity. A full
+// sweep runs at most once per second; after that, eviction is O(1).
+func (l *Limiter) makeRoom(now time.Time) {
+	if l.lastSweep.IsZero() || now.Sub(l.lastSweep) >= time.Second {
+		l.sweep(now)
+		l.lastSweep = now
+	}
+
+	if len(l.buckets) >= l.maxKeys {
+		for key := range l.buckets {
+			delete(l.buckets, key)
+			break
 		}
 	}
-	if victim != "" {
-		delete(l.buckets, victim)
+}
+
+// sweep removes buckets that have refilled to burst. Such a bucket is
+// indistinguishable from an absent one, so deleting it is lossless. Called
+// with the mutex held.
+func (l *Limiter) sweep(now time.Time) {
+	rate := l.perMinute / 60
+	for key, b := range l.buckets {
+		elapsed := now.Sub(b.lastRefill).Seconds()
+		if elapsed < 0 {
+			elapsed = 0
+		}
+		if b.tokens+elapsed*rate >= l.burst {
+			delete(l.buckets, key)
+		}
+	}
+}
+
+// Refund adds n tokens back to key, capped at burst. It is a no-op for an
+// unknown key or a disabled limiter.
+func (l *Limiter) Refund(key string, n float64) {
+	if l.perMinute <= 0 || n <= 0 {
+		return
+	}
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	b, ok := l.buckets[key]
+	if !ok {
+		return
+	}
+	b.tokens += n
+	if b.tokens > l.burst {
+		b.tokens = l.burst
 	}
 }

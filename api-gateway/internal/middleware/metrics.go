@@ -39,6 +39,44 @@ var (
 			Help:      "Number of HTTP requests currently being handled by the API Gateway.",
 		},
 	)
+
+	partnerAuthTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: "campus",
+			Subsystem: "gateway",
+			Name:      "partner_auth_total",
+			Help:      "Partner authentication results.",
+		},
+		[]string{"result"},
+	)
+
+	partnerIntrospectionDuration = promauto.NewHistogram(
+		prometheus.HistogramOpts{
+			Namespace: "campus",
+			Subsystem: "gateway",
+			Name:      "partner_introspection_duration_seconds",
+			Help:      "Time spent calling Identity for partner key introspection.",
+		},
+	)
+
+	partnerLimiterRejectionsTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: "campus",
+			Subsystem: "gateway",
+			Name:      "partner_limiter_rejections_total",
+			Help:      "Partner rate limiter rejections by scope.",
+		},
+		[]string{"scope"},
+	)
+
+	partnerIntrospectionInflight = promauto.NewGauge(
+		prometheus.GaugeOpts{
+			Namespace: "campus",
+			Subsystem: "gateway",
+			Name:      "partner_introspection_inflight",
+			Help:      "Partner key introspections currently in flight.",
+		},
+	)
 )
 
 func Metrics(next http.Handler) http.Handler {
@@ -103,6 +141,7 @@ func normalizeRoute(path string) string {
 	routes := []string{
 		"/api/v1/identity",
 		"/api/v1/housing",
+		"/api/v1/partner",
 		"/api/v1/transport",
 	}
 
