@@ -61,8 +61,6 @@ export default function Select({
         type="button"
         className={styles.selectButton}
         onClick={() => setOpen((current) => !current)}
-        aria-expanded={open}
-        aria-haspopup="listbox"
       >
         <Icon className={styles.fieldIcon} aria-hidden="true" />
 
@@ -80,7 +78,6 @@ export default function Select({
           className={`${styles.chevron} ${
             open ? styles.chevronOpen : ""
           }`}
-          aria-hidden="true"
         />
       </button>
 
@@ -94,14 +91,12 @@ export default function Select({
               }`}
               onClick={() => handleSelect(option.value)}
               role="option"
-              aria-selected={selected === option.value}
             >
               {option.label}
 
               {selected === option.value && (
                 <Check
                   className={styles.optionCheck}
-                  aria-hidden="true"
                 />
               )}
             </li>

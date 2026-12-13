@@ -1,4 +1,5 @@
 .header {
+  box-sizing: border-box;
   width: 100%;
   padding: var(--spacing-4) var(--spacing-6);
   border-bottom: 1px solid rgb(255 255 255 / 0.1);
@@ -36,6 +37,7 @@
   display: flex;
   align-items: center;
   gap: var(--spacing-2);
+  min-width: 0;
   flex-shrink: 1;
 }
 
@@ -95,14 +97,17 @@
   .header {
     padding-inline: var(--spacing-3);
   }
-}
 
-@media (min-width: 369px) {
-}
-
-@media (max-width: 480px) {
   .inner {
-    flex-wrap: wrap;
+    flex-direction: column;
     justify-content: center;
+    gap: var(--spacing-3);
+  }
+
+  .actions {
+    width: 100%;
+    max-width: 100%;
+    justify-content: center;
+    flex-wrap: wrap;
   }
 }

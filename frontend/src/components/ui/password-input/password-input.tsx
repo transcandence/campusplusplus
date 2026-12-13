@@ -40,8 +40,6 @@ export default function PasswordInput({
         type="button"
         className={styles.passwordToggle}
         onClick={() => setShow((current) => !current)}
-        aria-label={show ? "Hide password" : "Show password"}
-        aria-controls={id}
       >
         {show ? (
           <EyeOff className={styles.passwordToggleIcon} />
