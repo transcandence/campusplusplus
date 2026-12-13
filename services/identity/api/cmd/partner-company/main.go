@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	platformconfig "github.com/transcandence/campusplusplus/platform/go/config"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/partneradmin"
+	"github.com/transcandence/campusplusplus/services/identity/api/internal/repository"
 )
 
 func main() {
@@ -52,7 +53,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage:")
 	fmt.Fprintln(w, "  partner-company create --name COMPANY --campus CAMPUS [--label KEY_LABEL]")
 	fmt.Fprintln(w, "  partner-company list")
-	fmt.Fprintln(w, "  partner-company delete --name COMPANY --yes")
+	fmt.Fprintln(w, "  partner-company delete --name COMPANY --yes [--offboard-operators]")
 }
 
 func runCreate(ctx context.Context, args []string, stdout, stderr io.Writer) error {
@@ -209,6 +210,8 @@ func runDelete(ctx context.Context, args []string, stdout, stderr io.Writer) err
 	flags.SetOutput(stderr)
 	name := flags.String("name", "", "exact company name (required)")
 	yes := flags.Bool("yes", false, "confirm permanent deletion")
+	offboard := flags.Bool("offboard-operators", false,
+		"offboard remaining active operators before deleting (suspends users and revokes sessions)")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -223,7 +226,7 @@ func runDelete(ctx context.Context, args []string, stdout, stderr io.Writer) err
 		return errors.New("--name is required")
 	}
 	if !*yes {
-		return errors.New("deleting a company is permanent; pass --yes to confirm")
+		return errors.New("deleting a company is permanent and purges its operator roster; pass --yes to confirm")
 	}
 
 	pool, err := openDatabase(ctx)
@@ -232,61 +235,109 @@ func runDelete(ctx context.Context, args []string, stdout, stderr io.Writer) err
 	}
 	defer pool.Close()
 
-	id, err := deleteCompany(ctx, pool, *name)
+	result, err := deleteCompany(ctx, pool, *name, *offboard)
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "Deleted company (id=%d, name=%q).\n", id, *name)
+	if *offboard {
+		_, err = fmt.Fprintf(stdout, "Deleted company (id=%d, name=%q); offboarded %d active operator(s); purged %d roster row(s).\n",
+			result.ID, *name, result.OperatorsOffboarded, result.RosterPurged)
+	} else {
+		_, err = fmt.Fprintf(stdout, "Deleted company (id=%d, name=%q); purged %d roster row(s).\n",
+			result.ID, *name, result.RosterPurged)
+	}
 	if err != nil {
 		return fmt.Errorf("writing output: %w", err)
 	}
 	return nil
 }
 
-func deleteCompany(ctx context.Context, pool *pgxpool.Pool, name string) (int64, error) {
+type deleteCompanyResult struct {
+	ID                  int64
+	OperatorsOffboarded int64
+	RosterPurged        int64
+}
+
+func deleteCompany(ctx context.Context, pool *pgxpool.Pool, name string, offboardActive bool) (deleteCompanyResult, error) {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("starting transaction: %w", err)
+		return deleteCompanyResult{}, fmt.Errorf("starting transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	rows, err := tx.Query(ctx, `SELECT id FROM partner_companies WHERE name = $1 FOR UPDATE`, name)
 	if err != nil {
-		return 0, fmt.Errorf("finding company %q: %w", name, err)
+		return deleteCompanyResult{}, fmt.Errorf("finding company %q: %w", name, err)
 	}
 	var ids []int64
 	for rows.Next() {
 		var id int64
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
-			return 0, fmt.Errorf("reading company %q: %w", name, err)
+			return deleteCompanyResult{}, fmt.Errorf("reading company %q: %w", name, err)
 		}
 		ids = append(ids, id)
 	}
 	rowsErr := rows.Err()
 	rows.Close()
 	if rowsErr != nil {
-		return 0, fmt.Errorf("reading company %q: %w", name, rowsErr)
+		return deleteCompanyResult{}, fmt.Errorf("reading company %q: %w", name, rowsErr)
 	}
 	switch len(ids) {
 	case 0:
-		return 0, fmt.Errorf("company %q was not found", name)
+		return deleteCompanyResult{}, fmt.Errorf("company %q was not found", name)
 	case 1:
 	default:
-		return 0, fmt.Errorf("company name %q is ambiguous (matching IDs: %v); use a unique company name", name, ids)
+		return deleteCompanyResult{}, fmt.Errorf("company name %q is ambiguous (matching IDs: %v); use a unique company name", name, ids)
+	}
+
+	// The company row is locked FOR UPDATE above, so concurrent onboarding
+	// cannot add a roster row between the check, the offboarding, and the
+	// purge. Active operators are refused by default; --offboard-operators
+	// applies the same suspension, session revocation, and outbox event as the
+	// partner API before the roster is removed.
+	var active int
+	if err := tx.QueryRow(ctx, `
+		SELECT count(*)
+		FROM partner_operators
+		WHERE company_id = $1
+		  AND offboarded_at IS NULL`, ids[0]).Scan(&active); err != nil {
+		return deleteCompanyResult{}, fmt.Errorf("counting active operators for company %q: %w", name, err)
+	}
+	if active > 0 && !offboardActive {
+		return deleteCompanyResult{}, fmt.Errorf(
+			"company %q has %d active operator(s); offboard them first or pass --offboard-operators to suspend and delete in one step",
+			name, active)
+	}
+
+	var offboarded int64
+	if active > 0 {
+		offboarded, err = repository.OffboardCompanyOperators(ctx, tx, ids[0])
+		if err != nil {
+			return deleteCompanyResult{}, fmt.Errorf("offboarding active operators for company %q: %w", name, err)
+		}
+	}
+
+	purged, err := tx.Exec(ctx, `DELETE FROM partner_operators WHERE company_id = $1`, ids[0])
+	if err != nil {
+		return deleteCompanyResult{}, fmt.Errorf("purging operator roster for company %q: %w", name, err)
 	}
 
 	if _, err := tx.Exec(ctx, `DELETE FROM partner_companies WHERE id = $1`, ids[0]); err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
-			return 0, fmt.Errorf("deleting company %q: it still has partner operators assigned; offboard or reassign them first", name)
+			return deleteCompanyResult{}, fmt.Errorf("deleting company %q: it is still referenced by other records", name)
 		}
-		return 0, fmt.Errorf("deleting company %q: %w", name, err)
+		return deleteCompanyResult{}, fmt.Errorf("deleting company %q: %w", name, err)
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return 0, fmt.Errorf("committing company deletion: %w", err)
+		return deleteCompanyResult{}, fmt.Errorf("committing company deletion: %w", err)
 	}
-	return ids[0], nil
+	return deleteCompanyResult{
+		ID:                  ids[0],
+		OperatorsOffboarded: offboarded,
+		RosterPurged:        purged.RowsAffected(),
+	}, nil
 }
 
 func openDatabase(ctx context.Context) (*pgxpool.Pool, error) {
