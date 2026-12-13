@@ -13,6 +13,7 @@ import (
 	"github.com/transcandence/campusplusplus/api-gateway/internal/partnercache"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/partnerintrospect"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/ratelimit"
+	"golang.org/x/sync/singleflight"
 )
 
 const (
@@ -33,10 +34,12 @@ type Introspector interface {
 // PartnerDeps wires the state PartnerAuth needs. Each field is supplied once
 // at startup and shared across requests.
 type PartnerDeps struct {
-	Client    Introspector
-	Cache     *partnercache.Cache
-	Limiter   *ratelimit.Limiter
-	KeyMaxLen int
+	Client            Introspector
+	Cache             *partnercache.Cache
+	Limiter           *ratelimit.Limiter
+	KeyMaxLen         int
+	Flight            *singleflight.Group
+	IntrospectTimeout time.Duration
 }
 
 // isPartnerRoute reports whether path belongs to the partner surface.
@@ -108,9 +111,35 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 
 		info, ok := deps.Cache.Get(hash)
 		if !ok {
-			start := time.Now()
-			key, err := deps.Client.Introspect(r.Context(), hash)
-			partnerIntrospectionDuration.Observe(time.Since(start).Seconds())
+			flight := deps.Flight
+			if flight == nil {
+				flight = &singleflight.Group{}
+			}
+
+			value, err, _ := flight.Do(hash, func() (any, error) {
+				if cached, ok := deps.Cache.Get(hash); ok {
+					return cached, nil
+				}
+
+				timeout := deps.IntrospectTimeout
+				if timeout <= 0 {
+					timeout = 2 * time.Second
+				}
+				ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), timeout)
+				defer cancel()
+
+				start := time.Now()
+				key, err := deps.Client.Introspect(ctx, hash)
+				partnerIntrospectionDuration.Observe(time.Since(start).Seconds())
+				if err != nil {
+					return nil, err
+				}
+
+				info := partnercache.KeyInfo{CompanyID: key.CompanyID, CampusID: key.CampusID, KeyID: key.KeyID}
+				deps.Cache.Set(hash, info)
+				return info, nil
+			})
+
 			if err != nil {
 				if errors.Is(err, partnerintrospect.ErrKeyNotFound) {
 					partnerAuthTotal.WithLabelValues("invalid").Inc()
@@ -125,8 +154,8 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 				writeProblem(w, r, http.StatusServiceUnavailable, "upstream_unavailable", "Partner key validation is temporarily unavailable.")
 				return
 			}
-			info = partnercache.KeyInfo{CompanyID: key.CompanyID, CampusID: key.CampusID, KeyID: key.KeyID}
-			deps.Cache.Set(hash, info)
+
+			info = value.(partnercache.KeyInfo)
 		}
 
 		if res := deps.Limiter.Allow(strconv.FormatInt(info.KeyID, 10)); !res.Allowed {
