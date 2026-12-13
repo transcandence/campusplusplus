@@ -58,7 +58,10 @@ export default function RegisterForm() {
 
     const form = event.currentTarget;
     const formData = new FormData(form);
-    const values = Object.fromEntries(formData.entries());
+    const values = {
+        ...Object.fromEntries(formData.entries()),
+        userType: "student" as const,
+    };
 
     const result = registerSchema.safeParse(values);
 
