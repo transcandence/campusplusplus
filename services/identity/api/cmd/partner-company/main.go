@@ -16,7 +16,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/transcandence/campusplusplus/services/identity/api/internal/partneradmin"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/repository"
 )
 
@@ -71,86 +70,6 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Identity applies key revocation and company suspension immediately.")
 	fmt.Fprintln(w, "The gateway may keep accepting a cached key for PARTNER_CACHE_TTL (default 10s).")
-}
-
-func runCreateKey(ctx context.Context, args []string, stdout, stderr io.Writer) error {
-	flags := flag.NewFlagSet("partner-company create-key", flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	name := flags.String("name", "", "exact company name (required)")
-	label := flags.String("label", "", "optional label for the API key")
-	flags.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: partner-company create-key --name COMPANY [--label KEY_LABEL]")
-		flags.PrintDefaults()
-	}
-	if err := flags.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return nil
-		}
-		return err
-	}
-	if flags.NArg() != 0 {
-		return errors.New("create-key does not accept positional arguments")
-	}
-	*name = strings.TrimSpace(*name)
-	*label = strings.TrimSpace(*label)
-	if *name == "" {
-		return errors.New("--name is required")
-	}
-
-	key, err := partneradmin.GenerateAPIKey()
-	if err != nil {
-		return fmt.Errorf("generating API key: %w", err)
-	}
-	pool, err := openDatabase(ctx)
-	if err != nil {
-		return err
-	}
-	defer pool.Close()
-
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("starting transaction: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	companyID, err := resolveCompanyID(ctx, tx, *name, true)
-	if err != nil {
-		return err
-	}
-
-	var status string
-	if err := tx.QueryRow(ctx, `SELECT status FROM partner_companies WHERE id = $1`, companyID).Scan(&status); err != nil {
-		return fmt.Errorf("reading company %q status: %w", *name, err)
-	}
-
-	var keyID int64
-	err = tx.QueryRow(ctx, `
-		INSERT INTO partner_api_keys (company_id, key_hash, label)
-		VALUES ($1, $2, NULLIF($3, ''))
-		RETURNING id`, companyID, partneradmin.HashAPIKey(key), *label).Scan(&keyID)
-	if err != nil {
-		return fmt.Errorf("creating API key: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("committing API key: %w", err)
-	}
-
-	labelText := "(none)"
-	if *label != "" {
-		labelText = *label
-	}
-	// This is the only time the raw key is displayed. The database contains
-	// only its SHA-256 hash, so make sure the operator saves this output now.
-	if _, err := fmt.Fprintf(stdout, "API key created (id=%d, company=%q, label=%q, shown once): %s\n",
-		keyID, *name, labelText, key); err != nil {
-		return fmt.Errorf("writing output: %w", err)
-	}
-	if status != "active" {
-		if _, err := fmt.Fprintf(stdout, "Warning: company %q is %s; this key will not authenticate until it is reactivated.\n", *name, status); err != nil {
-			return fmt.Errorf("writing output: %w", err)
-		}
-	}
-	return nil
 }
 
 func runListKeys(ctx context.Context, args []string, stdout, stderr io.Writer) error {
@@ -528,46 +447,6 @@ type deleteCompanyResult struct {
 	ID                  int64
 	OperatorsOffboarded int64
 	RosterPurged        int64
-}
-
-// companyQuerier is satisfied by both *pgxpool.Pool and pgx.Tx.
-type companyQuerier interface {
-	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
-}
-
-// resolveCompanyID returns the single company with the exact name. Partner
-// company names are not unique in the schema, so ambiguous names are rejected
-// instead of silently acting on the wrong tenant.
-func resolveCompanyID(ctx context.Context, q companyQuerier, name string, forUpdate bool) (int64, error) {
-	query := `SELECT id FROM partner_companies WHERE name = $1`
-	if forUpdate {
-		query += ` FOR UPDATE`
-	}
-	rows, err := q.Query(ctx, query, name)
-	if err != nil {
-		return 0, fmt.Errorf("finding company %q: %w", name, err)
-	}
-	defer rows.Close()
-
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return 0, fmt.Errorf("reading company %q: %w", name, err)
-		}
-		ids = append(ids, id)
-	}
-	if err := rows.Err(); err != nil {
-		return 0, fmt.Errorf("reading company %q: %w", name, err)
-	}
-	switch len(ids) {
-	case 0:
-		return 0, fmt.Errorf("company %q was not found", name)
-	case 1:
-		return ids[0], nil
-	default:
-		return 0, fmt.Errorf("company name %q is ambiguous (matching IDs: %v); use a unique company name", name, ids)
-	}
 }
 
 func deleteCompany(ctx context.Context, pool *pgxpool.Pool, name string, offboardActive bool) (deleteCompanyResult, error) {
