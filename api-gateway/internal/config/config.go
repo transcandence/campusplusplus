@@ -16,6 +16,7 @@ const (
 	defaultPartnerCacheMaxSize  = 10_000
 	defaultPartnerRatePerMin    = 60
 	defaultIntrospectionTimeout = 2 * time.Second
+	defaultPartnerKeyMaxLen     = 128
 )
 
 type Config struct {
@@ -37,6 +38,7 @@ type Config struct {
 	PartnerCacheTTL        time.Duration
 	PartnerCacheMaxSize    int
 	PartnerRateLimitPerMin int
+	PartnerKeyMaxLen       int
 	IntrospectionTimeout   time.Duration
 }
 
@@ -96,6 +98,10 @@ func LoadFromEnv() (*Config, error) {
 	}
 	cfg.PartnerCacheMaxSize = platformconfig.GetenvInt("PARTNER_CACHE_MAX_SIZE", defaultPartnerCacheMaxSize)
 	cfg.PartnerRateLimitPerMin = platformconfig.GetenvInt("PARTNER_RATE_LIMIT_PER_MIN", defaultPartnerRatePerMin)
+	cfg.PartnerKeyMaxLen = platformconfig.GetenvInt("PARTNER_KEY_MAX_LEN", defaultPartnerKeyMaxLen)
+	if cfg.PartnerKeyMaxLen <= 0 {
+		return nil, fmt.Errorf("PARTNER_KEY_MAX_LEN must be positive")
+	}
 	cfg.IntrospectionTimeout, err = platformconfig.GetenvDuration("PARTNER_INTROSPECTION_TIMEOUT", defaultIntrospectionTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("invalid PARTNER_INTROSPECTION_TIMEOUT: %w", err)

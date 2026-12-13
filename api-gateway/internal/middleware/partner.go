@@ -32,9 +32,10 @@ type Introspector interface {
 // PartnerDeps wires the state PartnerAuth needs. Each field is supplied once
 // at startup and shared across requests.
 type PartnerDeps struct {
-	Client  Introspector
-	Cache   *partnercache.Cache
-	Limiter *ratelimit.Limiter
+	Client    Introspector
+	Cache     *partnercache.Cache
+	Limiter   *ratelimit.Limiter
+	KeyMaxLen int
 }
 
 // isPartnerRoute reports whether path belongs to the partner surface.
@@ -92,6 +93,11 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 
 		if rawKey == "" {
 			writeProblem(w, r, http.StatusUnauthorized, "missing_api_key", "Missing X-API-Key header.")
+			return
+		}
+
+		if deps.KeyMaxLen > 0 && len(rawKey) > deps.KeyMaxLen {
+			writeProblem(w, r, http.StatusUnauthorized, "invalid_api_key", "The partner API key is invalid or has been revoked.")
 			return
 		}
 

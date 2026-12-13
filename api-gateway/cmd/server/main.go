@@ -41,9 +41,10 @@ func main() {
 		log.Fatalf("failed to create proxy: %v", err)
 	}
 	partnerDeps := middleware.PartnerDeps{
-		Client:  partnerintrospect.New(cfg.IdentityURL, cfg.InternalApiToken, cfg.IntrospectionTimeout),
-		Cache:   partnercache.New(cfg.PartnerCacheTTL, cfg.PartnerCacheMaxSize, nil),
-		Limiter: ratelimit.New(cfg.PartnerRateLimitPerMin, cfg.PartnerRateLimitPerMin, 0, nil),
+		Client:    partnerintrospect.New(cfg.IdentityURL, cfg.InternalApiToken, cfg.IntrospectionTimeout),
+		Cache:     partnercache.New(cfg.PartnerCacheTTL, cfg.PartnerCacheMaxSize, nil),
+		Limiter:   ratelimit.New(cfg.PartnerRateLimitPerMin, cfg.PartnerRateLimitPerMin, 0, nil),
+		KeyMaxLen: cfg.PartnerKeyMaxLen,
 	}
 	rateLimiter := middleware.NewRateLimiter(100, 10)
 	rateLimitedProxy := rateLimiter.Middleware(gatewayProxy)
@@ -62,6 +63,7 @@ func main() {
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    16 << 10,
 	}
 
 	stop := make(chan os.Signal, 1)
