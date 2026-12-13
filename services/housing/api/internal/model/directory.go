@@ -3,13 +3,14 @@
 package model
 
 type DirectoryUser struct {
-	ID         int64
-	Gender     string
-	CampusID   int64
-	Role       string
-	WorkerRole string
-	Status     string
-	Deleted    bool
+	ID               int64
+	Gender           string
+	CampusID         int64
+	Role             string
+	WorkerRole       string
+	Status           string
+	Deleted          bool
+	PartnerCompanyID *int64
 }
 
 type DirectoryUserProfile struct {

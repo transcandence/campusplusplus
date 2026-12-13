@@ -21,27 +21,27 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type GetStudentRequest struct {
+type GetUserRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	StudentId     int64                  `protobuf:"varint,1,opt,name=student_id,json=studentId,proto3" json:"student_id,omitempty"`
+	UserId        int64                  `protobuf:"varint,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GetStudentRequest) Reset() {
-	*x = GetStudentRequest{}
+func (x *GetUserRequest) Reset() {
+	*x = GetUserRequest{}
 	mi := &file_identity_v1_internal_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetStudentRequest) String() string {
+func (x *GetUserRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetStudentRequest) ProtoMessage() {}
+func (*GetUserRequest) ProtoMessage() {}
 
-func (x *GetStudentRequest) ProtoReflect() protoreflect.Message {
+func (x *GetUserRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_internal_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -53,45 +53,46 @@ func (x *GetStudentRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetStudentRequest.ProtoReflect.Descriptor instead.
-func (*GetStudentRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetUserRequest.ProtoReflect.Descriptor instead.
+func (*GetUserRequest) Descriptor() ([]byte, []int) {
 	return file_identity_v1_internal_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *GetStudentRequest) GetStudentId() int64 {
+func (x *GetUserRequest) GetUserId() int64 {
 	if x != nil {
-		return x.StudentId
+		return x.UserId
 	}
 	return 0
 }
 
-type GetStudentResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	Gender        string                 `protobuf:"bytes,2,opt,name=gender,proto3" json:"gender,omitempty"`
-	CampusId      int64                  `protobuf:"varint,3,opt,name=campus_id,json=campusId,proto3" json:"campus_id,omitempty"`
-	Role          string                 `protobuf:"bytes,4,opt,name=role,proto3" json:"role,omitempty"`
-	WorkerRole    string                 `protobuf:"bytes,5,opt,name=worker_role,json=workerRole,proto3" json:"worker_role,omitempty"`
-	Status        string                 `protobuf:"bytes,6,opt,name=status,proto3" json:"status,omitempty"`
-	Deleted       bool                   `protobuf:"varint,7,opt,name=deleted,proto3" json:"deleted,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+type GetUserResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Id               int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Gender           string                 `protobuf:"bytes,2,opt,name=gender,proto3" json:"gender,omitempty"`
+	CampusId         int64                  `protobuf:"varint,3,opt,name=campus_id,json=campusId,proto3" json:"campus_id,omitempty"`
+	Role             string                 `protobuf:"bytes,4,opt,name=role,proto3" json:"role,omitempty"`
+	WorkerRole       string                 `protobuf:"bytes,5,opt,name=worker_role,json=workerRole,proto3" json:"worker_role,omitempty"`
+	Status           string                 `protobuf:"bytes,6,opt,name=status,proto3" json:"status,omitempty"`
+	Deleted          bool                   `protobuf:"varint,7,opt,name=deleted,proto3" json:"deleted,omitempty"`
+	PartnerCompanyId *int64                 `protobuf:"varint,8,opt,name=partner_company_id,json=partnerCompanyId,proto3,oneof" json:"partner_company_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
-func (x *GetStudentResponse) Reset() {
-	*x = GetStudentResponse{}
+func (x *GetUserResponse) Reset() {
+	*x = GetUserResponse{}
 	mi := &file_identity_v1_internal_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetStudentResponse) String() string {
+func (x *GetUserResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetStudentResponse) ProtoMessage() {}
+func (*GetUserResponse) ProtoMessage() {}
 
-func (x *GetStudentResponse) ProtoReflect() protoreflect.Message {
+func (x *GetUserResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_identity_v1_internal_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -103,58 +104,65 @@ func (x *GetStudentResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetStudentResponse.ProtoReflect.Descriptor instead.
-func (*GetStudentResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetUserResponse.ProtoReflect.Descriptor instead.
+func (*GetUserResponse) Descriptor() ([]byte, []int) {
 	return file_identity_v1_internal_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *GetStudentResponse) GetId() int64 {
+func (x *GetUserResponse) GetId() int64 {
 	if x != nil {
 		return x.Id
 	}
 	return 0
 }
 
-func (x *GetStudentResponse) GetGender() string {
+func (x *GetUserResponse) GetGender() string {
 	if x != nil {
 		return x.Gender
 	}
 	return ""
 }
 
-func (x *GetStudentResponse) GetCampusId() int64 {
+func (x *GetUserResponse) GetCampusId() int64 {
 	if x != nil {
 		return x.CampusId
 	}
 	return 0
 }
 
-func (x *GetStudentResponse) GetRole() string {
+func (x *GetUserResponse) GetRole() string {
 	if x != nil {
 		return x.Role
 	}
 	return ""
 }
 
-func (x *GetStudentResponse) GetWorkerRole() string {
+func (x *GetUserResponse) GetWorkerRole() string {
 	if x != nil {
 		return x.WorkerRole
 	}
 	return ""
 }
 
-func (x *GetStudentResponse) GetStatus() string {
+func (x *GetUserResponse) GetStatus() string {
 	if x != nil {
 		return x.Status
 	}
 	return ""
 }
 
-func (x *GetStudentResponse) GetDeleted() bool {
+func (x *GetUserResponse) GetDeleted() bool {
 	if x != nil {
 		return x.Deleted
 	}
 	return false
+}
+
+func (x *GetUserResponse) GetPartnerCompanyId() int64 {
+	if x != nil && x.PartnerCompanyId != nil {
+		return *x.PartnerCompanyId
+	}
+	return 0
 }
 
 type LookupUserByEmailRequest struct {
@@ -313,11 +321,10 @@ var File_identity_v1_internal_proto protoreflect.FileDescriptor
 
 const file_identity_v1_internal_proto_rawDesc = "" +
 	"\n" +
-	"\x1aidentity/v1/internal.proto\x12\videntity.v1\"2\n" +
-	"\x11GetStudentRequest\x12\x1d\n" +
-	"\n" +
-	"student_id\x18\x01 \x01(\x03R\tstudentId\"\xc0\x01\n" +
-	"\x12GetStudentResponse\x12\x0e\n" +
+	"\x1aidentity/v1/internal.proto\x12\videntity.v1\")\n" +
+	"\x0eGetUserRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\x03R\x06userId\"\x87\x02\n" +
+	"\x0fGetUserResponse\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x16\n" +
 	"\x06gender\x18\x02 \x01(\tR\x06gender\x12\x1b\n" +
 	"\tcampus_id\x18\x03 \x01(\x03R\bcampusId\x12\x12\n" +
@@ -325,7 +332,9 @@ const file_identity_v1_internal_proto_rawDesc = "" +
 	"\vworker_role\x18\x05 \x01(\tR\n" +
 	"workerRole\x12\x16\n" +
 	"\x06status\x18\x06 \x01(\tR\x06status\x12\x18\n" +
-	"\adeleted\x18\a \x01(\bR\adeleted\"0\n" +
+	"\adeleted\x18\a \x01(\bR\adeleted\x121\n" +
+	"\x12partner_company_id\x18\b \x01(\x03H\x00R\x10partnerCompanyId\x88\x01\x01B\x15\n" +
+	"\x13_partner_company_id\"0\n" +
 	"\x18LookupUserByEmailRequest\x12\x14\n" +
 	"\x05email\x18\x01 \x01(\tR\x05email\"\xff\x01\n" +
 	"\x19LookupUserByEmailResponse\x12\x0e\n" +
@@ -339,10 +348,9 @@ const file_identity_v1_internal_proto_rawDesc = "" +
 	"\x06status\x18\a \x01(\tR\x06status\x12\x16\n" +
 	"\x06gender\x18\b \x01(\tR\x06gender\x12\x1f\n" +
 	"\vworker_role\x18\t \x01(\tR\n" +
-	"workerRole2\xcc\x01\n" +
-	"\x17InternalIdentityService\x12M\n" +
-	"\n" +
-	"GetStudent\x12\x1e.identity.v1.GetStudentRequest\x1a\x1f.identity.v1.GetStudentResponse\x12b\n" +
+	"workerRole2\xc3\x01\n" +
+	"\x17InternalIdentityService\x12D\n" +
+	"\aGetUser\x12\x1b.identity.v1.GetUserRequest\x1a\x1c.identity.v1.GetUserResponse\x12b\n" +
 	"\x11LookupUserByEmail\x12%.identity.v1.LookupUserByEmailRequest\x1a&.identity.v1.LookupUserByEmailResponseBPZNgithub.com/transcandence/campusplusplus/platform/go/gen/identity/v1;identityv1b\x06proto3"
 
 var (
@@ -359,15 +367,15 @@ func file_identity_v1_internal_proto_rawDescGZIP() []byte {
 
 var file_identity_v1_internal_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_identity_v1_internal_proto_goTypes = []any{
-	(*GetStudentRequest)(nil),         // 0: identity.v1.GetStudentRequest
-	(*GetStudentResponse)(nil),        // 1: identity.v1.GetStudentResponse
+	(*GetUserRequest)(nil),            // 0: identity.v1.GetUserRequest
+	(*GetUserResponse)(nil),           // 1: identity.v1.GetUserResponse
 	(*LookupUserByEmailRequest)(nil),  // 2: identity.v1.LookupUserByEmailRequest
 	(*LookupUserByEmailResponse)(nil), // 3: identity.v1.LookupUserByEmailResponse
 }
 var file_identity_v1_internal_proto_depIdxs = []int32{
-	0, // 0: identity.v1.InternalIdentityService.GetStudent:input_type -> identity.v1.GetStudentRequest
+	0, // 0: identity.v1.InternalIdentityService.GetUser:input_type -> identity.v1.GetUserRequest
 	2, // 1: identity.v1.InternalIdentityService.LookupUserByEmail:input_type -> identity.v1.LookupUserByEmailRequest
-	1, // 2: identity.v1.InternalIdentityService.GetStudent:output_type -> identity.v1.GetStudentResponse
+	1, // 2: identity.v1.InternalIdentityService.GetUser:output_type -> identity.v1.GetUserResponse
 	3, // 3: identity.v1.InternalIdentityService.LookupUserByEmail:output_type -> identity.v1.LookupUserByEmailResponse
 	2, // [2:4] is the sub-list for method output_type
 	0, // [0:2] is the sub-list for method input_type
@@ -381,6 +389,7 @@ func file_identity_v1_internal_proto_init() {
 	if File_identity_v1_internal_proto != nil {
 		return
 	}
+	file_identity_v1_internal_proto_msgTypes[1].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

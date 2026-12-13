@@ -911,15 +911,17 @@ func (r *CleaningRepository) ResidenceCampus(ctx context.Context, residenceID in
 
 func (r *CleaningRepository) AssignHousekeeper(
 	ctx context.Context,
-	userID, residenceID int64,
+	userID,
+	residenceID int64,
+	partnerCompanyID *int64,
 ) (*model.HousekeeperAssignment, error) {
 	var a model.HousekeeperAssignment
 	const assignHousekeeperQuery = `
-		INSERT INTO housekeeper_assignments (user_id, residence_id)
-		VALUES ($1, $2)
+		INSERT INTO housekeeper_assignments (user_id, residence_id, partner_company_id)
+		VALUES ($1, $2, $3)
 		RETURNING id, user_id, residence_id, created_at;
 	`
-	err := r.pool.QueryRow(ctx, assignHousekeeperQuery, userID, residenceID).Scan(
+	err := r.pool.QueryRow(ctx, assignHousekeeperQuery, userID, residenceID, partnerCompanyID).Scan(
 		&a.ID, &a.UserID, &a.ResidenceID, &a.CreatedAt,
 	)
 	if err != nil {
