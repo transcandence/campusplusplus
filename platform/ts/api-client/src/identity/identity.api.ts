@@ -23,6 +23,28 @@ export function createIdentityApi(http: HttpClient) {
       );
     },
 
+    async verifyEmail(token: string, password: string): Promise<void> {
+      return http.request<void>(
+        "/identity/auth/verify-email",
+        {
+          method: "POST",
+          body: JSON.stringify({ token, password }),
+        },
+        false,
+      );
+    },
+
+    async resendVerification(email: string): Promise<void> {
+    return http.request<void>(
+      "/identity/auth/resend-verification",
+      {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      },
+      false,
+    );
+  },
+
     async login(credentials: LoginRequest,): Promise<void>
     {
       const tokens = await http.request<TokenResponse>(

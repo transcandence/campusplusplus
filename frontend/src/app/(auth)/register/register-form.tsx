@@ -58,7 +58,10 @@ export default function RegisterForm() {
 
     const form = event.currentTarget;
     const formData = new FormData(form);
-    const values = Object.fromEntries(formData.entries());
+    const values = {
+        ...Object.fromEntries(formData.entries()),
+        userType: "student" as const,
+    };
 
     const result = registerSchema.safeParse(values);
 
@@ -96,7 +99,7 @@ export default function RegisterForm() {
       setLoading(true);
 
       await identityApi.register(payload);
-      setSuccess("Account created successfully.");
+      setSuccess("Registration successful! Please check your email and follow the verification link to activate your account.");
       form.reset();
     }
     catch (err) {

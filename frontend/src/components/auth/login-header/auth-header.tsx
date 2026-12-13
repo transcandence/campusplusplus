@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { useRouter , usePathname} from "next/navigation";
 import { UserRound } from "lucide-react";
 
@@ -16,6 +17,12 @@ export default function AuthHeader({
 {
   variant?: "solid" | "overlay";
 }) {
+
+  const [mounted, setMounted] = useState(false);
+
+    useEffect(() => {
+      setMounted(true);
+  }, []);
   const router = useRouter();
   const pathname = usePathname();
   const headerVariant = variant ?? (pathname === "/" ? "overlay" : "solid");
@@ -30,7 +37,6 @@ export default function AuthHeader({
   const logout = auth.logout;
   const logoutAll = auth.logoutAll;
 
-  // The admin panel has its own shell; don't render the public app header there.
   if (pathname?.startsWith("/admin")) {
     return null;
   }
@@ -71,7 +77,7 @@ export default function AuthHeader({
 
   let authButton;
 
-  if (isLoading) 
+  if (!mounted || isLoading) 
   {
     authButton = null;
   } 
@@ -125,7 +131,7 @@ export default function AuthHeader({
             type="button"
             className={styles.accountButton}
             onClick={handleAccountClick}
-            disabled={isLoading}
+            disabled={isLoading || !mounted}
           >
             <UserRound
               className={styles.accountIcon}

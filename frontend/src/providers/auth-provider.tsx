@@ -84,6 +84,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const currentUser = await identityApi.getMe();
       setUser(currentUser);
+       if (currentUser.role === "admin") {
+        window.location.href = "/admin";
+      }
       return currentUser;
     } 
     catch (error) 

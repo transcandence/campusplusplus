@@ -120,6 +120,44 @@ must land on the company's campus (`1` for rabat).
 > `CREATE EXTENSION IF NOT EXISTS pgcrypto;` once, or compute the hash with
 > `printf 'demo-partner-key' | sha256sum` and insert the bytes yourself.
 
+### 2.1 Managing existing companies and keys
+
+The `partner-company` CLI can issue additional keys and disable access without
+deleting the company. Run it from `services/identity/api` (for example,
+`go run ./cmd/partner-company ...`), or inside the Identity container as
+`./partnercli ...`.
+
+```bash
+# Issue a replacement key. The raw key is printed once; save it now.
+partner-company create-key --name "Demo Cleaning Co" --label "rotation 2026-12"
+
+# Show every key, including revoked ones.
+partner-company list-keys --name "Demo Cleaning Co"
+
+# Revoke one key by its ID.
+partner-company revoke-key --name "Demo Cleaning Co" --key-id 7
+
+# Block or restore all of the company's keys.
+partner-company suspend --name "Demo Cleaning Co"
+partner-company reactivate --name "Demo Cleaning Co"
+```
+
+- `create-key` allows multiple active keys per company.
+- `list-keys` shows `ID`, `LABEL`, `CREATED`, `LAST USED`, and `REVOKED`. It
+  never shows the key hash.
+- `revoke-key` is idempotent and only accepts a key ID that belongs to the
+  named company.
+- `suspend` and `reactivate` are idempotent.
+
+To rotate without downtime, create the replacement key first, switch the
+integration to it, then revoke the old key.
+
+**Revocation latency:** Identity applies `revoked_at` and `status` immediately,
+but the gateway caches successful key resolutions. A revoked key or a suspended
+company may keep authenticating for up to `PARTNER_CACHE_TTL` (default **10
+seconds**) on each gateway process. Company suspension blocks the partner API
+keys; it does not suspend partner-operator user accounts or their sessions.
+
 ---
 
 ## 3. Terminal testing with `curl`
@@ -723,7 +761,7 @@ internal-path guard (`404`).
 | Symptom | Cause / fix |
 | --- | --- |
 | `401` with a key you just inserted | The gateway hashes the raw key; make sure `key_hash` is `sha256('<raw key>')` and the company status is `active`. |
-| `401` after revoking/replacing a key | Introspection results are cached up to **45s** per gateway node. Wait, or restart the gateway. |
+| `401` after revoking/replacing a key | Introspection results are cached up to **10s** per gateway node (`PARTNER_CACHE_TTL`). Wait, or restart the gateway. |
 | `429` sooner than expected | The limit is 60/min per key and shared by all callers using that key. Wait for the window or use another key. |
 | `404` on `/api/v1/partner/...` | You are probably hitting Identity directly (`:4040`) instead of the gateway (`:8080`). Identity reserves `/api/v1/partner/...` for the gateway. |
 | `404` on `/api/v1/identity/internal/...` through the gateway | Expected — the gateway hides `/internal/` paths. |

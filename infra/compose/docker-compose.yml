@@ -303,7 +303,7 @@ services:
       - app_net
 
   gatus:
-    image: ghcr.io/twin/gatus:v5.38.0
+    image: ghcr.io/google/cadvisor:v0.61.1
     container_name: campus-gatus
     restart: unless-stopped
     ports:

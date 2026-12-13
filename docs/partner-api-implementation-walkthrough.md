@@ -113,12 +113,15 @@ confirm a key, it shouldn't act as if the key is fine.
 ### Cache and rate limit
  
 Redis felt like overkill for a single-node setup, so I went with a small
-in-memory TTL cache. Successful lookups are cached for **45 seconds**, capped at
+in-memory TTL cache. Successful lookups are cached for **10 seconds**, capped at
 **10,000 entries**; when it's full, the entry closest to expiring gets evicted.
-The downside is that a revoked key can keep working for up to 45 seconds on a
-running Gateway node (or until the node restarts).
- 
-![Partner key revocation and the 45-second cache window](./svg/revocation-timeline.svg)
+The downside is that a revoked key can keep working for up to 10 seconds on a
+running Gateway node (or until the node restarts). Use
+`partner-company revoke-key` to disable one key and `partner-company suspend`
+to disable all of a company's keys; see the
+[testing guide](./partner-public-api-testing.md#21-managing-existing-companies-and-keys).
+
+![Partner key revocation and the 10-second cache window](./svg/revocation-timeline.svg)
  
 *A revoked key can still be accepted from cache until its entry expires.*
  
