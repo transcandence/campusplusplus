@@ -19,12 +19,19 @@ import (
 	"github.com/transcandence/campusplusplus/api-gateway/internal/proxy"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/ratelimit"
 	"github.com/transcandence/campusplusplus/platform/go/auth"
+	"golang.org/x/sync/singleflight"
 )
 
 func main() {
 	cfg, err := config.Load()
 	if err != nil {
 		log.Fatalf("failed to load config: %v", err)
+	}
+	if cfg.PartnerPreAuthPerMin <= 0 {
+		log.Printf("WARNING: PARTNER_PREAUTH_PER_MIN <= 0; partner pre-auth IP budget is disabled")
+	}
+	if cfg.PartnerIntrospectMaxInflight <= 0 {
+		log.Printf("WARNING: PARTNER_INTROSPECT_MAX_INFLIGHT <= 0; partner introspection bulkhead is disabled")
 	}
 
 	publicKey, err := auth.LoadPublicKey(cfg.JWTPublicKeyPath)
@@ -40,11 +47,20 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to create proxy: %v", err)
 	}
+	var inflight chan struct{}
+	if cfg.PartnerIntrospectMaxInflight > 0 {
+		inflight = make(chan struct{}, cfg.PartnerIntrospectMaxInflight)
+	}
 	partnerDeps := middleware.PartnerDeps{
-		Client:    partnerintrospect.New(cfg.IdentityURL, cfg.InternalApiToken, cfg.IntrospectionTimeout),
-		Cache:     partnercache.New(cfg.PartnerCacheTTL, cfg.PartnerCacheMaxSize, nil),
-		Limiter:   ratelimit.New(cfg.PartnerRateLimitPerMin, cfg.PartnerRateLimitPerMin, 0, nil),
-		KeyMaxLen: cfg.PartnerKeyMaxLen,
+		Client:            partnerintrospect.New(cfg.IdentityURL, cfg.InternalApiToken, cfg.IntrospectionTimeout),
+		Cache:             partnercache.New(cfg.PartnerCacheTTL, cfg.PartnerCacheMaxSize, nil),
+		Limiter:           ratelimit.New(cfg.PartnerRateLimitPerMin, cfg.PartnerRateLimitPerMin, 0, nil),
+		KeyMaxLen:         cfg.PartnerKeyMaxLen,
+		Resolver:          ipResolver,
+		PreAuth:           ratelimit.New(cfg.PartnerPreAuthPerMin, cfg.PartnerPreAuthBurst, cfg.PartnerPreAuthMaxKeys, nil),
+		Flight:            &singleflight.Group{},
+		Inflight:          inflight,
+		IntrospectTimeout: cfg.IntrospectionTimeout,
 	}
 	rateLimiter := middleware.NewRateLimiter(100, 10)
 	rateLimitedProxy := rateLimiter.Middleware(gatewayProxy)

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/transcandence/campusplusplus/api-gateway/internal/clientip"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/partnercache"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/partnerintrospect"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/ratelimit"
@@ -40,6 +41,8 @@ type PartnerDeps struct {
 	Cache             *partnercache.Cache
 	Limiter           *ratelimit.Limiter
 	KeyMaxLen         int
+	Resolver          *clientip.Resolver
+	PreAuth           *ratelimit.Limiter
 	Flight            *singleflight.Group
 	Inflight          chan struct{}
 	IntrospectTimeout time.Duration
@@ -114,6 +117,22 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 
 		info, ok := deps.Cache.Get(hash)
 		if !ok {
+			var ipKey string
+			if deps.Resolver != nil {
+				if ip := deps.Resolver.IP(r); ip != nil {
+					ipKey = deps.Resolver.Key(ip)
+				}
+			}
+
+			if deps.PreAuth != nil && ipKey != "" {
+				res := deps.PreAuth.Allow(ipKey)
+				if !res.Allowed {
+					w.Header().Set("Retry-After", strconv.Itoa(int(res.RetryAfter.Seconds()+0.999)))
+					writeProblem(w, r, http.StatusTooManyRequests, "rate_limited", "Too many partner requests.")
+					return
+				}
+			}
+
 			flight := deps.Flight
 			if flight == nil {
 				flight = &singleflight.Group{}
@@ -163,6 +182,9 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 					partnerAuthTotal.WithLabelValues("invalid").Inc()
 					writeProblem(w, r, http.StatusUnauthorized, "invalid_api_key", "The partner API key is invalid or has been revoked.")
 					return
+				}
+				if deps.PreAuth != nil && ipKey != "" {
+					deps.PreAuth.Refund(ipKey, 1)
 				}
 				partnerAuthTotal.WithLabelValues("unavailable").Inc()
 				if errors.Is(err, errBulkheadFull) {

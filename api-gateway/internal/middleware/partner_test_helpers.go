@@ -7,9 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/transcandence/campusplusplus/api-gateway/internal/clientip"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/partnercache"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/partnerintrospect"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/ratelimit"
+	"golang.org/x/sync/singleflight"
 )
 
 type fakeIntrospector struct {
@@ -28,11 +30,19 @@ func (f *fakeIntrospector) Introspect(context.Context, string) (partnerintrospec
 
 func newPartnerDeps(t *testing.T, client Introspector) PartnerDeps {
 	t.Helper()
+	resolver, err := clientip.New(nil)
+	if err != nil {
+		t.Fatalf("clientip.New() error = %v", err)
+	}
 	return PartnerDeps{
-		Client:    client,
-		Cache:     partnercache.New(time.Minute, 100, nil),
-		Limiter:   ratelimit.New(60, 60, 0, nil),
-		KeyMaxLen: 128,
+		Client:            client,
+		Cache:             partnercache.New(time.Minute, 100, nil),
+		Limiter:           ratelimit.New(60, 60, 0, nil),
+		KeyMaxLen:         128,
+		Resolver:          resolver,
+		PreAuth:           ratelimit.New(60, 20, 0, nil),
+		Flight:            &singleflight.Group{},
+		IntrospectTimeout: 2 * time.Second,
 	}
 }
 
