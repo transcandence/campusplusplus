@@ -99,7 +99,7 @@ export default function RegisterForm() {
       setLoading(true);
 
       await identityApi.register(payload);
-      setSuccess("Account created successfully.");
+      setSuccess("Registration successful! Please check your email and follow the verification link to activate your account.");
       form.reset();
     }
     catch (err) {
