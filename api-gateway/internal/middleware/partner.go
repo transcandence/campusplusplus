@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/transcandence/campusplusplus/api-gateway/internal/partnercache"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/partnerintrospect"
@@ -92,11 +93,13 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 		}
 
 		if rawKey == "" {
+			partnerAuthTotal.WithLabelValues("missing").Inc()
 			writeProblem(w, r, http.StatusUnauthorized, "missing_api_key", "Missing X-API-Key header.")
 			return
 		}
 
 		if deps.KeyMaxLen > 0 && len(rawKey) > deps.KeyMaxLen {
+			partnerAuthTotal.WithLabelValues("invalid").Inc()
 			writeProblem(w, r, http.StatusUnauthorized, "invalid_api_key", "The partner API key is invalid or has been revoked.")
 			return
 		}
@@ -105,12 +108,16 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 
 		info, ok := deps.Cache.Get(hash)
 		if !ok {
+			start := time.Now()
 			key, err := deps.Client.Introspect(r.Context(), hash)
+			partnerIntrospectionDuration.Observe(time.Since(start).Seconds())
 			if err != nil {
 				if errors.Is(err, partnerintrospect.ErrKeyNotFound) {
+					partnerAuthTotal.WithLabelValues("invalid").Inc()
 					writeProblem(w, r, http.StatusUnauthorized, "invalid_api_key", "The partner API key is invalid or has been revoked.")
 					return
 				}
+				partnerAuthTotal.WithLabelValues("unavailable").Inc()
 				logger.Warn("partner key introspection failed",
 					"path", r.URL.Path,
 					"error", err.Error(),
@@ -123,6 +130,8 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 		}
 
 		if res := deps.Limiter.Allow(strconv.FormatInt(info.KeyID, 10)); !res.Allowed {
+			partnerAuthTotal.WithLabelValues("limited").Inc()
+			partnerLimiterRejectionsTotal.WithLabelValues("key").Inc()
 			w.Header().Set("Retry-After", strconv.Itoa(int(res.RetryAfter.Seconds()+0.999)))
 			writeProblem(w, r, http.StatusTooManyRequests, "rate_limited", "Too many requests for this partner API key.")
 			return
@@ -132,6 +141,7 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 		r.Header.Set(headerPartnerCampus, strconv.FormatInt(info.CampusID, 10))
 		r.Header.Set(headerPartnerKey, strconv.FormatInt(info.KeyID, 10))
 
+		partnerAuthTotal.WithLabelValues("ok").Inc()
 		next.ServeHTTP(w, r)
 	})
 }
