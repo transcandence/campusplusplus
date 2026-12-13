@@ -16,7 +16,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	platformconfig "github.com/transcandence/campusplusplus/platform/go/config"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/partneradmin"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/repository"
 )
@@ -72,90 +71,6 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Identity applies key revocation and company suspension immediately.")
 	fmt.Fprintln(w, "The gateway may keep accepting a cached key for PARTNER_CACHE_TTL (default 10s).")
-}
-
-func runCreate(ctx context.Context, args []string, stdout, stderr io.Writer) error {
-	flags := flag.NewFlagSet("partner-company", flag.ContinueOnError)
-	flags.SetOutput(stderr)
-	name := flags.String("name", "", "company name (required)")
-	campus := flags.String("campus", "", "campus code, e.g. rabat (required)")
-	label := flags.String("label", "", "optional label for the API key")
-	flags.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: partner-company --name COMPANY --campus CAMPUS [--label KEY_LABEL]")
-		flags.PrintDefaults()
-	}
-	if err := flags.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return nil
-		}
-		return err
-	}
-	if flags.NArg() != 0 {
-		return errors.New("unexpected positional arguments; see --help")
-	}
-	*name = strings.TrimSpace(*name)
-	*campus = strings.TrimSpace(*campus)
-	*label = strings.TrimSpace(*label)
-	if *name == "" {
-		return errors.New("--name is required")
-	}
-	if *campus == "" {
-		return errors.New("--campus is required")
-	}
-
-	key, err := partneradmin.GenerateAPIKey()
-	if err != nil {
-		return fmt.Errorf("generating API key: %w", err)
-	}
-	pool, err := openDatabase(ctx)
-	if err != nil {
-		return err
-	}
-	defer pool.Close()
-
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("starting transaction: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	var campusID int32
-	err = tx.QueryRow(ctx, `SELECT id FROM campuses WHERE code = $1`, *campus).Scan(&campusID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return fmt.Errorf("campus %q does not exist", *campus)
-	}
-	if err != nil {
-		return fmt.Errorf("looking up campus %q: %w", *campus, err)
-	}
-
-	var companyID int64
-	err = tx.QueryRow(ctx, `
-		INSERT INTO partner_companies (name, campus_id)
-		VALUES ($1, $2)
-		RETURNING id`, *name, campusID).Scan(&companyID)
-	if err != nil {
-		return fmt.Errorf("creating company: %w", err)
-	}
-
-	var keyID int64
-	err = tx.QueryRow(ctx, `
-		INSERT INTO partner_api_keys (company_id, key_hash, label)
-		VALUES ($1, $2, NULLIF($3, ''))
-		RETURNING id`, companyID, partneradmin.HashAPIKey(key), *label).Scan(&keyID)
-	if err != nil {
-		return fmt.Errorf("creating API key: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("committing company and API key: %w", err)
-	}
-
-	// This is the only time the raw key is displayed. The database contains
-	// only its SHA-256 hash, so make sure the operator saves this output now.
-	_, err = fmt.Fprintf(stdout, "Company created (id=%d, name=%q, campus=%s)\nAPI key (id=%d, shown once): %s\n", companyID, *name, *campus, keyID, key)
-	if err != nil {
-		return fmt.Errorf("writing output: %w", err)
-	}
-	return nil
 }
 
 func runCreateKey(ctx context.Context, args []string, stdout, stderr io.Writer) error {
@@ -714,23 +629,4 @@ func deleteCompany(ctx context.Context, pool *pgxpool.Pool, name string, offboar
 		OperatorsOffboarded: offboarded,
 		RosterPurged:        purged.RowsAffected(),
 	}, nil
-}
-
-func openDatabase(ctx context.Context) (*pgxpool.Pool, error) {
-	if err := platformconfig.LoadDotenv(); err != nil {
-		return nil, fmt.Errorf("loading .env: %w", err)
-	}
-	databaseURL := os.Getenv("DATABASE_URL")
-	if databaseURL == "" {
-		return nil, errors.New("DATABASE_URL is required (set it in the environment or identity API .env)")
-	}
-	pool, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		return nil, fmt.Errorf("connecting to database: %w", err)
-	}
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("pinging database: %w", err)
-	}
-	return pool, nil
 }
