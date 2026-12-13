@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+// import { usePathname } from "next/navigation";
 import styles from "./auth-footer.module.css";
 
 const FOOTER_LINKS = [
@@ -10,12 +10,12 @@ const FOOTER_LINKS = [
 ];
 
 export default function AuthFooter() {
-  const pathname = usePathname();
+  // const pathname = usePathname();
 
-  // The admin panel has its own shell; don't render the public app footer there.
-  if (pathname?.startsWith("/admin")) {
-    return null;
-  }
+  // // The admin panel has its own shell; don't render the public app footer there.
+  // if (pathname?.startsWith("/admin")) {
+  //   return null;
+  // }
 
   return (
     <footer className={styles.footer}>

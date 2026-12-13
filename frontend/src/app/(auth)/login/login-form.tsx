@@ -2,7 +2,7 @@
 
 import { useState, type SubmitEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter,  useSearchParams } from "next/navigation";
 import {
   Mail,
   CircleAlert,
@@ -33,6 +33,9 @@ export default function LoginForm() {
   const [success, setSuccess] = useState("");
 
   const { login } = useAuth();
+  const searchParams = useSearchParams();
+
+  const emailVerified = searchParams.get("verified") === "true";
 
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
@@ -117,6 +120,15 @@ export default function LoginForm() {
           Log in to your Campus++ account
         </p>
       </div>
+
+      {emailVerified && (
+      <div className={styles.successMessage}>
+        <Check className={styles.messageIcon} />
+        <span>
+          Your email has been verified! You can now log in.
+        </span>
+      </div>
+      )}
 
       <fieldset disabled={loading} className={styles.fields}>
         {error && (

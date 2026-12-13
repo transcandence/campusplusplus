@@ -8,7 +8,7 @@ import { useAuth } from "@/providers/auth-provider";
 type UseAuthRedirectOptions = {
   whenAuthenticated?: string;
   whenUnauthenticated?: string;
-  requiredWorkerRole?: "housing_manager" | "housing_operator" | "housekeeper_supervisor" | "housekeeper_operator";
+  requiredWorkerRole?: "housing_manager" | "housing_operator" | "housekeeper_supervisor" | "housekeeper_operator" | "admin";
   whenUnauthorized?: string;
 };
 
