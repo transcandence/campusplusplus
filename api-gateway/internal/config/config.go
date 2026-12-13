@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/joho/godotenv"
+	"github.com/transcandence/campusplusplus/api-gateway/internal/clientip"
 	platformconfig "github.com/transcandence/campusplusplus/platform/go/config"
 )
 
@@ -27,6 +28,10 @@ type Config struct {
 	// introspection endpoint. It is the same token that guards
 	// POST /identity/internal/partner-keys/introspect.
 	InternalApiToken string
+
+	// TrustedProxyCIDRs lists upstream proxies allowed to set
+	// X-Forwarded-For. Empty means no proxy is trusted.
+	TrustedProxyCIDRs []string
 
 	// Partner surface tuning.
 	PartnerCacheTTL        time.Duration
@@ -80,6 +85,11 @@ func LoadFromEnv() (*Config, error) {
 	}
 	cfg.InternalApiToken = token
 
+	cfg.TrustedProxyCIDRs = splitCSV(os.Getenv("TRUSTED_PROXY_CIDRS"))
+	if _, err := clientip.New(cfg.TrustedProxyCIDRs); err != nil {
+		return nil, fmt.Errorf("invalid TRUSTED_PROXY_CIDRS: %w", err)
+	}
+
 	cfg.PartnerCacheTTL, err = platformconfig.GetenvDuration("PARTNER_CACHE_TTL", defaultPartnerCacheTTL)
 	if err != nil {
 		return nil, fmt.Errorf("invalid PARTNER_CACHE_TTL: %w", err)
@@ -92,6 +102,18 @@ func LoadFromEnv() (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+func splitCSV(value string) []string {
+	parts := strings.Split(value, ",")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
 }
 
 func getEnv(key, fallback string) string {
