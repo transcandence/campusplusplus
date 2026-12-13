@@ -267,7 +267,7 @@ Date: 2026-12-03. Scope: Phase A only. Identity (Phase B) is **not** started; th
 
 1. **Config** (`api-gateway/internal/config/config.go`)
    - Reads `InternalApiToken` via `platformconfig.GetenvSecret("INTERNAL_API_TOKEN")`, i.e. from `INTERNAL_API_TOKEN_PATH` (the secret compose already mounts) or the env var. Fails fast if missing or shorter than 32 bytes.
-   - New tunables with defaults: `PARTNER_CACHE_TTL` (45s), `PARTNER_CACHE_MAX_SIZE` (10000), `PARTNER_RATE_LIMIT_PER_MIN` (60), `PARTNER_INTROSPECTION_TIMEOUT` (2s). No `.env.docker` key added; the token stays a mounted secret.
+   - New tunables with defaults: `PARTNER_CACHE_TTL` (10s), `PARTNER_CACHE_MAX_SIZE` (10000), `PARTNER_RATE_LIMIT_PER_MIN` (60), `PARTNER_INTROSPECTION_TIMEOUT` (2s), `PARTNER_PREAUTH_PER_MIN` (60), `PARTNER_PREAUTH_BURST` (20), `PARTNER_PREAUTH_MAX_KEYS` (10000), `PARTNER_INTROSPECT_MAX_INFLIGHT` (32). No `.env.docker` key added; the token stays a mounted secret.
 
 2. **Introspection client** (`internal/partnerintrospect`)
    - `POST {IDENTITY_URL}/identity/internal/partner-keys/introspect` with `X-Internal-Api-Token`, body `{"keyHash": hex(sha256(key))}`.

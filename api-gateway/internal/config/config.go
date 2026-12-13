@@ -17,6 +17,11 @@ const (
 	defaultPartnerRatePerMin    = 60
 	defaultIntrospectionTimeout = 2 * time.Second
 	defaultPartnerKeyMaxLen     = 128
+
+	defaultPartnerPreAuthPerMin         = 60
+	defaultPartnerPreAuthBurst          = 20
+	defaultPartnerPreAuthMaxKeys        = 10_000
+	defaultPartnerIntrospectMaxInflight = 32
 )
 
 type Config struct {
@@ -35,11 +40,15 @@ type Config struct {
 	TrustedProxyCIDRs []string
 
 	// Partner surface tuning.
-	PartnerCacheTTL        time.Duration
-	PartnerCacheMaxSize    int
-	PartnerRateLimitPerMin int
-	PartnerKeyMaxLen       int
-	IntrospectionTimeout   time.Duration
+	PartnerCacheTTL              time.Duration
+	PartnerCacheMaxSize          int
+	PartnerRateLimitPerMin       int
+	PartnerKeyMaxLen             int
+	PartnerPreAuthPerMin         int
+	PartnerPreAuthBurst          int
+	PartnerPreAuthMaxKeys        int
+	PartnerIntrospectMaxInflight int
+	IntrospectionTimeout         time.Duration
 }
 
 func Load() (*Config, error) {
@@ -101,6 +110,13 @@ func LoadFromEnv() (*Config, error) {
 	cfg.PartnerKeyMaxLen = platformconfig.GetenvInt("PARTNER_KEY_MAX_LEN", defaultPartnerKeyMaxLen)
 	if cfg.PartnerKeyMaxLen <= 0 {
 		return nil, fmt.Errorf("PARTNER_KEY_MAX_LEN must be positive")
+	}
+	cfg.PartnerPreAuthPerMin = platformconfig.GetenvInt("PARTNER_PREAUTH_PER_MIN", defaultPartnerPreAuthPerMin)
+	cfg.PartnerPreAuthBurst = platformconfig.GetenvInt("PARTNER_PREAUTH_BURST", defaultPartnerPreAuthBurst)
+	cfg.PartnerPreAuthMaxKeys = platformconfig.GetenvInt("PARTNER_PREAUTH_MAX_KEYS", defaultPartnerPreAuthMaxKeys)
+	cfg.PartnerIntrospectMaxInflight = platformconfig.GetenvInt("PARTNER_INTROSPECT_MAX_INFLIGHT", defaultPartnerIntrospectMaxInflight)
+	if cfg.PartnerPreAuthPerMin > 0 && cfg.PartnerPreAuthBurst < 1 {
+		return nil, fmt.Errorf("PARTNER_PREAUTH_BURST must be at least 1 when the pre-auth budget is enabled")
 	}
 	cfg.IntrospectionTimeout, err = platformconfig.GetenvDuration("PARTNER_INTROSPECTION_TIMEOUT", defaultIntrospectionTimeout)
 	if err != nil {
