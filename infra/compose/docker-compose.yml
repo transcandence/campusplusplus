@@ -10,6 +10,9 @@ services:
     environment:
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
       INTERNAL_API_TOKEN_PATH: /run/secrets/internal_api_token
+      # Only nginx may supply X-Forwarded-For. Direct :8080 callers use a
+      # different network and are never in this /32.
+      TRUSTED_PROXY_CIDRS: 172.30.250.2/32
     secrets:
       - jwt_public_key
       - internal_api_token
@@ -27,7 +30,9 @@ services:
       start_period: 10s
     profiles: [gateway, identity, all]
     networks:
-      - app_net
+      app_net:
+      gateway_proxy_net:
+        ipv4_address: 172.30.250.10
 
   identity:
     image: campus_identity:local
@@ -272,7 +277,9 @@ services:
       - identity
       - all
     networks:
-      - app_net
+      app_net:
+      gateway_proxy_net:
+        ipv4_address: 172.30.250.2
   frontend:
     build:
       context: ../..
@@ -419,3 +426,10 @@ volumes:
 networks:
   app_net:
     driver: bridge
+  # Dedicated gateway/nginx network so the Gateway can trust a stable /32
+  # instead of the whole Docker bridge range.
+  gateway_proxy_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.250.0/24
