@@ -40,7 +40,7 @@ services:
       context: ../../
       dockerfile: services/identity/api/Dockerfile
     ports:
-      - "4040:8080"
+      - "127.0.0.1:4040:8080"
     expose:
       - "8080"
       - "9090"
