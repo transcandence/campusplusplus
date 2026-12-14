@@ -36,7 +36,7 @@ func setCompanyStatus(ctx context.Context, name, status string, stdout io.Writer
 	}
 
 	if status == "suspended" {
-		_, err = fmt.Fprintf(stdout, "Suspended company (id=%d, name=%q). Its API keys may keep authenticating at the gateway for up to PARTNER_CACHE_TTL (default 10s).\n", companyID, name)
+		_, err = fmt.Fprintf(stdout, "Suspended company (id=%d, name=%q). Its API keys may keep authenticating at the gateway for up to PARTNER_KEYSET_REFRESH (default 10s).\n", companyID, name)
 	} else {
 		_, err = fmt.Fprintf(stdout, "Reactivated company (id=%d, name=%q).\n", companyID, name)
 	}

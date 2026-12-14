@@ -551,26 +551,34 @@ type PageMeta struct {
 	TotalPages int `json:"totalPages"`
 }
 
-// PartnerKeyIntrospection defines model for PartnerKeyIntrospection.
-type PartnerKeyIntrospection struct {
+// PartnerKeySet defines model for PartnerKeySet.
+type PartnerKeySet struct {
+	// Entries Every key that is currently usable: not revoked, and its company is
+	// `active`. Sorted by `keyId` so the same database state always
+	// yields the same `ETag`.
+	Entries []PartnerKeySetEntry `json:"entries"`
+
+	// GeneratedAt When this snapshot was produced.
+	GeneratedAt time.Time `json:"generatedAt"`
+}
+
+// PartnerKeySetEntry defines model for PartnerKeySetEntry.
+type PartnerKeySetEntry struct {
 	// CampusId Campus of that company, injected as `X-Partner-Campus-Id`.
 	CampusId int64 `json:"campusId"`
 
 	// CompanyId Identity id of the cleaning company the key belongs to.
 	CompanyId int64 `json:"companyId"`
 
-	// KeyId The `partner_api_keys.id` value, injected as `X-Partner-Key-Id`.
-	KeyId int64 `json:"keyId"`
-}
-
-// PartnerKeyIntrospectionRequest defines model for PartnerKeyIntrospectionRequest.
-type PartnerKeyIntrospectionRequest struct {
-	// KeyHash SHA-256 of the raw partner API key, lowercase hex (64 characters).
-	// The gateway computes it; the raw key never leaves the gateway.
+	// KeyHash SHA-256 of the raw partner API key, lowercase hex. The raw key
+	// never leaves the gateway.
 	//
 	//
 	// Example: b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9
 	KeyHash string `json:"keyHash"`
+
+	// KeyId The `partner_api_keys.id` value, injected as `X-Partner-Key-Id`.
+	KeyId int64 `json:"keyId"`
 }
 
 // Problem defines model for Problem.
@@ -816,9 +824,6 @@ type InternalUnauthorized = Problem
 // NotFound defines model for NotFound.
 type NotFound = Problem
 
-// PartnerKeyNotFound defines model for PartnerKeyNotFound.
-type PartnerKeyNotFound = Problem
-
 // TooManyRequests defines model for TooManyRequests.
 type TooManyRequests = Problem
 
@@ -833,6 +838,14 @@ type bearerAuthContextKey string
 
 // internalApiTokenContextKey is the context key for internalApiToken security scheme
 type internalApiTokenContextKey string
+
+// GetPartnerKeySetParams defines parameters for GetPartnerKeySet.
+type GetPartnerKeySetParams struct {
+	// IfNoneMatch `ETag` from a previous response. When it still matches the current
+	// snapshot the endpoint answers `304 Not Modified` and no body is
+	// sent.
+	IfNoneMatch *string `json:"If-None-Match,omitempty"`
+}
 
 // ListUsersParams defines parameters for ListUsers.
 type ListUsersParams struct {
@@ -871,9 +884,6 @@ type ResendVerificationJSONRequestBody = ResendVerificationRequest
 // VerifyEmailJSONRequestBody defines body for VerifyEmail for application/json ContentType.
 type VerifyEmailJSONRequestBody = VerifyEmailRequest
 
-// IntrospectPartnerKeyJSONRequestBody defines body for IntrospectPartnerKey for application/json ContentType.
-type IntrospectPartnerKeyJSONRequestBody = PartnerKeyIntrospectionRequest
-
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = UpdateMeRequest
 
@@ -906,9 +916,9 @@ type ServerInterface interface {
 	// VerifyEmail Verify a registration email
 	// (POST /identity/auth/verify-email)
 	VerifyEmail(c *gin.Context)
-	// IntrospectPartnerKey Resolve a partner API key (gateway only)
-	// (POST /identity/internal/partner-keys/introspect)
-	IntrospectPartnerKey(c *gin.Context)
+	// GetPartnerKeySet Snapshot of every active partner API key (gateway only)
+	// (GET /identity/internal/partner-keys/keyset)
+	GetPartnerKeySet(c *gin.Context, params GetPartnerKeySetParams)
 	// GetMe Get the current user
 	// (GET /identity/me)
 	GetMe(c *gin.Context)
@@ -1040,10 +1050,37 @@ func (siw *ServerInterfaceWrapper) VerifyEmail(c *gin.Context) {
 	siw.Handler.VerifyEmail(c)
 }
 
-// IntrospectPartnerKey operation middleware
-func (siw *ServerInterfaceWrapper) IntrospectPartnerKey(c *gin.Context) {
+// GetPartnerKeySet operation middleware
+func (siw *ServerInterfaceWrapper) GetPartnerKeySet(c *gin.Context) {
+
+	var err error
+	_ = err
 
 	c.Set(string(InternalApiTokenScopes), []string{})
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetPartnerKeySetParams
+
+	headers := c.Request.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandler(c, fmt.Errorf("Expected one value for If-None-Match, got %d", n), http.StatusBadRequest)
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter If-None-Match: %w", err), http.StatusBadRequest)
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
 
 	for _, middleware := range siw.HandlerMiddlewares {
 		middleware(c)
@@ -1052,7 +1089,7 @@ func (siw *ServerInterfaceWrapper) IntrospectPartnerKey(c *gin.Context) {
 		}
 	}
 
-	siw.Handler.IntrospectPartnerKey(c)
+	siw.Handler.GetPartnerKeySet(c, params)
 }
 
 // GetMe operation middleware
@@ -1351,5 +1388,5 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.PATCH(options.BaseURL+"/identity/users/:userId", wrapper.UpdateUser)
 	router.POST(options.BaseURL+"/identity/auth/verify-email", wrapper.VerifyEmail)
 	router.POST(options.BaseURL+"/identity/auth/resend-verification", wrapper.ResendVerification)
-	router.POST(options.BaseURL+"/identity/internal/partner-keys/introspect", wrapper.IntrospectPartnerKey)
+	router.GET(options.BaseURL+"/identity/internal/partner-keys/keyset", wrapper.GetPartnerKeySet)
 }

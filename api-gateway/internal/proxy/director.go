@@ -2,11 +2,9 @@ package proxy
 
 import (
 	"net/http"
-	"net/http/httputil"
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/transcandence/campusplusplus/api-gateway/internal/clientip"
 )
 
 var hopbyHeaders = []string{
@@ -67,12 +65,15 @@ func ensureRequestID(req *http.Request) {
 	req.Header.Set("X-Request-Id", uuid.NewString())
 }
 
-func newRewrite(routes []route, resolver *clientip.Resolver) func(*httputil.ProxyRequest) {
-	return func(pr *httputil.ProxyRequest) {
-		req := pr.Out
+// newDirector rewrites the outbound request for the matched route. It leaves
+// X-Forwarded-For alone: net/http/httputil appends the immediate peer after
+// Director returns, and nginx (the gateway's only ingress) has already
+// replaced any client-supplied value with the real client address.
+func newDirector(routes []route) func(*http.Request) {
+	return func(req *http.Request) {
 		removeHopByHeaders(req.Header)
 		ensureRequestID(req)
-		originalHost := pr.In.Host
+		originalHost := req.Host
 
 		matched := false
 		for _, rt := range routes {
@@ -95,15 +96,8 @@ func newRewrite(routes []route, resolver *clientip.Resolver) func(*httputil.Prox
 			return
 		}
 
-		// Rewrite mode does not append the peer automatically, so this is the
-		// only X-Forwarded-For value the upstream can see.
-		if ip := resolver.IP(pr.In); ip != nil {
-			req.Header.Set("X-Forwarded-For", ip.String())
-		} else {
-			req.Header.Del("X-Forwarded-For")
-		}
 		if req.Header.Get("X-Forwarded-Proto") == "" {
-			if pr.In.TLS != nil {
+			if req.TLS != nil {
 				req.Header.Set("X-Forwarded-Proto", "https")
 			} else {
 				req.Header.Set("X-Forwarded-Proto", "http")

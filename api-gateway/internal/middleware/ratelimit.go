@@ -1,7 +1,6 @@
 package middleware
 
 import (
-	"encoding/json"
 	"math"
 	"net/http"
 	"strconv"
@@ -9,6 +8,7 @@ import (
 	"time"
 
 	"github.com/transcandence/campusplusplus/api-gateway/internal/config"
+	"github.com/transcandence/campusplusplus/api-gateway/internal/problem"
 )
 
 const (
@@ -105,29 +105,18 @@ func (rl *RateLimiter) allow(userID string, now time.Time) (bool, time.Duration)
 }
 
 func writeProblem429(w http.ResponseWriter, r *http.Request, retryAfter time.Duration) {
-	id := requestID(r)
-
 	retrySeconds := int(math.Ceil(retryAfter.Seconds()))
 	if retrySeconds < 1 {
 		retrySeconds = 1
 	}
-
-	problem := ProblemDetails{
-		Type:      "https://api.user.ma/errors/rate-limit-exceeded",
-		Title:     "Too Many Requests",
-		Status:    http.StatusTooManyRequests,
-		Code:      "rate_limit_exceeded",
-		Detail:    "Too many requests. Please try again later.",
-		Instance:  r.URL.Path,
-		RequestID: id,
-	}
-
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.Header().Set("X-Request-Id", id)
 	w.Header().Set("Retry-After", strconv.Itoa(retrySeconds))
 
-	w.WriteHeader(http.StatusTooManyRequests)
-	json.NewEncoder(w).Encode(problem)
+	problem.Write(w, r, problem.Details{
+		Type:   "https://api.user.ma/errors/rate-limit-exceeded",
+		Status: http.StatusTooManyRequests,
+		Code:   "rate_limit_exceeded",
+		Detail: "Too many requests. Please try again later.",
+	})
 }
 
 func (rl *RateLimiter) Middleware(next http.Handler, proutes []config.PublicRoute) http.Handler {

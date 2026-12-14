@@ -4,6 +4,11 @@ Status: Phases A–D implemented. This is a historical planning document; use
 `partner-api-implementation-walkthrough.md` for the current code path and
 settings.
 
+> **Implementation update (2026-12-14):** the Gateway now authenticates partner
+> keys against a snapshot of the active key set (`GET
+> /identity/internal/partner-keys/keyset`, polled every `PARTNER_KEYSET_REFRESH`).
+> The per-request introspection endpoint referenced below has been removed.
+
 > **Implementation update (2026-12-07):** The plan's staged notes below record
 > earlier design and progress, not the current state. Housing partner shifts
 > are implemented. The Gateway now loads routes from `config/routes.yaml`,
@@ -267,7 +272,7 @@ Date: 2026-12-03. Scope: Phase A only. Identity (Phase B) is **not** started; th
 
 1. **Config** (`api-gateway/internal/config/config.go`)
    - Reads `InternalApiToken` via `platformconfig.GetenvSecret("INTERNAL_API_TOKEN")`, i.e. from `INTERNAL_API_TOKEN_PATH` (the secret compose already mounts) or the env var. Fails fast if missing or shorter than 32 bytes.
-   - New tunables with defaults: `PARTNER_CACHE_TTL` (10s), `PARTNER_CACHE_MAX_SIZE` (10000), `PARTNER_RATE_LIMIT_PER_MIN` (60), `PARTNER_INTROSPECTION_TIMEOUT` (2s), `PARTNER_PREAUTH_PER_MIN` (60), `PARTNER_PREAUTH_BURST` (20), `PARTNER_PREAUTH_MAX_KEYS` (10000), `PARTNER_INTROSPECT_MAX_INFLIGHT` (32). No `.env.docker` key added; the token stays a mounted secret.
+   - Partner tunables are documented in `api-gateway/.env.example`: `PARTNER_RATE_LIMIT_PER_MIN`, `PARTNER_KEY_MAX_LEN`, `PARTNER_KEYSET_REFRESH`, `PARTNER_KEYSET_TIMEOUT`, `PARTNER_KEYSET_MAX_STALENESS`. (This section originally listed a per-key cache and a per-IP pre-auth budget; both were replaced by the key snapshot described below.) No `.env.docker` key is added for the token; it stays a mounted secret.
 
 2. **Introspection client** (`internal/partnerintrospect`)
    - `POST {IDENTITY_URL}/identity/internal/partner-keys/introspect` with `X-Internal-Api-Token`, body `{"keyHash": hex(sha256(key))}`.

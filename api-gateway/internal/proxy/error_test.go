@@ -9,11 +9,15 @@ import (
 	"time"
 )
 
+// testRequestID is a valid UUID: the shared problem writer echoes only
+// well-formed request ids and generates a new one otherwise.
+const testRequestID = "0192f5b1-2c3d-7e4f-9a0b-1c2d3e4f5a6b"
+
 func TestErrorHandlerCircuitOpen(t *testing.T) {
 	handler := newErrorHandeler()
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/identity/users", nil)
-	req.Header.Set("X-Request-Id", "test-request-123")
+	req.Header.Set("X-Request-Id", testRequestID)
 
 	recorder := httptest.NewRecorder()
 
@@ -36,8 +40,8 @@ func TestErrorHandlerCircuitOpen(t *testing.T) {
 		t.Fatalf("expected Retry-After 25, got %q", got)
 	}
 
-	if got := recorder.Header().Get("X-Request-Id"); got != "test-request-123" {
-		t.Fatalf("expected request ID test-request-123, got %q", got)
+	if got := recorder.Header().Get("X-Request-Id"); got != testRequestID {
+		t.Fatalf("expected request ID %q, got %q", testRequestID, got)
 	}
 
 	if got := recorder.Header().Get("Content-Type"); got != "application/problem+json" {
@@ -55,7 +59,7 @@ func TestErrorHandlerBadGateway(t *testing.T) {
 		"http://gateway/api/v1/identity/users",
 		nil,
 	)
-	req.Header.Set("X-Request-Id", "test-request-456")
+	req.Header.Set("X-Request-Id", testRequestID)
 
 	recorder := httptest.NewRecorder()
 
@@ -69,8 +73,8 @@ func TestErrorHandlerBadGateway(t *testing.T) {
 		)
 	}
 
-	if got := recorder.Header().Get("X-Request-Id"); got != "test-request-456" {
-		t.Fatalf("expected request ID test-request-456, got %q", got)
+	if got := recorder.Header().Get("X-Request-Id"); got != testRequestID {
+		t.Fatalf("expected request ID %q, got %q", testRequestID, got)
 	}
 
 	if got := recorder.Header().Get("Content-Type"); got != "application/problem+json" {
@@ -86,7 +90,7 @@ func TestErrorHandlerNotFound(t *testing.T) {
 		"/api/v1/unknown/resource",
 		nil,
 	)
-	req.Header.Set("X-Request-Id", "test-request-789")
+	req.Header.Set("X-Request-Id", testRequestID)
 
 	recorder := httptest.NewRecorder()
 
@@ -100,8 +104,8 @@ func TestErrorHandlerNotFound(t *testing.T) {
 		)
 	}
 
-	if got := recorder.Header().Get("X-Request-Id"); got != "test-request-789" {
-		t.Fatalf("expected request ID test-request-789, got %q", got)
+	if got := recorder.Header().Get("X-Request-Id"); got != testRequestID {
+		t.Fatalf("expected request ID %q, got %q", testRequestID, got)
 	}
 
 	if got := recorder.Header().Get("Content-Type"); got != "application/problem+json" {

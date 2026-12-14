@@ -60,5 +60,5 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  partner-company delete --name COMPANY --yes [--offboard-operators]")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Identity applies key revocation and company suspension immediately.")
-	fmt.Fprintln(w, "The gateway may keep accepting a cached key for PARTNER_CACHE_TTL (default 10s).")
+	fmt.Fprintln(w, "The gateway may keep accepting a cached key for PARTNER_KEYSET_REFRESH (default 10s).")
 }

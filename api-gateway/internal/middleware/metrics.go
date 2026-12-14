@@ -50,15 +50,6 @@ var (
 		[]string{"result"},
 	)
 
-	partnerIntrospectionDuration = promauto.NewHistogram(
-		prometheus.HistogramOpts{
-			Namespace: "campus",
-			Subsystem: "gateway",
-			Name:      "partner_introspection_duration_seconds",
-			Help:      "Time spent calling Identity for partner key introspection.",
-		},
-	)
-
 	partnerLimiterRejectionsTotal = promauto.NewCounterVec(
 		prometheus.CounterOpts{
 			Namespace: "campus",
@@ -67,15 +58,6 @@ var (
 			Help:      "Partner rate limiter rejections by scope.",
 		},
 		[]string{"scope"},
-	)
-
-	partnerIntrospectionInflight = promauto.NewGauge(
-		prometheus.GaugeOpts{
-			Namespace: "campus",
-			Subsystem: "gateway",
-			Name:      "partner_introspection_inflight",
-			Help:      "Partner key introspections currently in flight.",
-		},
 	)
 )
 

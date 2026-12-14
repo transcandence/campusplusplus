@@ -209,16 +209,11 @@
         }
       ],
       "request": {
-        "method": "POST",
+        "method": "GET",
         "header": [
-          { "key": "Content-Type", "value": "application/json" },
           { "key": "X-Internal-Api-Token", "value": "whatever" }
         ],
-        "url": "{{baseUrl}}/api/v1/identity/internal/partner-keys/introspect",
-        "body": {
-          "mode": "raw",
-          "raw": "{\"keyHash\":\"abababababababababababababababababababababababababababababababab\"}"
-        }
+        "url": "{{baseUrl}}/api/v1/identity/internal/partner-keys/keyset"
       }
     }
   ]
