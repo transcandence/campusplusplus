@@ -10,6 +10,7 @@ import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 import { housingApi } from "@/lib/auth/api";
 import { ApiError } from "@platform/api-client";
 import { useAuth } from "@/providers/auth-provider";
+import { getApiErrorMessage } from "@/lib/utils/problem-details";
 
 
 import styles from "./page.module.css";
@@ -42,51 +43,63 @@ export default function CleaningRequestPage() {
 
       setIsSubmitted(true);
       
-    }catch (err) {
-        if (err instanceof ApiError) {
-        switch (err.status) {
-            case 401:
-                setError("Your session has expired. Please log in again.");
-                break;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        switch (err.code) {
+          case "cleaning_too_soon":
+            setError(
+              "This unit was cleaned less than 7 days ago. It becomes bookable again 7 days after its last cleaning.",
+            );
+            break;
 
-            case 403:
-                setError("You don't have permission to submit this request.");
-                break;
+          case "cleaning_already_requested":
+            setError("This unit already has a live cleaning request.");
+            break;
 
-            case 409:
-                if (err.code === "cleaning_too_soon") {
-                    setError(
-                        "This unit was cleaned less than 7 days ago. It becomes bookable again 7 days after its last cleaning."
-                    );
-                } else if (err.code === "cleaning_already_requested") {
-                    setError("This unit already has a live cleaning request.");
-                } else {
-                    setError(
-                        "You already have a cleaning request for your unit this week, or your stay doesn't allow a new booking."
-                    );
-                }
-                break;
-
-            case 422: {
-                 const validationCode = err.validationErrors?.[0]?.code;
-                 if (validationCode === "outside_booking_window") {
-                     setError("Cleaning requests are only accepted between 20:00 and 23:59.");
-                 } else if (validationCode === "sunday_no_living") {
-                     setError("Living units cannot be booked on Sunday (common areas only).");
-                 } else if (validationCode === "not_tomorrow") {
-                     setError("The cleaning must be booked for tomorrow.");
-                 } else {
-                     setError("You need an active stay to book a cleaning request. Please contact the administration.");
-                 }
-                 break;
-            }
-            default:
-                setError("Unable to submit your cleaning request. Please try again.");
-                break;
+          default:
+            setError(
+              getApiErrorMessage(
+                err,
+                "You already have a cleaning request for your unit this week, or your stay doesn't allow a new booking.",
+              ),
+            );
         }
-        } else {
-        setError("Unable to connect to the server. Please try again.");
+      } else if (err instanceof ApiError && err.status === 422) {
+        const validationCode = err.validationErrors?.[0]?.code;
+
+        switch (validationCode) {
+          case "outside_booking_window":
+            setError(
+              "Cleaning requests are only accepted between 20:00 and 23:59.",
+            );
+            break;
+
+          case "sunday_no_living":
+            setError(
+              "Living units cannot be booked on Sunday (common areas only).",
+            );
+            break;
+
+          case "not_tomorrow":
+            setError("The cleaning must be booked for tomorrow.");
+            break;
+
+          default:
+            setError(
+              getApiErrorMessage(
+                err,
+                "You need an active stay to book a cleaning request. Please contact the administration.",
+              ),
+            );
         }
+      } else {
+        setError(
+          getApiErrorMessage(
+            err,
+            "Unable to submit your cleaning request. Please try again.",
+          ),
+        );
+      }
     }
     finally {
       setIsSubmitting(false);
