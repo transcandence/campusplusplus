@@ -127,54 +127,6 @@ func (r *CleaningRepository) RejectRequest(
 	return req, nil
 }
 
-// ListRequestsForCampus is the supervisor/manager request view.
-func (r *CleaningRepository) ListRequestsForCampus(
-	ctx context.Context,
-	campusID int64,
-	filter model.CleaningRequestFilter,
-) ([]model.CleaningRequest, error) {
-	const query = `
-		SELECT cr.id, cr.dorm_unit_id, cr.student_id, cr.stay_id,
-		       cr.scheduled_date, cr.slot, cr.status,
-		       cr.rejection_reason, cr.rejected_at, cr.rejected_by,
-		       cr.year, cr.iso_week, cr.created_at, cr.updated_at
-		FROM cleaning_requests cr
-		JOIN dorm_units du ON du.id = cr.dorm_unit_id
-		JOIN floors fl   ON fl.id = du.floor_id
-		JOIN buildings b ON b.id = fl.building_id
-		JOIN residences r ON r.id = b.residence_id
-		WHERE r.campus_id = $1
-		  AND ($2::date IS NULL OR cr.scheduled_date = $2::date)
-		  AND ($3::text IS NULL OR cr.status::text = $3)
-		  AND ($4::bigint IS NULL OR r.id = $4)
-		ORDER BY cr.scheduled_date DESC, cr.id DESC;
-	`
-	rows, err := r.pool.Query(ctx, query, campusID, filter.Date, filter.Status, filter.ResidenceID)
-	if err != nil {
-		return nil, fmt.Errorf("list campus cleaning requests: %w", err)
-	}
-	defer rows.Close()
-
-	requests := make([]model.CleaningRequest, 0)
-	for rows.Next() {
-		var req model.CleaningRequest
-		if err := rows.Scan(
-			&req.ID, &req.DormUnitID, &req.StudentID, &req.StayID,
-			&req.ScheduledDate, &req.Slot, &req.Status,
-			&req.RejectionReason, &req.RejectedAt, &req.RejectedBy,
-			&req.Year, &req.ISOWeek, &req.CreatedAt, &req.UpdatedAt,
-		); err != nil {
-			return nil, fmt.Errorf("scan campus cleaning request: %w", err)
-		}
-		requests = append(requests, req)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate campus cleaning requests: %w", err)
-	}
-	return requests, nil
-}
-
-// ListShiftsForCampus is the supervisor/manager shift view.
 func (r *CleaningRepository) ListShiftsForCampus(
 	ctx context.Context,
 	campusID int64,
@@ -888,105 +840,6 @@ func (r *CleaningRepository) loadTaskForUpdate(
 	return task, nil
 }
 
-// NOTE: user_id is an Identity user id. CleaningService validates the target
-// through the internal Identity directory (role, worker_role, status, campus)
-// before calling this method. The database still enforces one residence per
-// operator (UNIQUE(user_id)).
-
-// ResidenceCampus returns the campus owning a residence. It is used before
-// inserting a housekeeper assignment so a manager cannot assign an operator
-// across campus boundaries.
-func (r *CleaningRepository) ResidenceCampus(ctx context.Context, residenceID int64) (int64, error) {
-	const query = `SELECT campus_id FROM residences WHERE id = $1`
-
-	var campusID int64
-	if err := r.pool.QueryRow(ctx, query, residenceID).Scan(&campusID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, model.ErrResidenceNotFound
-		}
-		return 0, fmt.Errorf("get residence campus %d: %w", residenceID, err)
-	}
-	return campusID, nil
-}
-
-func (r *CleaningRepository) AssignHousekeeper(
-	ctx context.Context,
-	userID,
-	residenceID int64,
-	partnerCompanyID *int64,
-) (*model.HousekeeperAssignment, error) {
-	var a model.HousekeeperAssignment
-	const assignHousekeeperQuery = `
-		INSERT INTO housekeeper_assignments (user_id, residence_id, partner_company_id)
-		VALUES ($1, $2, $3)
-		RETURNING id, user_id, residence_id, created_at;
-	`
-	err := r.pool.QueryRow(ctx, assignHousekeeperQuery, userID, residenceID, partnerCompanyID).Scan(
-		&a.ID, &a.UserID, &a.ResidenceID, &a.CreatedAt,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("assign housekeeper: %w", mapAssignmentError(err))
-	}
-	return &a, nil
-}
-
-// ListHousekeeperAssignments lists operator assignments for one campus.
-func (r *CleaningRepository) ListHousekeeperAssignments(
-	ctx context.Context,
-	campusID int64,
-	residenceID *int64,
-) ([]model.HousekeeperAssignment, error) {
-	const query = `
-		SELECT ha.id, ha.user_id, ha.residence_id, ha.created_at
-		FROM housekeeper_assignments ha
-		JOIN residences res ON res.id = ha.residence_id
-		WHERE res.campus_id = $1
-		  AND ($2::bigint IS NULL OR ha.residence_id = $2)
-		ORDER BY ha.residence_id, ha.user_id;
-	`
-	rows, err := r.pool.Query(ctx, query, campusID, residenceID)
-	if err != nil {
-		return nil, fmt.Errorf("list housekeeper assignments: %w", err)
-	}
-	defer rows.Close()
-
-	assignments := make([]model.HousekeeperAssignment, 0)
-	for rows.Next() {
-		var a model.HousekeeperAssignment
-		if err := rows.Scan(&a.ID, &a.UserID, &a.ResidenceID, &a.CreatedAt); err != nil {
-			return nil, fmt.Errorf("scan housekeeper assignment: %w", err)
-		}
-		assignments = append(assignments, a)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate housekeeper assignments: %w", err)
-	}
-	return assignments, nil
-}
-
-// DeleteHousekeeperAssignment removes an assignment scoped to the campus.
-func (r *CleaningRepository) DeleteHousekeeperAssignment(
-	ctx context.Context,
-	assignmentID, campusID int64,
-) error {
-	const query = `
-		DELETE FROM housekeeper_assignments ha
-		USING residences res
-		WHERE ha.id = $1
-		  AND res.id = ha.residence_id
-		  AND res.campus_id = $2
-		RETURNING ha.id;
-	`
-	var deleted int64
-	if err := r.pool.QueryRow(ctx, query, assignmentID, campusID).Scan(&deleted); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return model.ErrAssignmentNotFound
-		}
-		return fmt.Errorf("delete housekeeper assignment %d: %w", assignmentID, err)
-	}
-	return nil
-}
-
 func scanCleaningRequest(row pgx.Row) (*model.CleaningRequest, error) {
 	var req model.CleaningRequest
 	err := row.Scan(
@@ -1054,22 +907,6 @@ func mapShiftOperatorError(err error) error {
 		case pgErr.Code == "23505" &&
 			pgErr.ConstraintName == "uq_cleaning_shifts_operator_block":
 			return model.ErrShiftOperatorAlreadyAssigned
-		case pgErr.Code == "23514" || strings.HasPrefix(pgErr.Code, "22"):
-			return model.ErrInvalidInput
-		}
-	}
-	return err
-}
-
-func mapAssignmentError(err error) error {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
-		switch {
-		case pgErr.Code == "23505" && pgErr.ConstraintName == "uq_housekeeper_assignments":
-			return model.ErrAssignmentExists
-		case pgErr.Code == "23503":
-			// housekeeper_assignments.residence_id -> residences(id)
-			return model.ErrResidenceNotFound
 		case pgErr.Code == "23514" || strings.HasPrefix(pgErr.Code, "22"):
 			return model.ErrInvalidInput
 		}
