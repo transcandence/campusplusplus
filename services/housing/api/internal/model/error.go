@@ -21,20 +21,7 @@ var (
 	ErrInvalidTaskTransition            = errors.New("invalid cleaning task transition")
 	ErrCleaningRequestNotFound          = errors.New("cleaning request not found")
 	ErrInvalidCleaningRequestTransition = errors.New("invalid cleaning request transition")
-	ErrAssignmentExists                 = errors.New("housekeeper assignment already exists")
-	ErrAssignmentNotFound               = errors.New("housekeeper assignment not found")
-	ErrResidenceNotFound                = errors.New("residence not found")
 	ErrInvalidInput                     = errors.New("invalid input")
-
-	// Assignment target validation. The target user lives in the Identity
-	// service, so these are deliberately distinct from ErrStudentNotFound:
-	// the handler can return a precise field error without leaking the
-	// internal directory error.
-	ErrAssignmentUserNotFound       = errors.New("housekeeper assignment target not found")
-	ErrAssignmentUserNotOperator    = errors.New("housekeeper assignment target is not a housekeeper operator")
-	ErrAssignmentUserInactive       = errors.New("housekeeper assignment target is not active")
-	ErrAssignmentCampusMismatch     = errors.New("housekeeper assignment target and residence are on different campuses")
-	ErrAssignmentResidenceForbidden = errors.New("residence is outside the manager's campus")
 
 	// Shift operator assignment. A shift can be unassigned (operator_id NULL)
 	// and reassigned by a housekeeper supervisor while it is still planned.

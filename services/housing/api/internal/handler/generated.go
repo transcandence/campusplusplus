@@ -368,12 +368,6 @@ type CleaningTask struct {
 // CleaningTaskStatus defines model for CleaningTaskStatus.
 type CleaningTaskStatus string
 
-// CreateHousekeeperAssignmentRequest defines model for CreateHousekeeperAssignmentRequest.
-type CreateHousekeeperAssignmentRequest struct {
-	ResidenceId int64 `json:"residenceId"`
-	UserId      int64 `json:"userId"`
-}
-
 // CreateStayRequest defines model for CreateStayRequest.
 type CreateStayRequest struct {
 	DormUnitId int64              `json:"dormUnitId"`
@@ -399,16 +393,6 @@ type DormUnit struct {
 
 // DormUnitType defines model for DormUnitType.
 type DormUnitType string
-
-// HousekeeperAssignment defines model for HousekeeperAssignment.
-type HousekeeperAssignment struct {
-	CreatedAt   time.Time `json:"createdAt"`
-	Id          int64     `json:"id"`
-	ResidenceId int64     `json:"residenceId"`
-
-	// UserId Identity user id of the operator.
-	UserId int64 `json:"userId"`
-}
 
 // HousingUserLookup defines model for HousingUserLookup.
 type HousingUserLookup struct {
@@ -543,13 +527,6 @@ type ValidationError = ValidationProblem
 // bearerAuthContextKey is the context key for bearerAuth security scheme
 type bearerAuthContextKey string
 
-// ListCleaningRequestsParams defines parameters for ListCleaningRequests.
-type ListCleaningRequestsParams struct {
-	Date        *openapi_types.Date    `form:"date,omitempty" json:"date,omitempty"`
-	Status      *CleaningRequestStatus `form:"status,omitempty" json:"status,omitempty"`
-	ResidenceId *int64                 `form:"residenceId,omitempty" json:"residenceId,omitempty"`
-}
-
 // ListCleaningTasksParams defines parameters for ListCleaningTasks.
 type ListCleaningTasksParams struct {
 	ShiftId    *int64              `form:"shiftId,omitempty" json:"shiftId,omitempty"`
@@ -569,11 +546,6 @@ type ListDormUnitsParams struct {
 
 // ListDormUnitsParamsOccupancy defines parameters for ListDormUnits.
 type ListDormUnitsParamsOccupancy string
-
-// ListHousekeeperAssignmentsParams defines parameters for ListHousekeeperAssignments.
-type ListHousekeeperAssignmentsParams struct {
-	ResidenceId *int64 `form:"residenceId,omitempty" json:"residenceId,omitempty"`
-}
 
 // ListMyShiftsParams defines parameters for ListMyShifts.
 type ListMyShiftsParams struct {
@@ -607,9 +579,6 @@ type LookupHousingUserParams struct {
 // CreateCleaningRequestJSONRequestBody defines body for CreateCleaningRequest for application/json ContentType.
 type CreateCleaningRequestJSONRequestBody = CleaningRequestInput
 
-// AssignHousekeeperJSONRequestBody defines body for AssignHousekeeper for application/json ContentType.
-type AssignHousekeeperJSONRequestBody = CreateHousekeeperAssignmentRequest
-
 // AssignShiftOperatorJSONRequestBody defines body for AssignShiftOperator for application/json ContentType.
 type AssignShiftOperatorJSONRequestBody = AssignShiftOperatorRequest
 
@@ -621,9 +590,6 @@ type CancelStayJSONRequestBody = CancelStayRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// ListCleaningRequests List cleaning requests for the campus
-	// (GET /housing/cleaning-requests)
-	ListCleaningRequests(c *gin.Context, params ListCleaningRequestsParams)
 	// CreateCleaningRequest Book a next-day cleaning
 	// (POST /housing/cleaning-requests)
 	CreateCleaningRequest(c *gin.Context)
@@ -645,15 +611,6 @@ type ServerInterface interface {
 	// Healthz Liveness probe
 	// (GET /housing/healthz)
 	Healthz(c *gin.Context)
-	// ListHousekeeperAssignments List operator assignments
-	// (GET /housing/housekeeper-assignments)
-	ListHousekeeperAssignments(c *gin.Context, params ListHousekeeperAssignmentsParams)
-	// AssignHousekeeper Assign an operator to a residence
-	// (POST /housing/housekeeper-assignments)
-	AssignHousekeeper(c *gin.Context)
-	// DeleteHousekeeperAssignment Remove an operator assignment
-	// (DELETE /housing/housekeeper-assignments/{assignmentId})
-	DeleteHousekeeperAssignment(c *gin.Context, assignmentId int64)
 	// ListMyCleaningRequests List the caller's cleaning requests
 	// (GET /housing/me/cleaning-requests)
 	ListMyCleaningRequests(c *gin.Context)
@@ -681,9 +638,6 @@ type ServerInterface interface {
 	// CreateStay Assign a student to a unit
 	// (POST /housing/stays)
 	CreateStay(c *gin.Context)
-	// GetStay Get one stay
-	// (GET /housing/stays/{stayId})
-	GetStay(c *gin.Context, stayId int64)
 	// CancelStay Cancel a planned stay
 	// (POST /housing/stays/{stayId}/cancel)
 	CancelStay(c *gin.Context, stayId int64)
@@ -706,51 +660,6 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(c *gin.Context)
-
-// ListCleaningRequests operation middleware
-func (siw *ServerInterfaceWrapper) ListCleaningRequests(c *gin.Context) {
-
-	var err error
-	_ = err
-
-	c.Set(string(BearerAuthScopes), []string{})
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListCleaningRequestsParams
-
-	// ------------- Optional query parameter "date" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "date", c.Request.URL.Query(), &params.Date, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter date: %w", err), http.StatusBadRequest)
-		return
-	}
-
-	// ------------- Optional query parameter "status" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", c.Request.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter status: %w", err), http.StatusBadRequest)
-		return
-	}
-
-	// ------------- Optional query parameter "residenceId" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "residenceId", c.Request.URL.Query(), &params.ResidenceId, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter residenceId: %w", err), http.StatusBadRequest)
-		return
-	}
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		middleware(c)
-		if c.IsAborted() {
-			return
-		}
-	}
-
-	siw.Handler.ListCleaningRequests(c, params)
-}
 
 // CreateCleaningRequest operation middleware
 func (siw *ServerInterfaceWrapper) CreateCleaningRequest(c *gin.Context) {
@@ -957,77 +866,6 @@ func (siw *ServerInterfaceWrapper) Healthz(c *gin.Context) {
 	}
 
 	siw.Handler.Healthz(c)
-}
-
-// ListHousekeeperAssignments operation middleware
-func (siw *ServerInterfaceWrapper) ListHousekeeperAssignments(c *gin.Context) {
-
-	var err error
-	_ = err
-
-	c.Set(string(BearerAuthScopes), []string{})
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListHousekeeperAssignmentsParams
-
-	// ------------- Optional query parameter "residenceId" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "residenceId", c.Request.URL.Query(), &params.ResidenceId, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter residenceId: %w", err), http.StatusBadRequest)
-		return
-	}
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		middleware(c)
-		if c.IsAborted() {
-			return
-		}
-	}
-
-	siw.Handler.ListHousekeeperAssignments(c, params)
-}
-
-// AssignHousekeeper operation middleware
-func (siw *ServerInterfaceWrapper) AssignHousekeeper(c *gin.Context) {
-
-	c.Set(string(BearerAuthScopes), []string{})
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		middleware(c)
-		if c.IsAborted() {
-			return
-		}
-	}
-
-	siw.Handler.AssignHousekeeper(c)
-}
-
-// DeleteHousekeeperAssignment operation middleware
-func (siw *ServerInterfaceWrapper) DeleteHousekeeperAssignment(c *gin.Context) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "assignmentId" -------------
-	var assignmentId int64
-
-	err = runtime.BindStyledParameterWithOptions("simple", "assignmentId", c.Param("assignmentId"), &assignmentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter assignmentId: %w", err), http.StatusBadRequest)
-		return
-	}
-
-	c.Set(string(BearerAuthScopes), []string{})
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		middleware(c)
-		if c.IsAborted() {
-			return
-		}
-	}
-
-	siw.Handler.DeleteHousekeeperAssignment(c, assignmentId)
 }
 
 // ListMyCleaningRequests operation middleware
@@ -1277,33 +1115,6 @@ func (siw *ServerInterfaceWrapper) CreateStay(c *gin.Context) {
 	siw.Handler.CreateStay(c)
 }
 
-// GetStay operation middleware
-func (siw *ServerInterfaceWrapper) GetStay(c *gin.Context) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "stayId" -------------
-	var stayId int64
-
-	err = runtime.BindStyledParameterWithOptions("simple", "stayId", c.Param("stayId"), &stayId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter stayId: %w", err), http.StatusBadRequest)
-		return
-	}
-
-	c.Set(string(BearerAuthScopes), []string{})
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		middleware(c)
-		if c.IsAborted() {
-			return
-		}
-	}
-
-	siw.Handler.GetStay(c, stayId)
-}
-
 // CancelStay operation middleware
 func (siw *ServerInterfaceWrapper) CancelStay(c *gin.Context) {
 
@@ -1444,12 +1255,10 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.GET(options.BaseURL+"/housing/stays", wrapper.ListStays)
 	router.POST(options.BaseURL+"/housing/stays", wrapper.CreateStay)
 	router.GET(options.BaseURL+"/housing/users/lookup", wrapper.LookupHousingUser)
-	router.GET(options.BaseURL+"/housing/stays/:stayId", wrapper.GetStay)
 	router.POST(options.BaseURL+"/housing/stays/:stayId/check-in", wrapper.CheckInStay)
 	router.POST(options.BaseURL+"/housing/stays/:stayId/check-out", wrapper.CheckOutStay)
 	router.POST(options.BaseURL+"/housing/stays/:stayId/cancel", wrapper.CancelStay)
 	router.GET(options.BaseURL+"/housing/me/stay", wrapper.GetMyStay)
-	router.GET(options.BaseURL+"/housing/cleaning-requests", wrapper.ListCleaningRequests)
 	router.POST(options.BaseURL+"/housing/cleaning-requests", wrapper.CreateCleaningRequest)
 	router.GET(options.BaseURL+"/housing/me/cleaning-requests", wrapper.ListMyCleaningRequests)
 	router.GET(options.BaseURL+"/housing/me/shifts", wrapper.ListMyShifts)
@@ -1462,8 +1271,5 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/housing/cleaning-tasks/:taskId/skip", wrapper.SkipCleaningTask)
 	router.GET(options.BaseURL+"/housing/residences", wrapper.ListResidences)
 	router.GET(options.BaseURL+"/housing/dorm-units", wrapper.ListDormUnits)
-	router.GET(options.BaseURL+"/housing/housekeeper-assignments", wrapper.ListHousekeeperAssignments)
-	router.POST(options.BaseURL+"/housing/housekeeper-assignments", wrapper.AssignHousekeeper)
-	router.DELETE(options.BaseURL+"/housing/housekeeper-assignments/:assignmentId", wrapper.DeleteHousekeeperAssignment)
 	router.GET(options.BaseURL+"/housing/healthz", wrapper.Healthz)
 }

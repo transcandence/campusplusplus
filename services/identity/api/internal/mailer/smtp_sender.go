@@ -21,6 +21,7 @@ type SMTPConfig struct {
 	Username    string
 	Password    string
 	From        string
+	DisableTLS  bool
 	SendTimeout time.Duration
 }
 
@@ -106,15 +107,17 @@ func (s *SMTPSender) send(ctx context.Context, from, to string, msg []byte) erro
 		_ = client.Close()
 	}()
 
-	if ok, _ := client.Extension("STARTTLS"); !ok {
-		return fmt.Errorf("smtp server does not support STARTTLS")
-	}
-	tlsCfg := &tls.Config{ServerName: s.cfg.Host, MinVersion: tls.VersionTLS12}
-	if err := client.StartTLS(tlsCfg); err != nil {
-		return fmt.Errorf("smtp starttls: %w", err)
-	}
-	if err := conn.SetDeadline(deadline); err != nil {
-		return fmt.Errorf("smtp set deadline after starttls: %w", err)
+	if !s.cfg.DisableTLS {
+		if ok, _ := client.Extension("STARTTLS"); !ok {
+			return fmt.Errorf("smtp server does not support STARTTLS")
+		}
+		tlsCfg := &tls.Config{ServerName: s.cfg.Host, MinVersion: tls.VersionTLS12}
+		if err := client.StartTLS(tlsCfg); err != nil {
+			return fmt.Errorf("smtp starttls: %w", err)
+		}
+		if err := conn.SetDeadline(deadline); err != nil {
+			return fmt.Errorf("smtp set deadline after starttls: %w", err)
+		}
 	}
 
 	if s.cfg.Username != "" {

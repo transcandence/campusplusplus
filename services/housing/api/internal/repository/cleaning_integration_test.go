@@ -319,28 +319,12 @@ func TestSupervisorViewsAndSkip(t *testing.T) {
 		_, _ = pool.Exec(ctx, `DELETE FROM campuses WHERE id = $1`, campusID)
 	})
 
-	requests, err := repo.ListRequestsForCampus(ctx, campusID, model.CleaningRequestFilter{Date: &tomorrow})
-	if err != nil {
-		t.Fatalf("ListRequestsForCampus: %v", err)
-	}
-	if len(requests) != 1 || requests[0].ID != requestID {
-		t.Fatalf("requests = %+v, want request %d", requests, requestID)
-	}
-
 	shifts, err := repo.ListShiftsForCampus(ctx, campusID, model.CleaningShiftFilter{Date: &tomorrow})
 	if err != nil {
 		t.Fatalf("ListShiftsForCampus: %v", err)
 	}
 	if len(shifts) != 1 || shifts[0].ID != shiftID {
 		t.Fatalf("shifts = %+v, want shift %d", shifts, shiftID)
-	}
-
-	assignments, err := repo.ListHousekeeperAssignments(ctx, campusID, &residenceID)
-	if err != nil {
-		t.Fatalf("ListHousekeeperAssignments: %v", err)
-	}
-	if len(assignments) != 1 || assignments[0].ID != assignmentID {
-		t.Fatalf("assignments = %+v, want %d", assignments, assignmentID)
 	}
 
 	started, err := repo.StartTask(ctx, taskID, operatorID)
@@ -385,16 +369,6 @@ func TestSupervisorViewsAndSkip(t *testing.T) {
 		t.Fatalf("shift status after skip = %q, want cancelled", shiftStatus)
 	}
 
-	if err := repo.DeleteHousekeeperAssignment(ctx, assignmentID, campusID); err != nil {
-		t.Fatalf("DeleteHousekeeperAssignment: %v", err)
-	}
-	assignments, err = repo.ListHousekeeperAssignments(ctx, campusID, &residenceID)
-	if err != nil {
-		t.Fatalf("ListHousekeeperAssignments after delete: %v", err)
-	}
-	if len(assignments) != 0 {
-		t.Fatalf("assignments after delete = %+v, want empty", assignments)
-	}
 }
 
 // TestWritePlanPersistsHalfDayPlan checks the plan -> database path: pairing
