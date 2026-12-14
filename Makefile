@@ -71,6 +71,7 @@ NMAX            ?= 0
 
 # -- Demo data --
 DEMO_COMPOSE_FILE ?= infra/compose/docker-compose.demo.yml
+DEV_COMPOSE_FILE ?= infra/compose/docker-compose.dev.yml
 DEMO_CAMPUS       ?= rabat
 N                 ?= 0
 DISTRIBUTION      ?= spread
@@ -110,7 +111,8 @@ BUF            ?= buf
         migrate seed seed-docker \
         db \
         scheduler e2e-housing \
-        demo demo-reset demo-up demo-student demo-schedule test-7day
+        demo demo-reset demo-up demo-student demo-schedule test-7day \
+        dev-up dev-down
 
 
 ##@ Getting started
@@ -268,6 +270,12 @@ demo-schedule: ## Rebuild today's plan from the current pending requests
 
 demo-up: ## Restart housing with demo calendar rules (book today, allow Sunday)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) -f $(DEMO_COMPOSE_FILE) --profile all up -d --no-deps housing
+
+dev-up: env-check secrets secrets-check ## Start stack with local Mailpit instead of Mailtrap (build=0|1)
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) -f $(DEV_COMPOSE_FILE) --profile all --profile dev up -d $(if $(filter 1,$(build)),--build,)
+
+dev-down: ## Stop/remove containers started by dev-up, including Mailpit (volumes=0|1 images=0|1)
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) -f $(DEV_COMPOSE_FILE) --profile all --profile dev down --remove-orphans $(if $(filter 1,$(volumes)),-v,) $(if $(filter 1,$(images)),--rmi local,)
 
 test-7day: ## Prove the rolling 7-day rule with the repository integration test
 	cd $(SERVICES_DIR)/housing/api && TEST_DATABASE_URL="$$(sed -n 's/^DATABASE_URL=//p' .env)" $(GO) test ./internal/repository -run TestCompleteTaskClosesCleaningAndStampsUnit -v

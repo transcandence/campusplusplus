@@ -54,6 +54,7 @@ type Config struct {
 	SMTPHost        string
 	SMTPPort        int
 	SMTPRequireAuth bool
+	SMTPUseTLS      bool
 	SMTPUsername    string
 	SMTPPassword    string
 	SMTPFrom        string
@@ -111,6 +112,7 @@ func load(requireEmailVerification bool) (*Config, error) {
 		SMTPHost:        platformconfig.Getenv("SMTP_HOST", ""),
 		SMTPPort:        platformconfig.GetenvInt("SMTP_PORT", 587),
 		SMTPRequireAuth: platformconfig.GetenvBool("SMTP_REQUIRE_AUTH", false),
+		SMTPUseTLS:      platformconfig.GetenvBool("SMTP_USE_TLS", true),
 		SMTPUsername:    platformconfig.Getenv("SMTP_USERNAME", ""),
 		SMTPFrom:        platformconfig.Getenv("SMTP_FROM", ""),
 
@@ -214,6 +216,9 @@ func load(requireEmailVerification bool) (*Config, error) {
 		}
 		if c.SMTPPort <= 0 || c.SMTPPort > 65535 {
 			return nil, fmt.Errorf("SMTP_PORT must be a valid port")
+		}
+		if c.Env == "prod" && !c.SMTPUseTLS {
+			return nil, fmt.Errorf("SMTP_USE_TLS must be true in prod")
 		}
 		// Credentials are mandatory in prod or when auth is explicitly required.
 		if c.Env == "prod" || c.SMTPRequireAuth {

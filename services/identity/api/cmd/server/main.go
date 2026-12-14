@@ -96,6 +96,7 @@ func run() error {
 		Username:    cfg.SMTPUsername,
 		Password:    cfg.SMTPPassword,
 		From:        cfg.SMTPFrom,
+		DisableTLS:  !cfg.SMTPUseTLS,
 		SendTimeout: 10 * time.Second,
 	})
 
