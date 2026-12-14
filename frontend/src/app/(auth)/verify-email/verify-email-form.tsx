@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   CircleAlert,
-  CheckCircle2,
   ArrowRight,
   LoaderCircle,
 } from "lucide-react";
@@ -14,6 +13,7 @@ import { identityApi } from "@/lib/auth/api";
 import { ApiError } from "@platform/api-client";
 import PasswordInput from "@/components/ui/password-input/password-input";
 import styles from "./verify-email-form.module.css";
+import { getApiErrorMessage } from "@/lib/utils/problem-details";
 
 export default function VerifyEmailForm() {
   const [token, setToken] = useState("");
@@ -66,35 +66,24 @@ export default function VerifyEmailForm() {
       await identityApi.verifyEmail(token, password);
       setToken("");
         router.replace("/login?verified=true");
-    } 
+    }
     catch (err) {
-      if (err instanceof ApiError) {
-        switch (err.code) {
-          case "invalid_verification_token":
-            setError(
-              "This verification link is invalid, expired, or has already been used.",
-            );
-            break;
-
-          case "invalid_verification_password":
-            setError(
-              "The password is incorrect. Please enter the password you used during registration.",
-            );
-            break;
-
-          default:
-            if (err.status === 429) {
-              setError("Too many attempts. Please try again later.");
-            } else {
-              setError(
-                err.message || "Email verification failed. Please try again.",
-              );
+        if (err instanceof ApiError) {
+            switch (err.code) {
+            case "invalid_verification_token":
+                setError("This verification link is invalid, expired, or has already been used.",);
+                break;
+            case "invalid_verification_password":setError("The password is incorrect. Please enter the password you used during registration.",);
+                break;
+            default:
+                setError(getApiErrorMessage(err,"Email verification failed. Please try again.",),);
             }
+        } 
+        else {
+            setError(getApiErrorMessage(err,"Unable to connect. Please try again.",),);
         }
-      } else {
-        setError("Unable to connect. Please try again.");
-      }
-    } finally {
+    } 
+     finally {
       setLoading(false);
     }
   }
