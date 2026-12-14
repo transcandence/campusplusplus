@@ -39,7 +39,7 @@ func (c *Identity) Lookup(ctx context.Context, userID int64) (*model.DirectoryUs
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
-	resp, err := c.client.GetStudent(ctx, &identityv1.GetStudentRequest{StudentId: userID})
+	resp, err := c.client.GetUser(ctx, &identityv1.GetUserRequest{UserId: userID})
 	if err != nil {
 		switch status.Code(err) {
 		case codes.NotFound, codes.InvalidArgument:
@@ -56,13 +56,14 @@ func (c *Identity) Lookup(ctx context.Context, userID int64) (*model.DirectoryUs
 		return nil, model.ErrStudentNotFound
 	}
 	return &model.DirectoryUser{
-		ID:         resp.GetId(),
-		Gender:     resp.GetGender(),
-		CampusID:   resp.GetCampusId(),
-		Role:       resp.GetRole(),
-		WorkerRole: resp.GetWorkerRole(),
-		Status:     resp.GetStatus(),
-		Deleted:    resp.GetDeleted(),
+		ID:               resp.GetId(),
+		Gender:           resp.GetGender(),
+		CampusID:         resp.GetCampusId(),
+		Role:             resp.GetRole(),
+		WorkerRole:       resp.GetWorkerRole(),
+		Status:           resp.GetStatus(),
+		Deleted:          resp.GetDeleted(),
+		PartnerCompanyID: resp.PartnerCompanyId,
 	}, nil
 }
 

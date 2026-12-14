@@ -38,7 +38,7 @@ type CleaningRepository interface {
 	StartTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
 	CompleteTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
 	SkipTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
-	AssignHousekeeper(ctx context.Context, userID, residenceID int64) (*model.HousekeeperAssignment, error)
+	AssignHousekeeper(ctx context.Context, userID, residenceID int64, partnerCompanyID *int64) (*model.HousekeeperAssignment, error)
 	ListHousekeeperAssignments(ctx context.Context, campusID int64, residenceID *int64) ([]model.HousekeeperAssignment, error)
 	DeleteHousekeeperAssignment(ctx context.Context, assignmentID, campusID int64) error
 	ResidenceCampus(ctx context.Context, residenceID int64) (int64, error)
@@ -411,7 +411,7 @@ func (s *CleaningService) AssignHousekeeper(
 		return nil, model.ErrAssignmentCampusMismatch
 	}
 
-	return s.repo.AssignHousekeeper(ctx, userID, residenceID)
+	return s.repo.AssignHousekeeper(ctx, userID, residenceID, user.PartnerCompanyID)
 }
 
 func (s *CleaningService) today() time.Time {
