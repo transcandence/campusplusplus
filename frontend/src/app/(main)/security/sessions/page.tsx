@@ -89,9 +89,7 @@ export default function SessionsPage() {
         return;
         }
 
-        setSessions(
-        sessions.filter((session) => session.id !== sessionId)
-        );
+        setSessions((previous) => previous.filter((session) => session.id !== sessionId),);
     } catch (error) {
       
       setError( getApiErrorMessage( error, "Could not revoke this session."));
@@ -110,8 +108,9 @@ export default function SessionsPage() {
       await logoutAll();
       router.replace("/login");
     } catch (error) {
-    setError(getApiErrorMessage(error,"Could not log out from all sessions."));
-    setIsLoggingOutAll(false);
+    setError(getApiErrorMessage(error,"Could not log out from all sessions.",),);
+    } finally {
+        setIsLoggingOutAll(false);
     }
   }
 
