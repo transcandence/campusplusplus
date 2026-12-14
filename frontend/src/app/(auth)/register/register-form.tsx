@@ -79,6 +79,9 @@ export default function RegisterForm() {
 
     setError("");
     setSuccess("");
+    setRegisteredEmail("");
+    setResendMessage("");
+    setResendError("");
 
     const form = event.currentTarget;
     const formData = new FormData(form);
