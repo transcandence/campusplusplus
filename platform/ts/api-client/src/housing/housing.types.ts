@@ -15,7 +15,6 @@ export type DormUnit = components["schemas"]["DormUnit"];
 export type CleaningRequest = components["schemas"]["CleaningRequest"];
 export type CleaningShift = components["schemas"]["CleaningShift"];
 export type CleaningTask = components["schemas"]["CleaningTask"];
-export type HousekeeperAssignment = components["schemas"]["HousekeeperAssignment"];
 
 export type CreateStayRequest = components["schemas"]["CreateStayRequest"];
 
@@ -23,7 +22,6 @@ export type CancelStayRequest = components["schemas"]["CancelStayRequest"];
 
 export type CleaningRequestInput = components["schemas"]["CleaningRequestInput"];
 
-export type CreateHousekeeperAssignmentRequest = components["schemas"]["CreateHousekeeperAssignmentRequest"];
 
 export type ListStaysQuery = NonNullable<operations["listStays"]["parameters"]["query"]>;
 
@@ -38,9 +36,6 @@ export type ListDormUnitsQuery = NonNullable<operations["listDormUnits"]["parame
 export type HousingUserLookup = components["schemas"]["HousingUserLookup"];
 
 export type LookupHousingUserQuery = NonNullable<operations["lookupHousingUser"]["parameters"]["query"]>;
-
-export type ListHousekeeperAssignmentsQuery = NonNullable<
-    operations["listHousekeeperAssignments"]["parameters"]["query"]>;
 
 export type ListShiftsQuery = NonNullable<operations["listShifts"]["parameters"]["query"]>;
 
