@@ -7,7 +7,6 @@ import (
 	"github.com/google/uuid"
 )
 
-
 func ensureRequestID(req *http.Request) {
 	id := req.Header.Get("X-Request-Id")
 	if _, err := uuid.Parse(id); err == nil {
