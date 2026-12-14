@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-
+import { safeNextPath } from "@/lib/auth/next-path";
 import LoginForm from "@/app/(auth)/login/login-form";
 import { useAuth } from "@/providers/auth-provider";
 import styles from "./page.module.css";
@@ -16,12 +16,13 @@ export default function LoginPage() {
     if (isLoading || !isAuthenticated || !user) {
       return;
     }
-    const returnTo = new URLSearchParams(window.location.search).get("returnTo");
 
-    if (returnTo) {
-        router.replace(returnTo);
-        return;
+    const returnTo = safeNextPath(window.location.search, "returnTo");
+    if (returnTo !== "/"){
+      router.replace(returnTo);
+      return;
     }
+
     if (user.role === "admin") {
        router.replace("/admin");
       return;

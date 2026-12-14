@@ -50,14 +50,20 @@ export function createHttpClient(
   async function refreshTokens(): Promise<TokenResponse> {
     if (!refreshPromise) {
       refreshPromise = (async () => {
-        const tokens = await send<TokenResponse>(
-          "/identity/auth/refresh",
-          {
-            method: "POST",
-            credentials: "include",
-          },
-          null,
-        );
+        const callRefresh = () =>
+          send<TokenResponse>(
+            "/identity/auth/refresh",
+            {
+              method: "POST",
+              credentials: "include",
+            },
+            null,
+          );
+
+        const tokens: TokenResponse =
+          typeof navigator !== "undefined" && navigator.locks
+            ? await navigator.locks.request("campus-refresh", callRefresh)
+            : await callRefresh();
 
         config.setTokens(tokens);
         return tokens;

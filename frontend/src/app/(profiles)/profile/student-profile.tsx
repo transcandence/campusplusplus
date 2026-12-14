@@ -22,6 +22,7 @@ import { identityApi, housingApi } from "@/lib/auth/api";
 import { ApiError } from "@platform/api-client";
 import Avatar from "@/components/ui/avatar/avatar";
 import StatusBadge from "@/components/ui/status-badge/status-badge";
+import { getApiErrorMessage } from "@/lib/utils/problem-details";
 
 
 type Stay = Awaited<ReturnType<typeof housingApi.getMyStay>>;
@@ -68,7 +69,12 @@ export default function StudentProfile(){
         if (err instanceof ApiError && err.status === 404) {
           setStayError("You don't have an accommodation yet.");
         } else {
-          setStayError("Failed to load your accommodation.");
+          setStayError(
+            getApiErrorMessage(
+              err,
+              "Failed to load your accommodation.",
+            ),
+          );
         }
       }
     } finally {
@@ -159,12 +165,12 @@ export default function StudentProfile(){
       updateUser(updatedUser);
       setIsEditing(false);
       setSaveSuccess("Your profile has been updated successfully.");
-    } catch (err) 
-    {
+    } catch (err) {
       setSaveError(
-        err instanceof Error
-          ? err.message
-          : "Unable to update your profile. Please try again.",
+        getApiErrorMessage(
+          err,
+          "Unable to update your profile. Please try again.",
+        ),
       );
     } 
     finally {

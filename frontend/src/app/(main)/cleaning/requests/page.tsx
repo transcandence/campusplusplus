@@ -8,10 +8,10 @@ import { Plus, CircleAlert, ArrowRight } from "lucide-react";
 
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 import { housingApi } from "@/lib/auth/api";
-import { ApiError } from "@platform/api-client";
 import { useAuth } from "@/providers/auth-provider";
 import { useRouter } from "next/navigation";
 import StatusBadge from "@/components/ui/status-badge/status-badge";
+import { getApiErrorMessage } from "@/lib/utils/problem-details";
 
 
 import styles from "./page.module.css";
@@ -44,26 +44,16 @@ export default function CleaningRequestsPage() {
         if (!cancelled) {
             setRequests(data);
         }
-        } catch(error) {
-            if (!cancelled) {   
-                if (error instanceof ApiError) {
-                    switch (error.status) {
-                        case 401:
-                            setError("Your session has expired. Please log in again.");
-                            break;
-
-                        case 403:
-                            setError("You don't have permission to view these requests.");
-                            break;
-
-                        default:
-                            setError("Unable to load your cleaning requests. Please try again.");
-             }
-            } 
-            else {
-            setError("Unable to connect to the server. Please try again.");
-            }
         }
+        catch (err) {
+          if (!cancelled) {
+            setError(
+              getApiErrorMessage(
+                err,
+                "Unable to load your cleaning requests. Please try again.",
+              ),
+            );
+          }
         }
          finally {
         if (!cancelled) {

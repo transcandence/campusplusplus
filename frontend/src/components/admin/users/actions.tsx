@@ -4,14 +4,13 @@ import { useState } from "react";
 import { Trash } from "lucide-react";
 import {
   useDelete,
-  useGetIdentity,
   useNotify,
   useRecordContext,
   useRedirect,
   useRefresh,
   useUpdate,
 } from "ra-core";
-
+import { useAuth } from "@/providers/auth-provider";
 import { Confirm } from "@/components/admin/confirm";
 import { EditButton } from "@/components/admin/edit-button";
 import { Button } from "@/components/ui/button";
@@ -20,9 +19,9 @@ import { toProblemDetails } from "@/lib/utils/problem-details";
 /** True when the record being acted on is the logged-in account. */
 function useIsSelf(): boolean {
   const record = useRecordContext();
-  const { identity } = useGetIdentity();
+  const { user } = useAuth();
 
-  return !!record && !!identity && record.id === identity.id;
+  return !!record && !!user && record.id === user.id;
 }
 
 export function UserDeleteButton({
