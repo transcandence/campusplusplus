@@ -24,6 +24,7 @@ import (
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/handler"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/partner"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/repository"
+	schedulerjob "github.com/transcandence/campusplusplus/services/housing/api/internal/scheduler-job"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/service"
 )
 
@@ -82,11 +83,14 @@ func run() error {
 
 	stayService := service.NewStays(stayRepo, inventoryRepo, identityClient, loc)
 	inventoryService := service.NewInventory(inventoryRepo)
-	cleaningService := service.NewCleaningService(cleaningRepo, identityClient, loc,
-		service.WithDemoRules(cfg.DemoBookForToday, cfg.DemoAllowSunday))
-	if cfg.DemoBookForToday {
-		log.Printf("WARNING: demo cleaning rules enabled (book_for_today=true, allow_sunday=%t)", cfg.DemoAllowSunday)
-	}
+	cleaningService := service.NewCleaningService(cleaningRepo, identityClient, loc)
+
+	schedulerJob := schedulerjob.New(cleaningRepo, identityClient, loc)
+	go func() {
+		if err := schedulerJob.Run(ctx); err != nil {
+			log.Printf("schedulerjob stopped: %v", err)
+		}
+	}()
 
 	h := handler.NewHousingHandler(cleaningService, stayService, inventoryService)
 

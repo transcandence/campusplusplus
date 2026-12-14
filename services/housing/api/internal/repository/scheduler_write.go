@@ -10,8 +10,6 @@ import (
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/scheduler"
 )
 
-// WriteSummary reports what a WritePlan call persisted. Shifts counts
-// half-day shift rows (two per full operator-day).
 type WriteSummary struct {
 	Shifts    int
 	Tasks     int
@@ -19,17 +17,6 @@ type WriteSummary struct {
 	Rejected  int
 }
 
-// WritePlan persists a computed plan for one day.
-//
-// A database cleaning_shift is now one operator half-day: the plan's morning
-// and afternoon shifts become separate rows, each with its own block, times and
-// residence. The same operator still works both blocks of a residence; global
-// pairing can later pair blocks across residences. Operators are taken from
-// housekeeper_assignments (one residence per operator) in id order.
-//
-// Everything runs in one transaction: on any error nothing is written. If a
-// plan already exists for the date and campus, the call is refused
-// (idempotence).
 func (r *CleaningRepository) WritePlan(
 	ctx context.Context,
 	date time.Time,
@@ -55,7 +42,6 @@ func (r *CleaningRepository) WritePlan(
 		return summary, err
 	}
 
-	// Group shifts by campus: the only pairing constraint is the campus.
 	shiftsByCampus := make(map[int64][]*scheduler.Shift)
 	campusIDs := make([]int64, 0)
 	for _, shift := range plan.Shifts {
@@ -67,9 +53,6 @@ func (r *CleaningRepository) WritePlan(
 	}
 	sort.Slice(campusIDs, func(i, j int) bool { return campusIDs[i] < campusIDs[j] })
 
-	// Serialize concurrent runs per (campus, date), then refuse to overwrite
-	// an existing plan for the same campus. The lock is released on commit or
-	// rollback.
 	for _, campusID := range campusIDs {
 		key := fmt.Sprintf("cleaning-plan:%s:%d", date.Format("2006-01-02"), campusID)
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, key); err != nil {
@@ -95,30 +78,19 @@ func (r *CleaningRepository) WritePlan(
 		}
 	}
 
-	assignments, err := loadAssignments(ctx, tx)
-	if err != nil {
-		return summary, err
-	}
-
 	for _, campusID := range campusIDs {
 		shifts := shiftsByCampus[campusID]
 		pairs, singles := scheduler.PairShifts(shifts)
-		campusPool := campusOperatorPool(shifts, assignments)
-		pairOps, singleOps, err := pickOperators(pairs, singles, assignments, campusPool)
-		if err != nil {
-			return summary, err
-		}
-
-		for i, pair := range pairs {
-			if err := insertBlock(ctx, tx, pairOps[i], supervisorID, campusID, date, pair.Morning, &summary); err != nil {
+		for _, pair := range pairs {
+			if err := insertBlock(ctx, tx, supervisorID, campusID, date, pair.Morning, &summary); err != nil {
 				return summary, err
 			}
-			if err := insertBlock(ctx, tx, pairOps[i], supervisorID, campusID, date, pair.Afternoon, &summary); err != nil {
+			if err := insertBlock(ctx, tx, supervisorID, campusID, date, pair.Afternoon, &summary); err != nil {
 				return summary, err
 			}
 		}
-		for i, single := range singles {
-			if err := insertBlock(ctx, tx, singleOps[i], supervisorID, campusID, date, single, &summary); err != nil {
+		for _, single := range singles {
+			if err := insertBlock(ctx, tx, supervisorID, campusID, date, single, &summary); err != nil {
 				return summary, err
 			}
 		}
@@ -149,9 +121,6 @@ func (r *CleaningRepository) WritePlan(
 	return summary, nil
 }
 
-// updateRejections groups rejected requests by reason and stamps the audit
-// columns. Requests without an explicit reason default to no_shift, except the
-// no_capacity subset kept for backward compatibility.
 func updateRejections(
 	ctx context.Context,
 	tx pgx.Tx,
@@ -195,16 +164,15 @@ func updateRejections(
 	return nil
 }
 
-// insertBlock writes one half-day shift and its ordered tasks.
 func insertBlock(
 	ctx context.Context,
 	tx pgx.Tx,
-	operatorID, supervisorID, campusID int64,
+	supervisorID, campusID int64,
 	date time.Time,
 	shift *scheduler.Shift,
 	summary *WriteSummary,
 ) error {
-	shiftID, err := insertShift(ctx, tx, operatorID, supervisorID, campusID, shift.Residence, date, shift.Block)
+	shiftID, err := insertShift(ctx, tx, supervisorID, campusID, shift.Residence, date, shift.Block)
 	if err != nil {
 		return err
 	}
@@ -217,120 +185,6 @@ func insertBlock(
 	}
 	summary.Tasks += n
 	return nil
-}
-
-// campusOperatorPool returns the union of the operators assigned to the
-// residences of one campus, sorted and deduplicated.
-func campusOperatorPool(shifts []*scheduler.Shift, byResidence map[int64][]int64) []int64 {
-	seen := make(map[int64]struct{})
-	pool := make([]int64, 0)
-	for _, shift := range shifts {
-		for _, operator := range byResidence[shift.Residence] {
-			if _, ok := seen[operator]; ok {
-				continue
-			}
-			seen[operator] = struct{}{}
-			pool = append(pool, operator)
-		}
-	}
-	sort.Slice(pool, func(i, j int) bool { return pool[i] < pool[j] })
-	return pool
-}
-
-// pickOperators assigns one distinct operator to every pair and every single.
-// It prefers operators assigned to the pair's residence(s) and falls back to
-// the campus pool, which is the only constraint the scheduler keeps (same
-// campus).
-func pickOperators(
-	pairs []scheduler.Pair,
-	singles []*scheduler.Shift,
-	byResidence map[int64][]int64,
-	campusPool []int64,
-) (pairOps []int64, singleOps []int64, err error) {
-	used := make(map[int64]struct{})
-
-	pick := func(preferred []int64) (int64, bool) {
-		for _, operator := range preferred {
-			if _, ok := used[operator]; ok {
-				continue
-			}
-			used[operator] = struct{}{}
-			return operator, true
-		}
-		for _, operator := range campusPool {
-			if _, ok := used[operator]; ok {
-				continue
-			}
-			used[operator] = struct{}{}
-			return operator, true
-		}
-		return 0, false
-	}
-
-	pairOps = make([]int64, len(pairs))
-	for i, pair := range pairs {
-		operator, ok := pick(pairPreferredPool(pair, byResidence))
-		if !ok {
-			return nil, nil, fmt.Errorf("not enough operators assigned on this campus for %d pairs and %d half-days",
-				len(pairs), len(singles))
-		}
-		pairOps[i] = operator
-	}
-
-	singleOps = make([]int64, len(singles))
-	for i, single := range singles {
-		operator, ok := pick(byResidence[single.Residence])
-		if !ok {
-			return nil, nil, fmt.Errorf("not enough operators assigned on this campus for %d pairs and %d half-days",
-				len(pairs), len(singles))
-		}
-		singleOps[i] = operator
-	}
-
-	return pairOps, singleOps, nil
-}
-
-// pairPreferredPool lists the operators assigned to the residence(s) of a pair.
-func pairPreferredPool(pair scheduler.Pair, byResidence map[int64][]int64) []int64 {
-	morning := byResidence[pair.Morning.Residence]
-	if pair.Morning.Residence == pair.Afternoon.Residence {
-		return morning
-	}
-	afternoon := byResidence[pair.Afternoon.Residence]
-	out := make([]int64, 0, len(morning)+len(afternoon))
-	out = append(out, morning...)
-	out = append(out, afternoon...)
-	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
-
-	dedup := out[:0]
-	for _, operator := range out {
-		if len(dedup) == 0 || dedup[len(dedup)-1] != operator {
-			dedup = append(dedup, operator)
-		}
-	}
-	return dedup
-}
-
-func loadAssignments(ctx context.Context, tx pgx.Tx) (map[int64][]int64, error) {
-	const q = `
-		SELECT residence_id, user_id
-		FROM housekeeper_assignments
-		ORDER BY residence_id, user_id`
-	rows, err := tx.Query(ctx, q)
-	if err != nil {
-		return nil, fmt.Errorf("load assignments: %w", err)
-	}
-	defer rows.Close()
-
-	out := make(map[int64][]int64)
-	for rows.Next() {
-		var residenceID, userID int64
-		if err := rows.Scan(&residenceID, &userID); err != nil {
-			return nil, fmt.Errorf("scan assignment: %w", err)
-		}
-		out[residenceID] = append(out[residenceID], userID)
-	}
-	return out, rows.Err()
 }
 
 func loadResidenceCampus(ctx context.Context, tx pgx.Tx) (map[int64]int64, error) {
@@ -355,7 +209,7 @@ func loadResidenceCampus(ctx context.Context, tx pgx.Tx) (map[int64]int64, error
 func insertShift(
 	ctx context.Context,
 	tx pgx.Tx,
-	operatorID, supervisorID, campusID, residenceID int64,
+	supervisorID, campusID, residenceID int64,
 	date time.Time,
 	block scheduler.Block,
 ) (int64, error) {
@@ -368,11 +222,11 @@ func insertShift(
 		INSERT INTO cleaning_shifts
 		    (operator_id, supervisor_id, campus_id, shift_date,
 		     start_time, end_time, status, residence_id, block)
-		VALUES ($1, $2, $3, $4::date, $5, $6, 'planned', $7, $8::cleaning_slot)
+		VALUES (NULL, $1, $2, $3::date, $4, $5, 'planned', $6, $7::cleaning_slot)
 		RETURNING id`
 	var id int64
 	if err := tx.QueryRow(ctx, q,
-		operatorID, supervisorID, campusID, date.Format("2006-01-02"),
+		supervisorID, campusID, date.Format("2006-01-02"),
 		start, end, residenceID, string(block),
 	).Scan(&id); err != nil {
 		return 0, fmt.Errorf("insert shift: %w", err)
@@ -380,8 +234,6 @@ func insertShift(
 	return id, nil
 }
 
-// insertTasks writes the ordered tasks of one block and computes their planned
-// start/end from the block start, adding walking time between tasks.
 func insertTasks(
 	ctx context.Context,
 	tx pgx.Tx,
@@ -427,7 +279,6 @@ func insertTasks(
 	return inserted, nil
 }
 
-// formatClock renders minutes since midnight as HH:MM:SS.
 func formatClock(minutes int) string {
 	return fmt.Sprintf("%02d:%02d:00", minutes/60, minutes%60)
 }

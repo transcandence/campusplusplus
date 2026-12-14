@@ -1,8 +1,8 @@
 package handler
 
-import(
-	"time"
+import (
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus"
@@ -14,8 +14,8 @@ var (
 		prometheus.CounterOpts{
 			Namespace: "campus",
 			Subsystem: "housing",
-			Name: "http_requests_total",
-			Help: "Total number of HTTP requests handled by the Housing service.",
+			Name:      "http_requests_total",
+			Help:      "Total number of HTTP requests handled by the Housing service.",
 		},
 		[]string{"method", "route", "status"},
 	)
@@ -23,9 +23,9 @@ var (
 		prometheus.HistogramOpts{
 			Namespace: "campus",
 			Subsystem: "housing",
-			Name: "http_request_duration_seconds",
-			Help: "Duration of HTTP requests handled by the Housing service.",
-			Buckets: prometheus.DefBuckets,
+			Name:      "http_request_duration_seconds",
+			Help:      "Duration of HTTP requests handled by the Housing service.",
+			Buckets:   prometheus.DefBuckets,
 		},
 		[]string{"method", "route"},
 	)
@@ -33,23 +33,23 @@ var (
 		prometheus.GaugeOpts{
 			Namespace: "campus",
 			Subsystem: "housing",
-			Name: "http_requests_in_flight",
-			Help: "Number of HTTP requests currently being handled by the Housing service.",
+			Name:      "http_requests_in_flight",
+			Help:      "Number of HTTP requests currently being handled by the Housing service.",
 		},
 	)
 )
 
-func Metrics() gin.HandlerFunc{
+func Metrics() gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		if ctx.Request.URL.Path == "/metrics"{
+		if ctx.Request.URL.Path == "/metrics" {
 			ctx.Next()
-			return 
+			return
 		}
 		start := time.Now()
 		method := ctx.Request.Method
 
 		route := ctx.FullPath()
-		if route == ""{
+		if route == "" {
 			route = "unmatched"
 		}
 
