@@ -96,6 +96,7 @@ func run() error {
 		Username:    cfg.SMTPUsername,
 		Password:    cfg.SMTPPassword,
 		From:        cfg.SMTPFrom,
+		DisableTLS:  !cfg.SMTPUseTLS,
 		SendTimeout: 10 * time.Second,
 	})
 
@@ -119,6 +120,7 @@ func run() error {
 	cleanupCtx, cleanupCancel := context.WithCancel(context.Background())
 	defer cleanupCancel()
 	go service.RunEmailVerificationCleanup(cleanupCtx, authService, cfg.EmailVerificationCleanupInterval)
+	go service.RunSessionCleanup(cleanupCtx, sessionRepo, cfg.SessionRetention, cfg.SessionCleanupInterval)
 
 	partnerHandler := handler.NewPartnerHandler(partnerService)
 	authHandler := handler.NewAuthHandler(
@@ -131,6 +133,8 @@ func run() error {
 	registerLimiter := handler.NewIPRateLimiter(cfg.RateLimitRegisterPerMin, time.Minute)
 	verifyLimiter := handler.NewIPRateLimiter(cfg.RateLimitVerifyPerMin, time.Minute)
 	resendLimiter := handler.NewIPRateLimiter(cfg.RateLimitResendPerMin, time.Minute)
+	loginLimiter := handler.NewIPRateLimiter(cfg.RateLimitLoginPerMin, time.Minute)
+	refreshLimiter := handler.NewIPRateLimiter(cfg.RateLimitRefreshPerMin, time.Minute)
 
 	if cfg.Env == "prod" {
 		gin.SetMode(gin.ReleaseMode)
@@ -144,26 +148,15 @@ func run() error {
 	router.Use(gin.Logger())
 	router.Use(handler.RequestIDMiddleware())
 	router.Use(handler.CORSMiddleware())
+	router.Use(httpmw.MaxBodyMiddleware(1048576))
 	router.Use(handler.Metrics())
-	router.Use(func(c *gin.Context) {
-		if c.Request.Method != http.MethodPost {
-			c.Next()
-			return
-		}
-		switch c.Request.URL.Path {
-		case "/identity/auth/register":
-			handler.RateLimitMiddleware(registerLimiter)(c)
-			return
-		case "/identity/auth/verify-email":
-			handler.RateLimitMiddleware(verifyLimiter)(c)
-			return
-		case "/identity/auth/resend-verification":
-			handler.RateLimitMiddleware(resendLimiter)(c)
-			return
-		default:
-			c.Next()
-		}
-	})
+	router.Use(handler.NewAuthRateLimitMiddleware(handler.AuthLimiters{
+		Login:    loginLimiter,
+		Refresh:  refreshLimiter,
+		Register: registerLimiter,
+		Verify:   verifyLimiter,
+		Resend:   resendLimiter,
+	}))
 
 	registerHealthRoutes(router, dbPool)
 	router.GET("/metrics", gin.WrapH(promhttp.Handler()))

@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,12 +26,18 @@ const (
 	refreshCookiePath = "/api/v1/identity/auth"
 )
 
+const (
+	loginMaxFailures   = 10
+	loginFailureWindow = 15 * time.Minute
+)
+
 type AuthHandler struct {
 	authService    *service.AuthService
 	publicKey      *rsa.PublicKey
 	cookieSecure   bool
 	refreshTTL     time.Duration
 	partnerKeyRepo PartnerKeyStore
+	loginFailures  *FailureLimiter
 }
 
 func NewAuthHandler(
@@ -46,6 +53,7 @@ func NewAuthHandler(
 		cookieSecure:   cookieSecure,
 		refreshTTL:     refreshTTL,
 		partnerKeyRepo: partnerKeyRepo,
+		loginFailures:  NewFailureLimiter(loginMaxFailures, loginFailureWindow),
 	}
 }
 
@@ -139,6 +147,17 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
+	emailKey := strings.ToLower(strings.TrimSpace(string(req.Email)))
+	if locked, retryAfter := h.loginFailures.Locked(emailKey); locked {
+		secs := int(retryAfter.Seconds())
+		if secs < 1 {
+			secs = 1
+		}
+		c.Header("Retry-After", strconv.Itoa(secs))
+		respondProblem(c, http.StatusTooManyRequests, model.ErrCodeRateLimited, "Too many failed login attempts. Please try again later.")
+		return
+	}
+
 	ipAddress := c.ClientIP()
 	var userAgent *string
 	if ua := c.GetHeader("User-Agent"); ua != "" {
@@ -149,6 +168,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	if err != nil {
 		switch {
 		case errors.Is(err, model.ErrInvalidCredentials):
+			h.loginFailures.RecordFailure(emailKey)
 			respondProblem(c, http.StatusUnauthorized, model.ErrCodeInvalidCredentials, model.MsgInvalidCredentials)
 		case errors.Is(err, model.ErrAccountSuspended):
 			respondProblem(c, http.StatusForbidden, model.ErrCodeAccountSuspended, model.MsgAccountSuspended)
@@ -160,6 +180,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
+	h.loginFailures.Reset(emailKey)
 	h.setRefreshCookie(c, tokens.RefreshToken)
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, TokenResponse{

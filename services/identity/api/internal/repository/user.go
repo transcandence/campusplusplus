@@ -176,11 +176,14 @@ func (r *UserRepository) FindByEmailForLookup(ctx context.Context, email string)
 
 func (r *UserRepository) FindByID(ctx context.Context, id int64) (*model.User, error) {
 	const query = `
-		SELECT id, first_name, last_name, email, phone_number, birthday,
-		       affiliation, role, worker_role, gender, password_hash, nationality, status,
-		       campus_id, created_at, updated_at, deleted_at
-		FROM users
-		WHERE id = $1;
+		SELECT u.id, u.first_name, u.last_name, u.email, u.phone_number, u.birthday,
+		       u.affiliation, u.role, u.worker_role, u.gender, u.password_hash, u.nationality, u.status,
+		       u.campus_id, u.created_at, u.updated_at, u.deleted_at, po.company_id
+		FROM users u
+		LEFT JOIN partner_operators po
+		  ON po.user_id = u.id
+		 AND po.offboarded_at IS NULL
+		WHERE u.id = $1;
 	`
 	var u model.User
 	err := r.pool.QueryRow(ctx, query, id).Scan(
@@ -201,6 +204,7 @@ func (r *UserRepository) FindByID(ctx context.Context, id int64) (*model.User, e
 		&u.CreatedAt,
 		&u.UpdatedAt,
 		&u.DeletedAt,
+		&u.PartnerCompanyID,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

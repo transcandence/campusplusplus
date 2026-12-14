@@ -15,5 +15,13 @@ export const AccessDenied = () => (
     <p className="max-w-xl text-muted-foreground">
       <Translate i18nKey="ra.message.access_denied" />
     </p>
+    <div className="mt-6 flex gap-4 text-xs">
+      <a href="/privacy" className="underline">
+        Privacy Policy
+      </a>
+      <a href="/terms" className="underline">
+        Terms of Service
+      </a>
+    </div>
   </div>
 );

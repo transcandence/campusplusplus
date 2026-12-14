@@ -7,55 +7,6 @@ import (
 	"github.com/google/uuid"
 )
 
-var hopbyHeaders = []string{
-	"Connection",
-	"Proxy-Connection",
-	"Keep-Alive",
-	"Proxy-Authenticate",
-	"Proxy-Authorization",
-	"TE",
-	"Trailer",
-	"Transfer-Encoding",
-	"Upgrade",
-}
-
-var headersnotToRemove = []string{
-	"X-Request-Id",
-	"Authorization",
-	"x-user-id",
-	"x-user-role",
-	"x-campus-id",
-	"x-session-id",
-}
-
-func removeHopByHeaders(header http.Header) {
-	for _, h := range header.Values("Connection") {
-		for _, token := range strings.Split(h, ",") {
-			token = strings.TrimSpace(token)
-
-			if token == "" {
-				continue
-			}
-
-			shouldRemove := true
-
-			for _, h2 := range headersnotToRemove {
-				if strings.EqualFold(token, h2) {
-					shouldRemove = false
-					break
-				}
-			}
-
-			if shouldRemove {
-				header.Del(token)
-			}
-		}
-	}
-
-	for _, h := range hopbyHeaders {
-		header.Del(h)
-	}
-}
 
 func ensureRequestID(req *http.Request) {
 	id := req.Header.Get("X-Request-Id")
