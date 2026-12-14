@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type SubmitEvent } from "react";
+import { useEffect, useState, type SubmitEvent } from "react";
 import Link from "next/link";
 import {
   UserRound,
@@ -21,7 +21,7 @@ import FormField from "@/components/ui/form-field/form-field";
 import Select from "@/components/ui/select/select";
 import { getApiErrorMessage } from "@/lib/utils/problem-details";
 
-
+const RESEND_COOLDOWN_SECONDS = 60;
 type Affiliation =
   | "1337"
   | "ABS"
@@ -53,9 +53,20 @@ export default function RegisterForm() {
   const [resending, setResending] = useState(false);
   const [resendMessage, setResendMessage] = useState("");
   const [resendError, setResendError] = useState("");
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (cooldown <= 0) {
+      return;
+    }
+
+    const timer = setTimeout(() => setCooldown(cooldown - 1), 1000);
+
+    return () => clearTimeout(timer);
+  }, [cooldown]);
 
   async function handleResendVerification() {
-    if (!registeredEmail || resending) {
+   if (!registeredEmail || resending || cooldown > 0) {
       return;
     }
 
@@ -66,7 +77,8 @@ export default function RegisterForm() {
     try {
       await identityApi.resendVerification(registeredEmail);
 
-      setResendMessage("Verification email sent! Please check your inbox.");
+      setResendMessage("Request received. If your account still needs verification, check your inbox and spam folder.");
+      setCooldown(RESEND_COOLDOWN_SECONDS);
     } catch (err) {
       setResendError(getApiErrorMessage(err, "Could not resend the verification email. Please try again."));
     } finally {
@@ -127,6 +139,7 @@ export default function RegisterForm() {
 
       await identityApi.register(payload);
       setRegisteredEmail(data.email);
+      setCooldown(RESEND_COOLDOWN_SECONDS);
       setSuccess(
       "Registration successful! Please check your email and follow the verification link to activate your account. If you don't receive the email, click the button below to send another verification link."
       );
@@ -168,7 +181,7 @@ export default function RegisterForm() {
             <button
               type="button"
               onClick={handleResendVerification}
-              disabled={resending}
+              disabled={resending || cooldown > 0}
               className={styles.submitButton}
             >
               {resending ? (
@@ -177,7 +190,11 @@ export default function RegisterForm() {
                   <span>Sending...</span>
                 </>
               ) : (
-                <span>Resend verification email</span>
+                 <span>
+                  {cooldown > 0
+                    ? `Resend available in ${cooldown}s`
+                    : "Resend verification email"}
+                  </span>
               )}
             </button>
 

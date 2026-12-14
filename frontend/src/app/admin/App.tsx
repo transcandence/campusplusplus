@@ -14,10 +14,9 @@ import { UserList } from "@/components/admin/users/list";
 import { UserShow } from "@/components/admin/users/show";
 
 import { createAdminDataProvider } from "@/lib/admin/dataProvider";
-import { http } from "@/lib/auth/api";
+import { identityApi } from "@/lib/auth/api";
 
-const dataProvider = createAdminDataProvider(http);
-
+const dataProvider = createAdminDataProvider(identityApi);
 function AdminLayout({ children }: { children: ReactNode }) {
   return <Layout>{children}</Layout>;
 }

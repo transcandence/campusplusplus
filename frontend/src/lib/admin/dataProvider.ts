@@ -17,6 +17,7 @@ import type {
 import type {
   AdminCreateUserRequest,
   AdminUpdateUserRequest,
+  createIdentityApi,
   ListUsersParams,
 } from "@platform/api-client";
 
@@ -31,7 +32,9 @@ type ListLikeParams = {
   filter?: ListFilter;
 };
 
-export function createAdminDataProvider(): DataProvider
+export function createAdminDataProvider(
+  identityApi: ReturnType<typeof createIdentityApi>,
+): DataProvider
 {
   async function list<RecordType extends RaRecord = any>(
     resource: string,
