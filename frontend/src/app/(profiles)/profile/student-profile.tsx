@@ -23,6 +23,7 @@ import { ApiError } from "@platform/api-client";
 import Avatar from "@/components/ui/avatar/avatar";
 import StatusBadge from "@/components/ui/status-badge/status-badge";
 import { getApiErrorMessage } from "@/lib/utils/problem-details";
+import AccessDenied from "@/components/auth/access-denied/access-denied";
 
 
 type Stay = Awaited<ReturnType<typeof housingApi.getMyStay>>;
@@ -191,52 +192,8 @@ export default function StudentProfile(){
   if (!user) 
     return null;
   if (user.role !== "student") {
-  return (
-    <div className={styles.page}>
-      <div className={styles.container}>
-        <section className={styles.profileCard}>
-          <h1>Access Denied</h1>
-          <p>You don't have permission to access this page.</p>
-
-          <button
-            type="button"
-            onClick={() => {
-
-               if (user.role === "admin") {
-                  router.push("/admin");
-                    return;
-              }
-              if (user.role === "worker") {
-                switch (user.workerRole) {
-                  case "housing_manager":
-                    router.push("/housingmanager");
-                    break;
-                  case "housing_operator":
-                    router.push("/housingoperator");
-                    break;
-                  case "housekeeper_supervisor":
-                    router.push("/housekeepersupervisor");
-                    break;
-                  case "housekeeper_operator":
-                    router.push("/housekeeper");
-                    break;
-                  default:
-                    router.push("/login");
-                }
-              } else {
-                router.push("/login");
-              }
-            }}
-          >
-              <ArrowRight size={30} />
-             <span>Back to Your Dashboard</span>
-          </button>
-        </section>
-      </div>
-    </div>
-  );
-}
-
+    return <AccessDenied />;
+  }
   const fullName = `${user.firstName} ${user.lastName}`;
 
   return (

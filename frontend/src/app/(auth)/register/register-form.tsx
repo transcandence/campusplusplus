@@ -130,7 +130,6 @@ export default function RegisterForm() {
       setSuccess(
       "Registration successful! Please check your email and follow the verification link to activate your account. If you don't receive the email, click the button below to send another verification link."
       );
-      // setSuccess("Registration successful! Please check your email and follow the verification link to activate your account.");
       form.reset();
     }
     catch (err) {

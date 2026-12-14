@@ -1,13 +1,14 @@
 
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { housingApi } from "@/lib/auth/api";
 
 import { type HousingUserLookup, type Stay } from "@platform/api-client";
 import { getApiErrorMessage } from "@/lib/utils/problem-details";
 import styles from "./page.module.css";
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
+import AccessDenied from "@/components/auth/access-denied/access-denied";
 
 
 export default function HousingOperatorPage() {
@@ -21,11 +22,11 @@ export default function HousingOperatorPage() {
   const [stayLoading, setStayLoading] = useState(false);
   const [actionError, setActionError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const searchRequestId = useRef(0);
 
-  const { shouldWait } = useAuthRedirect({
+  const { shouldWait , isUnauthorized} = useAuthRedirect({
   requiredWorkerRole: "housing_operator",
   whenUnauthenticated: "/login?returnTo=%2Fhousingoperator",
-  whenUnauthorized: "/profile",
   });
 
   const displayedStudent = student;
@@ -38,10 +39,14 @@ export default function HousingOperatorPage() {
     setError("");
     setStayError("");
     setActionError("");
+    setStayLoading(false);
+    setLoading(false);
    }
 
   async function findStudent() {
     resetStudentData();
+
+    const requestId = ++searchRequestId.current;
     
     if (!email.trim()) {
       setError("Please enter a student email.");
@@ -54,6 +59,10 @@ export default function HousingOperatorPage() {
       const user = await housingApi.lookupHousingUser({
         email: email.trim(),
       });
+
+       if (requestId !== searchRequestId.current) {
+        return;
+      }
 
       if (user.role !== "student") {
         setError("This user is not a student.");
@@ -74,6 +83,10 @@ export default function HousingOperatorPage() {
             studentId: user.id,
         });
 
+        if (requestId !== searchRequestId.current) {
+          return;
+        }
+
         const currentStay = stays.find(
             (item) => item.status === "planned" || item.status === "active",
         );
@@ -81,21 +94,30 @@ export default function HousingOperatorPage() {
         setStay(currentStay ?? null);
         } 
         catch (error) {
-        setStayError(
-            getApiErrorMessage(error, "Could not retrieve the student's stay."),
-        );
-        } finally {
-        setStayLoading(false);
-    }
+        if (requestId === searchRequestId.current)
+        { 
+          setStayError(getApiErrorMessage(error, "Could not retrieve the student's stay."),);
+        }
+        } 
+        finally {
+        if (requestId === searchRequestId.current) {
+          setStayLoading(false);
+        }
+      }
 
-    } 
-    catch (error) {
-      setError(getApiErrorMessage(error,
-          "Student not found. Please check the email.",
-        ),
-      );
-    } finally {
-      setLoading(false);
+      } 
+      catch (error) {
+        if (requestId === searchRequestId.current) {
+        setError(getApiErrorMessage(error,
+            "Student not found. Please check the email.",
+          ),
+        );
+      }
+      } 
+      finally {
+        if (requestId === searchRequestId.current) {
+        setLoading(false);
+      }
     }
   }
 
@@ -124,6 +146,10 @@ export default function HousingOperatorPage() {
 
     if (shouldWait) {
         return null;
+    }
+
+    if (isUnauthorized) {
+      return <AccessDenied />;
     }
 
   return (

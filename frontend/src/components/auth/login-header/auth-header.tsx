@@ -20,7 +20,6 @@ export default function AuthHeader({
 }) {
 
   const [mounted, setMounted] = useState(false);
-  const [logoutError, setLogoutError] = useState("");
 
     useEffect(() => {
       setMounted(true);
@@ -39,7 +38,6 @@ export default function AuthHeader({
   const logout = auth.logout;
 
   async function handleLogout() {
-    setLogoutError("");
 
     try {
       await logout();
