@@ -1,0 +1,42 @@
+# Dev-only overrides. Never use this file for a production deployment.
+#
+# It swaps identity's SMTP from Mailtrap to a local Mailpit instance so the
+# Postman/newman collection fetches verification emails from the Mailpit API
+# (http://localhost:8025) instead of the rate-limited Mailtrap API. The base
+# docker-compose.yml is untouched: without this file identity still talks to
+# Mailtrap with STARTTLS (SMTP_USE_TLS defaults to true; identity rejects
+# plaintext SMTP in prod).
+#
+# Usage: make dev-up   (or: docker compose -f docker-compose.yml \
+#   -f docker-compose.dev.yml --profile all --profile dev up -d)
+services:
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    container_name: campus-mailpit
+    restart: unless-stopped
+    # Loopback only: SMTP for a host-run identity, UI/API for Postman/newman.
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    profiles: [dev]
+    networks: [app_net]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8025/api/v1/messages >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  identity:
+    environment:
+      # Plaintext, unauthenticated SMTP on the internal network only.
+      # These override the Mailtrap values in .env.docker (env_file).
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_USERNAME: ""
+      SMTP_PASSWORD: ""
+      SMTP_REQUIRE_AUTH: "false"
+      SMTP_USE_TLS: "false"
+    depends_on:
+      mailpit:
+        condition: service_healthy
