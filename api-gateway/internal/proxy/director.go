@@ -7,7 +7,6 @@ import (
 	"github.com/google/uuid"
 )
 
-
 func ensureRequestID(req *http.Request) {
 	id := req.Header.Get("X-Request-Id")
 	if _, err := uuid.Parse(id); err == nil {
@@ -22,7 +21,6 @@ func ensureRequestID(req *http.Request) {
 // replaced any client-supplied value with the real client address.
 func newDirector(routes []route) func(*http.Request) {
 	return func(req *http.Request) {
-		removeHopByHeaders(req.Header)
 		ensureRequestID(req)
 		originalHost := req.Host
 
