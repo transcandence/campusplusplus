@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-
+import { safeNextPath } from "@/lib/auth/next-path";
 import LoginForm from "@/app/(auth)/login/login-form";
 import { useAuth } from "@/providers/auth-provider";
 import styles from "./page.module.css";
@@ -17,22 +17,10 @@ export default function LoginPage() {
       return;
     }
 
-    const params = new URLSearchParams(window.location.search);
-    const returnTo = params.get("returnTo");
-
-    if (
-      returnTo &&
-      !/[\u0000-\u001F\u007F]/.test(returnTo) &&
-      returnTo.startsWith("/") &&
-      !returnTo.startsWith("//") &&
-      !returnTo.includes("\\")
-    ) {
-      const url = new URL(returnTo, window.location.origin);
-
-      if (url.origin === window.location.origin) {
-        router.replace(url.pathname + url.search + url.hash);
-        return;
-      }
+    const returnTo = safeNextPath(window.location.search, "returnTo");
+    if (returnTo !== "/"){
+      router.replace(returnTo);
+      return;
     }
 
     if (user.role === "admin") {
