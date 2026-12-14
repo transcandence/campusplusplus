@@ -46,8 +46,6 @@ tags:
     description: Student requests and housekeeper execution.
   - name: Inventory
     description: Residences and dorm units (read-only).
-  - name: Assignments
-    description: Operator-to-residence mapping.
 
 security:
   - bearerAuth: []
@@ -183,40 +181,6 @@ paths:
           $ref: "#/components/responses/NotFound"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
-
-  /housing/stays/{stayId}:
-    get:
-      tags: [Stays]
-      operationId: getStay
-      summary: Get one stay
-      description: |
-        Returns one stay. A student may only read their own stay; managers,
-        housing operators, and supervisors may read any.
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: stayId
-          in: path
-          required: true
-          schema:
-            type: integer
-            format: int64
-      responses:
-        "200":
-          description: The stay.
-          headers:
-            X-Request-Id:
-              $ref: "#/components/headers/RequestId"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Stay"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
 
   /housing/stays/{stayId}/check-in:
     post:
@@ -371,46 +335,6 @@ paths:
           $ref: "#/components/responses/NotFound"
 
   /housing/cleaning-requests:
-    get:
-      tags: [Cleaning]
-      operationId: listCleaningRequests
-      summary: List cleaning requests for the campus
-      description: |
-        Supervisor/manager view of requests. Filter by execution date, status
-        and residence. The caller's campus is always enforced.
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: date
-          in: query
-          schema:
-            type: string
-            format: date
-        - name: status
-          in: query
-          schema:
-            $ref: "#/components/schemas/CleaningRequestStatus"
-        - name: residenceId
-          in: query
-          schema:
-            type: integer
-            format: int64
-      responses:
-        "200":
-          description: Cleaning requests for the campus.
-          headers:
-            X-Request-Id:
-              $ref: "#/components/headers/RequestId"
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/CleaningRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
     post:
       tags: [Cleaning]
       operationId: createCleaningRequest
@@ -861,105 +785,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-
-  /housing/housekeeper-assignments:
-    get:
-      tags: [Assignments]
-      operationId: listHousekeeperAssignments
-      summary: List operator assignments
-      description: |
-        Supervisor/manager view. Scoped to the caller's campus, optionally
-        filtered by residence.
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: residenceId
-          in: query
-          schema:
-            type: integer
-            format: int64
-      responses:
-        "200":
-          description: Operator assignments.
-          headers:
-            X-Request-Id:
-              $ref: "#/components/headers/RequestId"
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/HousekeeperAssignment"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-    post:
-      tags: [Assignments]
-      operationId: assignHousekeeper
-      summary: Assign an operator to a residence
-      description: |
-        Binds an operator (`userId` from Identity) to a residence. Enforces one
-        residence per operator — the scheduling rule "an operator never leaves
-        their residence". The target must exist in Identity, be an active
-        `worker` with `worker_role=housekeeper_operator`, and belong to the same
-        campus as the residence. The caller may only assign inside their own
-        campus.
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateHousekeeperAssignmentRequest"
-      responses:
-        "201":
-          description: Assignment created.
-          headers:
-            X-Request-Id:
-              $ref: "#/components/headers/RequestId"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HousekeeperAssignment"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Conflict"
-        "422":
-          $ref: "#/components/responses/ValidationError"
-        "503":
-          $ref: "#/components/responses/ServiceUnavailable"
-
-  /housing/housekeeper-assignments/{assignmentId}:
-    delete:
-      tags: [Assignments]
-      operationId: deleteHousekeeperAssignment
-      summary: Remove an operator assignment
-      description: |
-        Housing manager only. The assignment must belong to a residence in the
-        caller's campus.
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: assignmentId
-          in: path
-          required: true
-          schema:
-            type: integer
-            format: int64
-      responses:
-        "204":
-          description: Assignment removed.
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
 
   /housing/healthz:
     get:
@@ -1552,36 +1377,6 @@ components:
         updatedAt:
           type: string
           format: date-time
-
-    HousekeeperAssignment:
-      type: object
-      required: [id, userId, residenceId, createdAt]
-      properties:
-        id:
-          type: integer
-          format: int64
-        userId:
-          type: integer
-          format: int64
-          description: Identity user id of the operator.
-        residenceId:
-          type: integer
-          format: int64
-        createdAt:
-          type: string
-          format: date-time
-
-    CreateHousekeeperAssignmentRequest:
-      type: object
-      required: [userId, residenceId]
-      additionalProperties: false
-      properties:
-        userId:
-          type: integer
-          format: int64
-        residenceId:
-          type: integer
-          format: int64
 
     AssignShiftOperatorRequest:
       type: object

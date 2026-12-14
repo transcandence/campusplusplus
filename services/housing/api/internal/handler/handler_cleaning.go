@@ -49,51 +49,6 @@ func (h *HousingHandler) CreateCleaningRequest(c *gin.Context) {
 	c.JSON(http.StatusCreated, toCleaningRequestResponse(result))
 }
 
-func (h *HousingHandler) ListCleaningRequests(c *gin.Context, params ListCleaningRequestsParams) {
-	claims, ok := ClaimsFromContext(c)
-	if !ok {
-		RespondProblem(c, http.StatusUnauthorized, "unauthorized", "Authentication required")
-		return
-	}
-	if !claims.IsSupervisor() && !claims.IsHousingManager() {
-		RespondProblem(c, http.StatusForbidden, "forbidden", "Supervisor or housing manager only")
-		return
-	}
-
-	filter := model.CleaningRequestFilter{ResidenceID: params.ResidenceId}
-	if params.Date != nil {
-		t := params.Date.Time
-		filter.Date = &t
-	}
-	if params.Status != nil {
-		switch *params.Status {
-		case CleaningRequestStatusPending, CleaningRequestStatusScheduled,
-			CleaningRequestStatusCompleted, CleaningRequestStatusCancelled,
-			CleaningRequestStatusRejected:
-			status := string(*params.Status)
-			filter.Status = &status
-		default:
-			RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
-				"Invalid request status", []FieldError{{
-					Field: "status", Code: "invalid_status",
-					Message: "status must be pending, scheduled, completed, cancelled or rejected",
-				}})
-			return
-		}
-	}
-
-	requests, err := h.cleaning.ListCleaningRequestsForCampus(c.Request.Context(), accountFrom(c), filter)
-	if err != nil {
-		writeServiceError(c, err)
-		return
-	}
-	out := make([]CleaningRequest, 0, len(requests))
-	for i := range requests {
-		out = append(out, toCleaningRequestResponse(&requests[i]))
-	}
-	c.JSON(http.StatusOK, out)
-}
-
 func (h *HousingHandler) ListShifts(c *gin.Context, params ListShiftsParams) {
 	claims, ok := ClaimsFromContext(c)
 	if !ok {
@@ -410,95 +365,6 @@ func (h *HousingHandler) SkipCleaningTask(c *gin.Context, taskId int64) {
 	c.JSON(http.StatusOK, toCleaningTaskResponse(task))
 }
 
-func (h *HousingHandler) AssignHousekeeper(c *gin.Context) {
-	claims, ok := ClaimsFromContext(c)
-	if !ok {
-		RespondProblem(c, http.StatusUnauthorized, "unauthorized", "Authentication required")
-		return
-	}
-	if !claims.IsHousingManager() {
-		RespondProblem(c, http.StatusForbidden, "forbidden", "Only housing managers can assign operators")
-		return
-	}
-
-	var req CreateHousekeeperAssignmentRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		RespondProblem(c, http.StatusBadRequest, "invalid_body", "Invalid request body")
-		return
-	}
-	if req.UserId <= 0 {
-		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
-			"Invalid userId", []FieldError{{
-				Field:   "userId",
-				Code:    "invalid_user_id",
-				Message: "userId must be positive",
-			}})
-		return
-	}
-	if req.ResidenceId <= 0 {
-		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
-			"Invalid residenceId", []FieldError{{
-				Field:   "residenceId",
-				Code:    "invalid_residence_id",
-				Message: "residenceId must be positive",
-			}})
-		return
-	}
-
-	assignment, err := h.cleaning.AssignHousekeeper(c.Request.Context(), accountFrom(c), req.UserId, req.ResidenceId)
-	if err != nil {
-		respondAssignmentError(c, err)
-		return
-	}
-	c.JSON(http.StatusCreated, toHousekeeperAssignmentResponse(assignment))
-}
-
-func (h *HousingHandler) ListHousekeeperAssignments(c *gin.Context, params ListHousekeeperAssignmentsParams) {
-	claims, ok := ClaimsFromContext(c)
-	if !ok {
-		RespondProblem(c, http.StatusUnauthorized, "unauthorized", "Authentication required")
-		return
-	}
-	if !claims.IsSupervisor() && !claims.IsHousingManager() {
-		RespondProblem(c, http.StatusForbidden, "forbidden", "Supervisor or housing manager only")
-		return
-	}
-
-	assignments, err := h.cleaning.ListHousekeeperAssignments(c.Request.Context(), accountFrom(c), params.ResidenceId)
-	if err != nil {
-		writeServiceError(c, err)
-		return
-	}
-	out := make([]HousekeeperAssignment, 0, len(assignments))
-	for i := range assignments {
-		out = append(out, toHousekeeperAssignmentResponse(&assignments[i]))
-	}
-	c.JSON(http.StatusOK, out)
-}
-
-func (h *HousingHandler) DeleteHousekeeperAssignment(c *gin.Context, assignmentId int64) {
-	claims, ok := ClaimsFromContext(c)
-	if !ok {
-		RespondProblem(c, http.StatusUnauthorized, "unauthorized", "Authentication required")
-		return
-	}
-	if !claims.IsHousingManager() {
-		RespondProblem(c, http.StatusForbidden, "forbidden", "Only housing managers can remove assignments")
-		return
-	}
-
-	if err := h.cleaning.DeleteHousekeeperAssignment(c.Request.Context(), accountFrom(c), assignmentId); err != nil {
-		switch {
-		case errors.Is(err, model.ErrAssignmentNotFound):
-			RespondProblem(c, http.StatusNotFound, "assignment_not_found", "Housekeeper assignment not found")
-		default:
-			writeServiceError(c, err)
-		}
-		return
-	}
-	c.Status(http.StatusNoContent)
-}
-
 func respondTaskTransitionError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, model.ErrTaskNotFound):
@@ -556,58 +422,6 @@ func respondShiftOperatorError(c *gin.Context, err error) {
 			"Invalid input", []FieldError{{Field: "_", Code: "invalid_input"}})
 	default:
 		writeServiceError(c, err)
-	}
-}
-
-func respondAssignmentError(c *gin.Context, err error) {
-	switch {
-	case errors.Is(err, model.ErrAssignmentExists):
-		RespondProblem(c, http.StatusConflict, "assignment_exists", "This operator is already assigned to a residence")
-	case errors.Is(err, model.ErrResidenceNotFound):
-		RespondValidationProblem(c, http.StatusUnprocessableEntity, "unknown_residence",
-			"Unknown residence", []FieldError{{
-				Field:   "residenceId",
-				Code:    "unknown_residence",
-				Message: "residence does not exist",
-			}})
-	case errors.Is(err, model.ErrAssignmentUserNotFound):
-		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
-			"Unknown user", []FieldError{{
-				Field:   "userId",
-				Code:    "unknown_user",
-				Message: "no identity user with this id",
-			}})
-	case errors.Is(err, model.ErrAssignmentUserNotOperator):
-		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
-			"Target is not a housekeeper operator", []FieldError{{
-				Field:   "userId",
-				Code:    "invalid_operator",
-				Message: "user must have role=worker and worker_role=housekeeper_operator",
-			}})
-	case errors.Is(err, model.ErrAssignmentUserInactive):
-		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
-			"Target is not active", []FieldError{{
-				Field:   "userId",
-				Code:    "inactive_user",
-				Message: "user must be active",
-			}})
-	case errors.Is(err, model.ErrAssignmentCampusMismatch):
-		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
-			"Target and residence are on different campuses", []FieldError{{
-				Field:   "userId",
-				Code:    "campus_mismatch",
-				Message: "operator and residence must belong to the same campus",
-			}})
-	case errors.Is(err, model.ErrAssignmentResidenceForbidden):
-		RespondProblem(c, http.StatusForbidden, "forbidden", "Residence belongs to another campus")
-	case errors.Is(err, model.ErrDirectoryUnavailable), errors.Is(err, model.ErrDirectoryMisconfigured):
-		RespondProblem(c, http.StatusServiceUnavailable, "identity_unavailable",
-			"Cannot validate the operator against Identity right now")
-	case errors.Is(err, model.ErrInvalidInput):
-		RespondValidationProblem(c, http.StatusUnprocessableEntity, "validation_failed",
-			"Invalid input", []FieldError{{Field: "_", Code: "invalid_input"}})
-	default:
-		RespondProblem(c, http.StatusInternalServerError, "internal_error", "An unexpected error occurred")
 	}
 }
 
@@ -670,14 +484,5 @@ func toCleaningTaskResponse(t *model.CleaningTask) CleaningTask {
 		Notes:                 t.Notes,
 		CreatedAt:             t.CreatedAt,
 		UpdatedAt:             t.UpdatedAt,
-	}
-}
-
-func toHousekeeperAssignmentResponse(a *model.HousekeeperAssignment) HousekeeperAssignment {
-	return HousekeeperAssignment{
-		Id:          a.ID,
-		UserId:      a.UserID,
-		ResidenceId: a.ResidenceID,
-		CreatedAt:   a.CreatedAt,
 	}
 }

@@ -52,41 +52,6 @@ func (s *Stays) List(ctx context.Context, acct model.Account, f model.StayFilter
 	return s.stays.List(ctx, f)
 }
 
-func (s *Stays) Get(ctx context.Context, acct model.Account, id int64) (*model.Stay, error) {
-	if !acct.IsStudent() && !acct.CanReadStays() {
-		return nil, model.Forbidden("role not allowed")
-	}
-	if acct.CanReadStays() {
-		// Fail before the database query when the role is campus-scoped but
-		// the token carries no campus.
-		if err := acct.RequireCampus(); err != nil {
-			return nil, err
-		}
-	}
-
-	stay, campusID, err := s.stays.Get(ctx, id)
-	if err != nil {
-		if errors.Is(err, model.ErrStayNotFound) {
-			return nil, model.NotFound("stay_not_found", "no stay with this id")
-		}
-		return nil, err
-	}
-
-	switch {
-	case acct.IsStudent():
-		if stay.StudentID != acct.UserID {
-			return nil, model.Forbidden("students may only read their own stay")
-		}
-	case acct.CanReadStays():
-		if campusID != acct.CampusID {
-			return nil, model.NotFound("stay_not_found", "no stay with this id")
-		}
-	default:
-		return nil, model.Forbidden("role not allowed")
-	}
-	return stay, nil
-}
-
 func (s *Stays) GetMyStay(ctx context.Context, acct model.Account) (*model.Stay, error) {
 	if !acct.IsStudent() {
 		return nil, model.Forbidden("only students have a stay")
