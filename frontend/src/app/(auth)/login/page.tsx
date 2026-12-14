@@ -16,12 +16,25 @@ export default function LoginPage() {
     if (isLoading || !isAuthenticated || !user) {
       return;
     }
-    const returnTo = new URLSearchParams(window.location.search).get("returnTo");
 
-    if (returnTo) {
-        router.replace(returnTo);
+    const params = new URLSearchParams(window.location.search);
+    const returnTo = params.get("returnTo");
+
+    if (
+      returnTo &&
+      !/[\u0000-\u001F\u007F]/.test(returnTo) &&
+      returnTo.startsWith("/") &&
+      !returnTo.startsWith("//") &&
+      !returnTo.includes("\\")
+    ) {
+      const url = new URL(returnTo, window.location.origin);
+
+      if (url.origin === window.location.origin) {
+        router.replace(url.pathname + url.search + url.hash);
         return;
+      }
     }
+
     if (user.role === "admin") {
        router.replace("/admin");
       return;

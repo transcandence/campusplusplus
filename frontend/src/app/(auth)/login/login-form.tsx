@@ -17,6 +17,7 @@ import { useAuth } from "../../../providers/auth-provider";
 import { ApiError } from "@platform/api-client";
 import PasswordInput from "@/components/ui/password-input/password-input";
 import FormField from "@/components/ui/form-field/form-field";
+import { getApiErrorMessage } from "@/lib/utils/problem-details";
 
 type LoginPayload = {
   email: string;
@@ -67,33 +68,13 @@ export default function LoginForm() {
       setSuccess("You have logged in successfully!");
       form.reset();
     }
-    
     catch (err) {
-      if (err instanceof ApiError) {
-        switch (err.status) {
-          case 401:
-            setError("Invalid email or password.");
-            break;
-
-          case 403:
-            setError("Your account is currently unavailable.");
-            break;
-
-          case 422:
-            setError("Please check your information.");
-            break;
-
-          case 429:
-            setError("Too many attempts. Please try again later.");
-            break;
-
-          default:
-            setError("Something went wrong. Please try again.");
-        }
+      if (err instanceof ApiError && err.status === 401) {
+        setError("Invalid email or password.");
       } else {
-        setError("Unable to connect. Please try again.");
-      }
-    } finally {
+      setError(getApiErrorMessage(err, "Unable to connect. Please try again."),);
+    }
+    }finally {
       setLoading(false);
     }
   }
