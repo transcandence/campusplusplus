@@ -127,23 +127,3 @@ func (l *Limiter) sweep(now time.Time) {
 		}
 	}
 }
-
-// Refund adds n tokens back to key, capped at burst. It is a no-op for an
-// unknown key or a disabled limiter.
-func (l *Limiter) Refund(key string, n float64) {
-	if l.perMinute <= 0 || n <= 0 {
-		return
-	}
-
-	l.mu.Lock()
-	defer l.mu.Unlock()
-
-	b, ok := l.buckets[key]
-	if !ok {
-		return
-	}
-	b.tokens += n
-	if b.tokens > l.burst {
-		b.tokens = l.burst
-	}
-}

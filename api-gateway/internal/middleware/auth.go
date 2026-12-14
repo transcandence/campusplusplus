@@ -2,8 +2,6 @@ package middleware
 
 import (
 	"crypto/rsa"
-	"encoding/json"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -11,20 +9,11 @@ import (
 	"strings"
 
 	"github.com/transcandence/campusplusplus/api-gateway/internal/config"
+	"github.com/transcandence/campusplusplus/api-gateway/internal/problem"
 	"github.com/transcandence/campusplusplus/platform/go/auth"
 )
 
 var logger = slog.New(slog.NewJSONHandler(os.Stdout, nil))
-
-type ProblemDetails struct {
-	Type      string `json:"type"`
-	Title     string `json:"title"`
-	Status    int    `json:"status"`
-	Code      string `json:"code"`
-	Detail    string `json:"detail"`
-	Instance  string `json:"instance,omitempty"`
-	RequestID string `json:"requestId"`
-}
 
 func isPublicRoute(Method, Path string, proutesConfig []config.PublicRoute) bool {
 	for _, prouteConfig := range proutesConfig {
@@ -49,24 +38,13 @@ func isInternalPath(Path string) bool {
 }
 
 func writeProblem401(w http.ResponseWriter, r *http.Request, detail string) {
-	id := requestID(r)
-
-	problem := ProblemDetails{
-		Type:      "https://api.campus.ma/errors/unauthorized",
-		Title:     "Unauthorized",
-		Status:    http.StatusUnauthorized,
-		Code:      "invalid_token",
-		Detail:    detail,
-		Instance:  r.URL.Path,
-		RequestID: id,
-	}
-
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.Header().Set("X-Request-Id", id)
 	w.Header().Set("WWW-Authenticate", `Bearer realm="campus-api"`)
-
-	w.WriteHeader(http.StatusUnauthorized)
-	json.NewEncoder(w).Encode(problem)
+	problem.Write(w, r, problem.Details{
+		Type:   "https://api.campus.ma/errors/unauthorized",
+		Status: http.StatusUnauthorized,
+		Code:   "invalid_token",
+		Detail: detail,
+	})
 }
 
 func JwtAuth(publicKey *rsa.PublicKey, next http.Handler, proutes []config.PublicRoute) http.Handler {
@@ -83,7 +61,7 @@ func JwtAuth(publicKey *rsa.PublicKey, next http.Handler, proutes []config.Publi
 			logger.Warn("internal path blocked at the edge", "method", r.Method, "path", r.URL.Path,
 				"remote_addr", r.RemoteAddr,
 			)
-			writeProblem(w, r, http.StatusNotFound, "not_found", "No upstream route matches the requested path")
+			problem.Respond(w, r, http.StatusNotFound, "not_found", "No upstream route matches the requested path")
 			return
 		}
 		if isPartnerPath(r.URL.Path) {
@@ -91,7 +69,6 @@ func JwtAuth(publicKey *rsa.PublicKey, next http.Handler, proutes []config.Publi
 			return
 		}
 
-		fmt.Printf("DEBUG: method=%q path=%q configured_routes=%+v\n", r.Method, r.URL.Path, proutes)
 		if isPublicRoute(r.Method, r.URL.Path, proutes) {
 			logger.Info("auth bypassed for public route", "method", r.Method, "path", r.URL.Path,
 				"remote_addr", r.RemoteAddr,

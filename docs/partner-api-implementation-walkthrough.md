@@ -66,8 +66,8 @@ limiter like before.
  
 ![Partner API key authentication flow through the Gateway](./svg/partner-key-flow.svg)
  
-*Phase A end to end: cache hits, Identity introspection, tenant header
-injection, and the auth / rate-limit failure responses.*
+*Phase A end to end: snapshot lookup, tenant header injection, and the auth /
+rate-limit failure responses.*
  
 ### What happens to a key
  
@@ -77,17 +77,20 @@ deletes it from the request. It also deletes every incoming `X-Partner-*`,
 before validation is what stops a caller from sneaking in a fake company or
 campus header.
  
-Then it hashes the raw key with SHA-256 and asks Identity about it:
+Then it hashes the raw key with SHA-256 and looks it up in a snapshot of the
+active key set that a background poller keeps current:
  
 ```text
-POST /identity/internal/partner-keys/introspect
+GET /identity/internal/partner-keys/keyset
 X-Internal-Api-Token: <mounted internal_api_token>
-{"keyHash":"<hex SHA-256>"}
+If-None-Match: "<ETag from the previous poll>"
 ```
  
-The raw key never goes to Identity and never ends up in logs. This call is
-authenticated with the shared `internal_api_token` secret. `internal_token` is
-only for service-to-service gRPC, so it isn't involved here.
+The poller calls this once per `PARTNER_KEYSET_REFRESH` (10s default), never per
+request, and swaps the snapshot atomically. A `304 Not Modified` keeps the
+current snapshot and only refreshes its age. Only keys that are not revoked and
+belong to an `active` company are returned. The raw key never goes to Identity
+and never ends up in logs; the request carries hashes only.
  
 The public endpoint shapes are defined in
 `services/identity/contracts/openapi.public.yaml` and
@@ -95,35 +98,37 @@ The public endpoint shapes are defined in
 interfaces into `api/internal/partner/`, and the handlers implement those, so
 the routes and response types stay tied to the contract. The Gateway-to-Identity
 key lookup is a separate internal contract. What matters at runtime there is the
-protected introspection endpoint, not some API-key handler inside a service.
+protected keyset endpoint, not some API-key handler inside a service.
  
-Identity checks the hash against active, non-revoked keys that belong to an
-active company. In that same query it bumps `last_used_at` and returns the
-company, campus and key ids. The Gateway then maps the outcome:
+The Gateway then maps the snapshot state:
  
-| Identity result | Gateway result |
+| Snapshot state | Gateway result |
 | --- | --- |
-| Key resolved | Cache the tenant and continue |
-| Unknown, revoked, or inactive key (`404`) | `401` |
-| Timeout, network error, bad response, or Identity `5xx` | `503`, request is not forwarded |
+| Hash found | Inject the tenant and continue |
+| Hash missing (unknown, revoked, or company inactive) | `401` |
+| No snapshot yet (cold start) | `503`, request is not forwarded |
+| Snapshot older than `PARTNER_KEYSET_MAX_STALENESS` | `503`, request is not forwarded |
  
-Failing closed on introspection errors was on purpose. If the Gateway can't
-confirm a key, it shouldn't act as if the key is fine.
+Failing closed on a missing or stale snapshot was on purpose. If the Gateway
+can't confirm a key, it shouldn't act as if the key is fine.
  
 ### Cache and rate limit
  
-Redis felt like overkill for a single-node setup, so I went with a small
-in-memory TTL cache. Successful lookups are cached for **10 seconds**, capped at
-**10,000 entries**; when it's full, the entry closest to expiring gets evicted.
-The downside is that a revoked key can keep working for up to 10 seconds on a
-running Gateway node (or until the node restarts). Use
+Redis felt like overkill for a single-node setup, so the Gateway keeps the
+whole active key set in memory. Identity's key table is small (one row per
+issued key), so the poller fetches all of it every **10 seconds** and swaps it
+in atomically; a `304` costs no body. The trade-off is that changes take up to
+one refresh interval: a revoked key can keep working for up to 10 seconds, and a
+newly issued key can be rejected for up to 10 seconds. If polling fails, the
+last good snapshot keeps serving until `PARTNER_KEYSET_MAX_STALENESS`
+(5 minutes), after which partner auth fails closed. Use
 `partner-company revoke-key` to disable one key and `partner-company suspend`
 to disable all of a company's keys; see the
 [testing guide](./partner-public-api-testing.md#21-managing-existing-companies-and-keys).
 
-![Partner key revocation and the 10-second cache window](./svg/revocation-timeline.svg)
+![Partner key revocation and the 10-second refresh window](./svg/revocation-timeline.svg)
  
-*A revoked key can still be accepted from cache until its entry expires.*
+*A revoked key can still be accepted from the snapshot until the next refresh.*
  
 Once a key resolves, the Gateway runs an in-memory token bucket keyed by
 `KeyID`: **60 requests per minute per key**. Operator calls (Identity) and shift

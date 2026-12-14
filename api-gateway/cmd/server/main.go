@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -11,15 +12,12 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-	"github.com/transcandence/campusplusplus/api-gateway/internal/clientip"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/config"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/middleware"
-	"github.com/transcandence/campusplusplus/api-gateway/internal/partnercache"
-	"github.com/transcandence/campusplusplus/api-gateway/internal/partnerintrospect"
+	"github.com/transcandence/campusplusplus/api-gateway/internal/partnerkeys"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/proxy"
 	"github.com/transcandence/campusplusplus/api-gateway/internal/ratelimit"
 	"github.com/transcandence/campusplusplus/platform/go/auth"
-	"golang.org/x/sync/singleflight"
 )
 
 func main() {
@@ -27,40 +25,37 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to load config: %v", err)
 	}
-	if cfg.PartnerPreAuthPerMin <= 0 {
-		log.Printf("WARNING: PARTNER_PREAUTH_PER_MIN <= 0; partner pre-auth IP budget is disabled")
-	}
-	if cfg.PartnerIntrospectMaxInflight <= 0 {
-		log.Printf("WARNING: PARTNER_INTROSPECT_MAX_INFLIGHT <= 0; partner introspection bulkhead is disabled")
-	}
 
 	publicKey, err := auth.LoadPublicKey(cfg.JWTPublicKeyPath)
 	if err != nil {
 		log.Fatalf("failed to load public key: %v", err)
 	}
 
-	ipResolver, err := clientip.New(cfg.TrustedProxyCIDRs)
-	if err != nil {
-		log.Fatalf("failed to create client IP resolver: %v", err)
-	}
-	gatewayProxy, err := proxy.NewProxyWithResolver(cfg.Routes, ipResolver)
+	gatewayProxy, err := proxy.NewProxy(cfg.Routes)
 	if err != nil {
 		log.Fatalf("failed to create proxy: %v", err)
 	}
-	var inflight chan struct{}
-	if cfg.PartnerIntrospectMaxInflight > 0 {
-		inflight = make(chan struct{}, cfg.PartnerIntrospectMaxInflight)
-	}
+
+	// The gateway validates partner keys against a local snapshot, so no
+	// partner request reaches Identity. The poller is the only caller of the
+	// keyset endpoint.
+	appCtx, appCancel := context.WithCancel(context.Background())
+	defer appCancel()
+
+	keyset := partnerkeys.NewSnapshot()
+	keysetPoller := partnerkeys.NewPoller(
+		partnerkeys.NewClient(cfg.IdentityURL, cfg.InternalApiToken, cfg.PartnerKeysetTimeout),
+		keyset,
+		cfg.PartnerKeysetRefresh,
+		slog.New(slog.NewJSONHandler(os.Stdout, nil)),
+	)
+	go keysetPoller.Run(appCtx)
+
 	partnerDeps := middleware.PartnerDeps{
-		Client:            partnerintrospect.New(cfg.IdentityURL, cfg.InternalApiToken, cfg.IntrospectionTimeout),
-		Cache:             partnercache.New(cfg.PartnerCacheTTL, cfg.PartnerCacheMaxSize, nil),
-		Limiter:           ratelimit.New(cfg.PartnerRateLimitPerMin, cfg.PartnerRateLimitPerMin, 0, nil),
-		KeyMaxLen:         cfg.PartnerKeyMaxLen,
-		Resolver:          ipResolver,
-		PreAuth:           ratelimit.New(cfg.PartnerPreAuthPerMin, cfg.PartnerPreAuthBurst, cfg.PartnerPreAuthMaxKeys, nil),
-		Flight:            &singleflight.Group{},
-		Inflight:          inflight,
-		IntrospectTimeout: cfg.IntrospectionTimeout,
+		Keys:         keyset,
+		Limiter:      ratelimit.New(cfg.PartnerRateLimitPerMin, cfg.PartnerRateLimitPerMin, 0, nil),
+		KeyMaxLen:    cfg.PartnerKeyMaxLen,
+		MaxStaleness: cfg.PartnerKeysetMaxStaleness,
 	}
 	rateLimiter := middleware.NewRateLimiter(100, 10)
 	rateLimitedProxy := rateLimiter.Middleware(gatewayProxy, cfg.Proutes)
@@ -95,6 +90,9 @@ func main() {
 
 	<-stop
 	log.Println("Shutting down API Gateway...")
+
+	// Stop the keyset poller before draining requests.
+	appCancel()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()

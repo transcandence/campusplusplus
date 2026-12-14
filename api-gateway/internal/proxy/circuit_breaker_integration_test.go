@@ -1,4 +1,3 @@
-
 package proxy
 
 import (
@@ -11,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/transcandence/campusplusplus/api-gateway/internal/config"
+	"github.com/transcandence/campusplusplus/api-gateway/internal/problem"
 )
 
 func TestCircuitBreakerIntegrationOpensAfterFiveFailures(t *testing.T) {
@@ -120,33 +120,33 @@ func TestCircuitBreakerIntegrationOpensAfterFiveFailures(t *testing.T) {
 	}
 
 	// Verify the Gateway's RFC 9457-style problem response.
-	var problem ProblemDetails
+	var prob problem.Details
 
-	if err := json.Unmarshal(recorder.Body.Bytes(), &problem); err != nil {
+	if err := json.Unmarshal(recorder.Body.Bytes(), &prob); err != nil {
 		t.Fatalf("failed to decode problem response: %v", err)
 	}
 
-	if problem.Status != http.StatusServiceUnavailable {
+	if prob.Status != http.StatusServiceUnavailable {
 		t.Errorf(
 			"expected problem status %d, got %d",
 			http.StatusServiceUnavailable,
-			problem.Status,
+			prob.Status,
 		)
 	}
 
-	if problem.Code != "circuit_breaker_open" {
+	if prob.Code != "circuit_breaker_open" {
 		t.Errorf(
 			"expected error code %q, got %q",
 			"circuit_breaker_open",
-			problem.Code,
+			prob.Code,
 		)
 	}
 
-	if problem.RequestID == "" {
+	if prob.RequestID == "" {
 		t.Error("expected a request ID in the problem response")
 	}
 
-	if recorder.Header().Get("X-Request-Id") != problem.RequestID {
+	if recorder.Header().Get("X-Request-Id") != prob.RequestID {
 		t.Error("X-Request-Id header does not match problem requestId")
 	}
 }

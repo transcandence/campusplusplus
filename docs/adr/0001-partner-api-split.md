@@ -4,6 +4,7 @@
 - **Date:** 2026-11-29
 - **Amended:** 2026-11-30 — the partner surface is residence-blind
 - **Implementation update:** 2026-12-07 — merged with configurable Gateway routing and campus rate limiting
+- **Implementation update:** 2026-12-14 — the Gateway validates keys against a snapshot polled from `GET /identity/internal/partner-keys/keyset`; the per-request introspection endpoint was removed
 - **Contracts:** `services/housing/contracts/openapi.public.yaml`,
   `services/identity/contracts/openapi.public.yaml`
 
