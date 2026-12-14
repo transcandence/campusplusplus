@@ -134,7 +134,8 @@ export default function CleaningRequestPage() {
                 }
             }}
             >
-            Back to Your Dashboard
+             <ArrowRight size={30} />
+             <span>Back to Your Dashboard</span>
             </button>
         </section>
         </main>

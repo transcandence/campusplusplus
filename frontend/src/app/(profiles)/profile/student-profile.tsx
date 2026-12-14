@@ -222,7 +222,8 @@ export default function StudentProfile(){
               }
             }}
           >
-            Back to Your Dashboard
+              <ArrowRight size={30} />
+             <span>Back to Your Dashboard</span>
           </button>
         </section>
       </div>
@@ -409,6 +410,16 @@ export default function StudentProfile(){
               <div className={styles.infoItem}>
                 <span className={styles.infoLabel}>Email address</span>
                 <span className={styles.infoValue}>{user.email}</span>
+              </div>
+
+              <div className={styles.infoItem}>
+                <span className={styles.infoLabel}>Phone number</span>
+                <span className={styles.infoValue}>{user.phone ? user.phone : "None"}</span>
+              </div>
+
+              <div className={styles.infoItem}>
+                <span className={styles.infoLabel}>Gender</span>
+                <span className={styles.infoValue}>{user.gender ? user.gender : "None"}</span>
               </div>
 
               <div className={styles.infoItem}>

@@ -1,0 +1,232 @@
+
+.page {
+  width: 100%;
+  max-width: 1024px;
+  min-height: calc(100vh - 126px);
+  margin: 0 auto;
+  padding: var(--spacing-8);
+  color: var(--color-text-primary);
+  box-sizing: border-box;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-4);
+  margin-bottom: var(--spacing-8);
+}
+
+.title {
+  font-size: var(--typography-font-size-2xl);
+  font-weight: var(--typography-font-weight-bold);
+  line-height: var(--typography-line-height-tight);
+}
+
+.description {
+  margin-top: var(--spacing-2);
+  color: var(--color-text-secondary);
+  font-size: var(--typography-font-size-sm);
+  line-height: var(--typography-line-height-normal);
+}
+
+.refreshButton,
+.revokeButton,
+.logoutAllButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
+  min-height: var(--size-touch-target);
+  padding: var(--spacing-2) var(--spacing-4);
+  border-radius: var(--component-button-border-radius);
+  font-size: var(--component-button-font-size);
+  font-weight: var(--component-button-font-weight);
+  cursor: pointer;
+  transition:
+    background var(--motion-duration) var(--motion-easing),
+    transform var(--motion-duration) var(--motion-easing);
+}
+
+.refreshButton {
+  color: var(--color-text-link);
+  background: transparent;
+  border: 1px solid var(--color-border-default);
+}
+
+.refreshButton:hover,
+.revokeButton:hover,
+.logoutAllButton:hover {
+  transform: translateY(var(--motion-button-hover-lift));
+}
+
+.refreshButton:disabled,
+.revokeButton:disabled,
+.logoutAllButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.section {
+  margin-bottom: var(--spacing-12);
+}
+
+.sectionTitle {
+  margin-bottom: var(--spacing-4);
+  font-size: var(--typography-font-size-lg);
+  font-weight: var(--typography-font-weight-semibold);
+}
+
+.sessionList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+}
+
+.sessionCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-4);
+  padding: var(--component-card-padding);
+  background: var(--color-background-elevated);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--component-card-border-radius);
+  transition:
+    box-shadow var(--motion-duration) var(--motion-easing),
+    transform var(--motion-duration) var(--motion-easing);
+}
+
+.sessionCard:hover {
+  box-shadow: var(--shadow-card-hover);
+  transform: translateY(var(--motion-card-hover-lift));
+}
+
+.sessionInfo {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+
+.deviceIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  color: var(--color-text-link);
+  background: var(--color-background-surface);
+  border-radius: var(--radius-md);
+}
+
+.sessionDetails {
+  min-width: 0;
+}
+
+.sessionHeading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  margin-bottom: var(--spacing-2);
+}
+
+.deviceName {
+  font-size: var(--typography-font-size-md);
+  font-weight: var(--typography-font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+:global(body) {
+  background: var(--color-background-page);
+}
+
+.currentBadge {
+  padding: 2px var(--spacing-2);
+  color: var(--color-status-success-text);
+  background: var(--color-status-success-background);
+  border-radius: var(--radius-pill);
+  font-size: var(--typography-font-size-xs);
+  font-weight: var(--typography-font-weight-medium);
+}
+
+.metadata {
+  margin-top: var(--spacing-1);
+  color: var(--color-text-secondary);
+  font-size: var(--typography-font-size-sm);
+  line-height: var(--typography-line-height-normal);
+  overflow-wrap: anywhere;
+}
+
+.revokeButton {
+  flex-shrink: 0;
+  color: var(--color-status-error-text);
+  background: var(--color-status-error-background);
+  border: 1px solid var(--color-status-error-text);
+}
+
+.emptyState,
+.loading {
+  padding: var(--spacing-8);
+  color: var(--color-text-secondary);
+  text-align: center;
+  background: var(--color-background-surface);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+}
+
+.errorMessage {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  margin-bottom: var(--spacing-6);
+  padding: var(--component-status-message-padding);
+  color: var(--color-status-error-text);
+  background: var(--color-status-error-background);
+  border-radius: var(--component-status-message-border-radius);
+}
+
+.dangerSection {
+  padding-top: var(--spacing-8);
+  border-top: 1px solid var(--color-border-default);
+}
+
+.logoutAllButton {
+  margin-top: var(--spacing-4);
+  color: var(--color-action-primary-text);
+  background: var(--color-status-error-text);
+  border: 1px solid var(--color-status-error-text);
+}
+
+.logoutAllButton:hover {
+  background: var(--core-color-red700);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 3px;
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: var(--spacing-4);
+  }
+
+  .header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .sessionCard {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: var(--spacing-4);
+  }
+
+  .revokeButton {
+    width: 100%;
+  }
+}

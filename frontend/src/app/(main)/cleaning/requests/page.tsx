@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, CircleAlert } from "lucide-react";
+import { Plus, CircleAlert, ArrowRight } from "lucide-react";
 
 
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
@@ -120,7 +120,8 @@ export default function CleaningRequestsPage() {
                 }
             }}
             >
-            Back to Your Dashboard
+            <ArrowRight size={30} />
+             <span>Back to Your Dashboard</span>
             </button>
         </section>
         </main>

@@ -13,13 +13,14 @@ import type {
   UpdateManyResult,
   UpdateParams,
 } from "ra-core";
+
 import type {
   AdminCreateUserRequest,
   AdminUpdateUserRequest,
-  HttpClient,
-  UserAdminView,
-  UsersPage,
+  ListUsersParams,
 } from "@platform/api-client";
+
+import { identityApi } from "@/lib/auth/api";
 
 import { diffUpdate } from "./diff";
 import { buildListQuery, toListResult, type ListFilter } from "./query";
@@ -30,12 +31,7 @@ type ListLikeParams = {
   filter?: ListFilter;
 };
 
-function resourcePath(resource: string): string
-{
-  return `/identity/${resource}`;
-}
-
-export function createAdminDataProvider(http: HttpClient): DataProvider
+export function createAdminDataProvider(): DataProvider
 {
   async function list<RecordType extends RaRecord = any>(
     resource: string,
@@ -48,9 +44,11 @@ export function createAdminDataProvider(http: HttpClient): DataProvider
       filter: params.filter,
     });
 
-    const page = await http.request<UsersPage>(
-      `${resourcePath(resource)}?${query.toString()}`,
-    );
+    const apiParams = Object.fromEntries(
+    query.entries(),
+  ) as ListUsersParams;
+
+    const page = await identityApi.listUsers(apiParams);
     const { data, total } = toListResult(page);
 
     return { data: data as unknown as RecordType[], total };
@@ -74,9 +72,7 @@ export function createAdminDataProvider(http: HttpClient): DataProvider
       params: GetOneParams<RecordType>,
     )
     {
-      const data = await http.request<UserAdminView>(
-        `${resourcePath(resource)}/${params.id}`,
-      );
+      const data = await identityApi.getUserById(Number(params.id));
       return { data: data as unknown as RecordType };
     },
 
@@ -87,7 +83,7 @@ export function createAdminDataProvider(http: HttpClient): DataProvider
     {
       const data = await Promise.all(
         params.ids.map((id) =>
-          http.request<UserAdminView>(`${resourcePath(resource)}/${id}`),
+          identityApi.getUserById(Number(id)),
         ),
       );
       return { data: data as unknown as RecordType[] };
@@ -103,7 +99,7 @@ export function createAdminDataProvider(http: HttpClient): DataProvider
         [params.target]: params.id,
       } as ListFilter;
 
-      return list<RecordType>(resource, {
+      return list<RecordType>("users", {
         pagination: params.pagination,
         sort: params.sort,
         filter,
@@ -115,10 +111,10 @@ export function createAdminDataProvider(http: HttpClient): DataProvider
       ResultRecordType extends RaRecord = RecordType & { id: string | number },
     >(resource: string, params: CreateParams)
     {
-      const data = await http.request<UserAdminView>(resourcePath(resource), {
-        method: "POST",
-        body: JSON.stringify(params.data as AdminCreateUserRequest),
-      });
+      
+        const data = await identityApi.createUser(
+                params.data as AdminCreateUserRequest,
+      );
       return { data: data as unknown as ResultRecordType };
     },
 
@@ -132,18 +128,14 @@ export function createAdminDataProvider(http: HttpClient): DataProvider
         params.data as Record<string, unknown>,
       );
 
-      // Nothing changed → don't send an empty PATCH (backend returns 422).
       if (Object.keys(patch).length === 0)
       {
         return { data: params.data as unknown as RecordType };
       }
 
-      const data = await http.request<UserAdminView>(
-        `${resourcePath(resource)}/${params.id}`,
-        {
-          method: "PATCH",
-          body: JSON.stringify(patch as AdminUpdateUserRequest),
-        },
+      const data = await identityApi.updateUser(
+            Number(params.id),
+            patch as AdminUpdateUserRequest,
       );
       return { data: data as unknown as RecordType };
     },
@@ -153,9 +145,7 @@ export function createAdminDataProvider(http: HttpClient): DataProvider
       params: DeleteParams<RecordType>,
     )
     {
-      await http.request<void>(`${resourcePath(resource)}/${params.id}`, {
-        method: "DELETE",
-      });
+      await identityApi.deleteUser(Number(params.id));
       return { data: (params.previousData ?? ({ id: params.id } as RecordType)) };
     },
 
