@@ -153,10 +153,11 @@ To rotate without downtime, create the replacement key first, switch the
 integration to it, then revoke the old key.
 
 **Revocation latency:** Identity applies `revoked_at` and `status` immediately,
-but the gateway caches successful key resolutions. A revoked key or a suspended
-company may keep authenticating for up to `PARTNER_CACHE_TTL` (default **10
-seconds**) on each gateway process. Company suspension blocks the partner API
-keys; it does not suspend partner-operator user accounts or their sessions.
+but the gateway authenticates against a snapshot of the active key set that it
+refreshes every `PARTNER_KEYSET_REFRESH` (default **10 seconds**). A revoked key
+or a suspended company may keep authenticating for up to that interval on each
+gateway process. Company suspension blocks the partner API keys; it does not
+suspend partner-operator user accounts or their sessions.
 
 ---
 
@@ -331,13 +332,12 @@ the DB (next section).
 
 ### 3.7 Internal routes are not reachable from outside
 
-The introspection endpoint is gateway↔Identity only:
+The keyset endpoint (like every other internal route) is gateway↔Identity only:
 
 ```bash
 curl -s -o /dev/null -w '[%{http_code}]\n' \
-  -X POST "$BASE/api/v1/identity/internal/partner-keys/introspect" \
-  -H 'X-Internal-Api-Token: whatever' \
-  -H 'Content-Type: application/json' -d '{"keyHash":"'"$(printf 'ab%.0s' {1..32})"'"}'
+  "$BASE/api/v1/identity/internal/partner-keys/keyset" \
+  -H 'X-Internal-Api-Token: whatever'
 ```
 
 Expected `404` at the edge — the gateway hides `/internal/` paths entirely.
@@ -734,8 +734,8 @@ Expect `204`. Running it twice still returns `204` (idempotent):
 pm.test("204 No Content", () => pm.response.to.have.status(204));
 ```
 
-**H. Internal route is hidden** — `POST
-/api/v1/identity/internal/partner-keys/introspect` with a dummy body. Expect
+**H. Internal route is hidden** — `GET
+/api/v1/identity/internal/partner-keys/keyset` with a dummy token. Expect
 `404`.
 
 Run the folder in order: *Create* must run before *Duplicate*, *List*,
@@ -761,7 +761,7 @@ internal-path guard (`404`).
 | Symptom | Cause / fix |
 | --- | --- |
 | `401` with a key you just inserted | The gateway hashes the raw key; make sure `key_hash` is `sha256('<raw key>')` and the company status is `active`. |
-| `401` after revoking/replacing a key | Introspection results are cached up to **10s** per gateway node (`PARTNER_CACHE_TTL`). Wait, or restart the gateway. |
+| `401` after revoking/replacing a key | The gateway refreshes its key snapshot every **10s** per gateway node (`PARTNER_KEYSET_REFRESH`). Wait, or restart the gateway. |
 | `429` sooner than expected | The limit is 60/min per key and shared by all callers using that key. Wait for the window or use another key. |
 | `404` on `/api/v1/partner/...` | You are probably hitting Identity directly (`:4040`) instead of the gateway (`:8080`). Identity reserves `/api/v1/partner/...` for the gateway. |
 | `404` on `/api/v1/identity/internal/...` through the gateway | Expected — the gateway hides `/internal/` paths. |

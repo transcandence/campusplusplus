@@ -103,7 +103,7 @@ func runRevokeKey(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	if label != nil {
 		labelText = *label
 	}
-	_, err = fmt.Fprintf(stdout, "Revoked API key (id=%d, company=%q, label=%q). It may keep authenticating at the gateway for up to PARTNER_CACHE_TTL (default 10s).\n",
+	_, err = fmt.Fprintf(stdout, "Revoked API key (id=%d, company=%q, label=%q). It may keep authenticating at the gateway for up to PARTNER_KEYSET_REFRESH (default 10s).\n",
 		id, *name, labelText)
 	if err != nil {
 		return fmt.Errorf("writing output: %w", err)

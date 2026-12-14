@@ -335,33 +335,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/identity/internal/partner-keys/introspect": {
+    "/identity/internal/partner-keys/keyset": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
         /**
-         * Resolve a partner API key (gateway only)
-         * @description Service-to-service endpoint. The API gateway calls it on a partner
-         *     `X-API-Key` cache miss and uses the result to scope the request to the
-         *     calling company.
+         * Snapshot of every active partner API key (gateway only)
+         * @description Service-to-service endpoint. The API gateway polls it on a fixed
+         *     interval and keeps the result in memory, so partner `X-API-Key`
+         *     validation never reaches Identity on the request path. This is what
+         *     keeps an unauthenticated flood of random keys from turning into
+         *     database work.
          *
-         *     The caller sends the **SHA-256 of the raw key**, lowercase hex. The raw
-         *     key never leaves the gateway. The lookup succeeds only when the key is
-         *     not revoked and its company is `active`; every other case is `404`, so
-         *     the response does not reveal whether a hash exists.
-         *
-         *     A successful lookup updates `partner_api_keys.last_used_at`.
+         *     Only keys that are not revoked and belong to an `active` company are
+         *     returned, so suspension and revocation take effect at the next poll.
+         *     Hashes are lowercase hex SHA-256 digests; the raw keys are never stored
+         *     or returned.
          *
          *     This path is internal: it is not part of the public partner contract,
          *     and the gateway must reject external requests to
          *     `/api/v1/identity/internal/*`.
          */
-        post: operations["introspectPartnerKey"];
+        get: operations["getPartnerKeySet"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -615,15 +615,31 @@ export interface components {
                 message?: string;
             }[];
         };
-        PartnerKeyIntrospectionRequest: {
+        PartnerKeySet: {
             /**
-             * @description SHA-256 of the raw partner API key, lowercase hex (64 characters).
-             *     The gateway computes it; the raw key never leaves the gateway.
+             * Format: date-time
+             * @description When this snapshot was produced.
+             */
+            generatedAt: string;
+            /**
+             * @description Every key that is currently usable: not revoked, and its company is
+             *     `active`. Sorted by `keyId` so the same database state always
+             *     yields the same `ETag`.
+             */
+            entries: components["schemas"]["PartnerKeySetEntry"][];
+        };
+        PartnerKeySetEntry: {
+            /**
+             * @description SHA-256 of the raw partner API key, lowercase hex. The raw key
+             *     never leaves the gateway.
              * @example b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9
              */
             keyHash: string;
-        };
-        PartnerKeyIntrospection: {
+            /**
+             * Format: int64
+             * @description The `partner_api_keys.id` value, injected as `X-Partner-Key-Id`.
+             */
+            keyId: number;
             /**
              * Format: int64
              * @description Identity id of the cleaning company the key belongs to.
@@ -634,11 +650,6 @@ export interface components {
              * @description Campus of that company, injected as `X-Partner-Campus-Id`.
              */
             campusId: number;
-            /**
-             * Format: int64
-             * @description The `partner_api_keys.id` value, injected as `X-Partner-Key-Id`.
-             */
-            keyId: number;
         };
     };
     responses: {
@@ -732,20 +743,6 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /**
-         * @description The key hash is unknown, the key is revoked, or its company is not
-         *     `active`. Deliberately the same response for all three so the endpoint
-         *     cannot be used to probe key existence.
-         */
-        PartnerKeyNotFound: {
-            headers: {
-                "X-Request-Id": components["headers"]["RequestId"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/problem+json": components["schemas"]["Problem"];
-            };
-        };
     };
     parameters: never;
     requestBodies: never;
@@ -754,6 +751,13 @@ export interface components {
         RequestId: string;
         /** @description Always `no-store`: token responses must never be cached by browsers or proxies. */
         CacheControlNoStore: "no-store";
+        /**
+         * @description Always `private, no-cache`: the gateway may keep the snapshot locally
+         *     but must revalidate it on every poll. Shared caches must not store it.
+         */
+        CacheControlPrivateRevalidate: "private, no-cache";
+        /** @description Quoted strong validator for the current key snapshot. */
+        ETag: string;
         /** @description Seconds to wait before retrying. */
         RetryAfter: number;
     };
@@ -1237,34 +1241,44 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
-    introspectPartnerKey: {
+    getPartnerKeySet: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description `ETag` from a previous response. When it still matches the current
+                 *     snapshot the endpoint answers `304 Not Modified` and no body is
+                 *     sent.
+                 */
+                "If-None-Match"?: string;
+            };
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PartnerKeyIntrospectionRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description The key is valid; the tenant is resolved. */
+            /** @description The current active key set. */
             200: {
                 headers: {
                     "X-Request-Id": components["headers"]["RequestId"];
-                    "Cache-Control": components["headers"]["CacheControlNoStore"];
+                    ETag: components["headers"]["ETag"];
+                    "Cache-Control": components["headers"]["CacheControlPrivateRevalidate"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PartnerKeyIntrospection"];
+                    "application/json": components["schemas"]["PartnerKeySet"];
                 };
             };
-            400: components["responses"]["BadRequest"];
+            /** @description The snapshot is unchanged since the supplied `ETag`. */
+            304: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             401: components["responses"]["InternalUnauthorized"];
-            404: components["responses"]["PartnerKeyNotFound"];
-            422: components["responses"]["ValidationError"];
         };
     };
 }
