@@ -1,139 +1,74 @@
-/* Admin-only theme. Imported exclusively by app/admin/layout.tsx so the
-   kit's styles never leak into the marketing/auth pages. */
 
-/* Scoped to pages where the admin root is mounted (including portals under
-   <body>). This avoids leaking global :root overrides to /, /login, /register
-   after client-side navigation away from /admin. */
+/*
+ * Admin-only theme.
+ * Reuses the Campus++ design tokens.
+ */
+
 body:has(.admin-root) {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  /* React Admin / shadcn theme mapping */
+  --background: var(--color-background-page);
+  --foreground: var(--color-text-primary);
 
-  /* Disconnect Tailwind bg/text/border utilities from brand tokens on admin. */
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  /* Also override the brand source tokens globals.css maps from. */
-  --color-background-page: var(--background);
-  --color-background-surface: var(--card);
-  --color-background-elevated: var(--card);
-  --color-text-primary: var(--foreground);
-  --color-text-secondary: var(--muted-foreground);
-  --color-border-default: var(--border);
+  --card: var(--color-background-elevated);
+  --card-foreground: var(--color-text-primary);
 
-  /* Override base.css body leak (background/color/font/size/line-height). */
-  background: var(--background);
-  color: var(--foreground);
+  --popover: var(--color-background-elevated);
+  --popover-foreground: var(--color-text-primary);
+
+  --primary: var(--color-action-primary-background);
+  --primary-foreground: var(--color-action-primary-text);
+
+  --secondary: var(--color-action-secondary-background);
+  --secondary-foreground: var(--color-action-secondary-text);
+
+  --muted: var(--color-background-surface);
+  --muted-foreground: var(--color-text-secondary);
+
+  --accent: var(--color-action-accent-background);
+  --accent-foreground: var(--color-action-accent-text);
+
+  --destructive: var(--core-color-red700);
+
+  --border: var(--color-border-default);
+  --input: var(--color-border-default);
+  --ring: var(--color-focus-ring);
+
+  --sidebar: var(--color-navigation-background);
+  --sidebar-foreground: var(--color-navigation-text);
+  --sidebar-primary: var(--color-action-primary-background);
+  --sidebar-primary-foreground: var(--color-action-primary-text);
+  --sidebar-accent: var(--color-background-surface);
+  --sidebar-accent-foreground: var(--color-text-primary);
+  --sidebar-border: var(--color-border-default);
+  --sidebar-ring: var(--color-focus-ring);
+
+  --radius: var(--radius-md);
+
+  background: var(--color-background-page);
+  color: var(--color-text-primary);
   font-family: var(--typography-font-family-primary);
   font-size: var(--typography-font-size-md);
   line-height: var(--typography-line-height-normal);
 }
 
-.dark body:has(.admin-root) {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.922 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  /* Also override the brand source tokens globals.css maps from. */
-  --color-background-page: var(--background);
-  --color-background-surface: var(--card);
-  --color-background-elevated: var(--card);
-  --color-text-primary: var(--foreground);
-  --color-text-secondary: var(--muted-foreground);
-  --color-border-default: var(--border);
-
-  background: var(--background);
-  color: var(--foreground);
-}
-
 @layer base {
   .admin-root * {
-    border-color: var(--border);
+    border-color: var(--color-border-default);
   }
 
   .admin-root {
     min-height: 100vh;
-    background-color: var(--background);
-    color: var(--foreground);
+    background-color: var(--color-background-page);
+    color: var(--color-text-primary);
     font-family: var(--typography-font-family-primary);
   }
 }
 
-/* Override the global turquoise focus outline inside admin only.
-   Unlayered so it wins over the unlayered base.css :focus-visible rule. */
 .admin-root :focus-visible {
-  outline-color: var(--ring);
+  outline-color: var(--color-focus-ring);
 }
 
 .admin-root ::selection {
-  background: var(--muted);
-  color: var(--foreground);
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
 }

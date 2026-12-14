@@ -20,6 +20,8 @@ export type {
   UserRole,
   UserStatus,
   WorkerRole,
+  ListUsersParams,
+  SessionSummary,
 } from "./identity/identity.types";
 
 export { createHousingApi } from "./housing/housing.api";
@@ -31,11 +33,9 @@ export type {
   CleaningRequest,
   CleaningShift,
   CleaningTask,
-  HousekeeperAssignment,
   CreateStayRequest,
   CancelStayRequest,
   CleaningRequestInput,
-  CreateHousekeeperAssignmentRequest,
   ListStaysQuery,
   ListMyShiftsQuery,
   ListCleaningTasksQuery,

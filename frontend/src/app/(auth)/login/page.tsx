@@ -16,6 +16,16 @@ export default function LoginPage() {
     if (isLoading || !isAuthenticated || !user) {
       return;
     }
+    const returnTo = new URLSearchParams(window.location.search).get("returnTo");
+
+    if (returnTo) {
+        router.replace(returnTo);
+        return;
+    }
+    if (user.role === "admin") {
+       router.replace("/admin");
+      return;
+    }
 
     if (user.role === "worker")
     {
@@ -31,9 +41,6 @@ export default function LoginPage() {
       else if (user.workerRole === "housekeeper_operator") {
         router.replace("/housekeeper");
       }
-      else if (user.workerRole === "admin") {
-        router.replace("/admin");
-      }  
       else {
       router.replace("/profile");
       }

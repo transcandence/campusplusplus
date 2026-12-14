@@ -16,10 +16,10 @@ import {
 import { identityApi } from "../../../lib/auth/api";
 import styles from "./register-form.module.css";
 import { registerSchema } from "../../../lib/validation/register-schema";
-import { ApiError } from "@platform/api-client";
 import PasswordInput from "@/components/ui/password-input/password-input";
 import FormField from "@/components/ui/form-field/form-field";
 import Select from "@/components/ui/select/select";
+import { getApiErrorMessage } from "@/lib/utils/problem-details";
 
 
 type Affiliation =
@@ -49,6 +49,30 @@ export default function RegisterForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [registeredEmail, setRegisteredEmail] = useState("");
+  const [resending, setResending] = useState(false);
+  const [resendMessage, setResendMessage] = useState("");
+  const [resendError, setResendError] = useState("");
+
+  async function handleResendVerification() {
+    if (!registeredEmail || resending) {
+      return;
+    }
+
+    setResending(true);
+    setResendMessage("");
+    setResendError("");
+
+    try {
+      await identityApi.resendVerification(registeredEmail);
+
+      setResendMessage("Verification email sent! Please check your inbox.");
+    } catch (err) {
+      setResendError(getApiErrorMessage(err, "Could not resend the verification email. Please try again."));
+    } finally {
+      setResending(false);
+    }
+  }
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -99,53 +123,16 @@ export default function RegisterForm() {
       setLoading(true);
 
       await identityApi.register(payload);
-      setSuccess("Registration successful! Please check your email and follow the verification link to activate your account.");
+      setRegisteredEmail(data.email);
+      setSuccess(
+      "Registration successful! Please check your email and follow the verification link to activate your account. If you don't receive the email, click the button below to send another verification link."
+      );
+      // setSuccess("Registration successful! Please check your email and follow the verification link to activate your account.");
       form.reset();
     }
     catch (err) {
-    if (err instanceof ApiError) {
-    const problem = err.data as {
-      code?: string;
-      detail?: string;
-      errors?: {
-        field: string;
-        code: string;
-        message?: string;
-      }[];
-    };
-
-    switch (err.status) {
-      case 409:
-        setError("An account with this email or phone already exists.");
-        break;
-
-      case 422:
-        if (problem.code === "invalid_role") {
-          setError("This account type cannot be registered here.");
-        } else {
-          setError(
-            problem.errors?.[0]?.message ??
-            problem.detail ??
-            "Please check your registration information."
-          );
-        }
-        break;
-
-      case 429:
-        setError("Too many attempts. Please try again later.");
-        break;
-
-      case 400:
-        setError("The registration request could not be processed.");
-        break;
-
-      default:
-        setError("Something went wrong. Please try again.");
-    }
-  } else {
-    setError("Unable to connect. Please try again.");
-  }
-  } finally {
+    setError(getApiErrorMessage( err,"Registration failed. Please try again."));
+    } finally {
       setLoading(false);
     }
   }
@@ -173,6 +160,40 @@ export default function RegisterForm() {
             <span>{success}</span>
           </div>
         )}
+
+          {registeredEmail && (
+          <div className={styles.resendSection}>
+            <button
+              type="button"
+              onClick={handleResendVerification}
+              disabled={resending}
+              className={styles.submitButton}
+            >
+              {resending ? (
+                <>
+                  <LoaderCircle className={styles.spinner} />
+                  <span>Sending...</span>
+                </>
+              ) : (
+                <span>Resend verification email</span>
+              )}
+            </button>
+
+            {resendMessage && (
+              <div className={`${styles.successMessage} ${styles.resendFeedback}`}>
+                <CheckCircle2 className={styles.messageIcon} />
+                <span>{resendMessage}</span>
+              </div>
+            )}
+
+            {resendError && (
+              <div className={`${styles.errorMessage} ${styles.resendFeedback}`}>
+                <CircleAlert className={styles.messageIcon} />
+                <span>{resendError}</span>
+              </div>
+            )}
+          </div>
+          )}
 
               <FormField
                 id="fullName"
