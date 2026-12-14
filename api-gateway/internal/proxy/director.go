@@ -22,7 +22,6 @@ func ensureRequestID(req *http.Request) {
 // replaced any client-supplied value with the real client address.
 func newDirector(routes []route) func(*http.Request) {
 	return func(req *http.Request) {
-		removeHopByHeaders(req.Header)
 		ensureRequestID(req)
 		originalHost := req.Host
 
