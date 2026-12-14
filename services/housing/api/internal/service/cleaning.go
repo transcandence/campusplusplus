@@ -38,21 +38,37 @@ type CleaningRepository interface {
 }
 
 type CleaningService struct {
-	repo      CleaningRepository
-	directory IdentityDirectory
-	loc       *time.Location
-	now       func() time.Time
+	repo            CleaningRepository
+	directory       IdentityDirectory
+	loc             *time.Location
+	now             func() time.Time
+	bookingStartMin int
+	bookingEndMin   int
 }
 
-func NewCleaningService(repo CleaningRepository, directory IdentityDirectory, loc *time.Location) *CleaningService {
+type CleaningOption func(*CleaningService)
+
+func WithBookingWindow(startMin, endMin int) CleaningOption {
+	return func(s *CleaningService) {
+		s.bookingStartMin = startMin
+		s.bookingEndMin = endMin
+	}
+}
+
+func NewCleaningService(repo CleaningRepository, directory IdentityDirectory, loc *time.Location, opts ...CleaningOption) *CleaningService {
 	if loc == nil {
 		loc = time.UTC
 	}
 	s := &CleaningService{
-		repo:      repo,
-		directory: directory,
-		loc:       loc,
-		now:       time.Now,
+		repo:            repo,
+		directory:       directory,
+		loc:             loc,
+		now:             time.Now,
+		bookingStartMin: 20 * 60,
+		bookingEndMin:   23*60 + 59,
+	}
+	for _, opt := range opts {
+		opt(s)
 	}
 	return s
 }
@@ -82,7 +98,8 @@ func (s *CleaningService) CreateCleaningRequest(
 func (s *CleaningService) resolveScheduledDate(input *time.Time) (time.Time, error) {
 	now := s.now().In(s.loc)
 
-	if now.Hour() < 20 {
+	nowMinutes := now.Hour()*60 + now.Minute()
+	if nowMinutes < s.bookingStartMin || nowMinutes > s.bookingEndMin {
 		return time.Time{}, model.ErrOutsideBookingWindow
 	}
 

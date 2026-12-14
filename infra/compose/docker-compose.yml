@@ -116,6 +116,7 @@ services:
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
       IDENTITY_GRPC_ADDR: identity:9090
       INTERNAL_TOKEN_PATH: /run/secrets/internal_token
+      SCHEDULER_ENABLED: "true"
     secrets:
       - jwt_public_key
       - internal_token

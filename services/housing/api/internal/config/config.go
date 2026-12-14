@@ -5,9 +5,18 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	platformconfig "github.com/transcandence/campusplusplus/platform/go/config"
+)
+
+// Default booking window (Africa/Casablanca local time), in minutes since
+const (
+	defaultBookingStartMinutes = 20 * 60    // 20:00
+	defaultBookingEndMinutes   = 23*60 + 59 // 23:59, inclusive
+	defaultTimezone            = "Africa/Casablanca"
 )
 
 type Config struct {
@@ -21,6 +30,16 @@ type Config struct {
 	IdentityGRPCAddr string
 	InternalToken    string
 	IdentityTimeout  time.Duration
+
+	Timezone string
+
+	SchedulerEnabled bool
+
+	BookingWindowStart   string
+	BookingWindowEnd     string
+	BookingStartMinutes  int
+	BookingEndMinutes    int
+	BookingWindowWarning string
 }
 
 func Load() (*Config, error) {
@@ -43,6 +62,30 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("DATABASE_URL is required")
 	}
 
+	c.Timezone = platformconfig.Getenv("TIMEZONE", defaultTimezone)
+
+	if raw := strings.TrimSpace(platformconfig.Getenv("SCHEDULER_ENABLED", "")); raw != "" {
+		enabled, err := strconv.ParseBool(raw)
+		if err != nil {
+			return nil, fmt.Errorf("SCHEDULER_ENABLED=%q: must be true or false: %w", raw, err)
+		}
+		c.SchedulerEnabled = enabled
+	}
+
+	c.BookingWindowStart = platformconfig.Getenv("BOOKING_WINDOW_START", "20:00")
+	c.BookingWindowEnd = platformconfig.Getenv("BOOKING_WINDOW_END", "23:59")
+	startMinutes, endMinutes, windowErr := parseBookingWindow(c.BookingWindowStart, c.BookingWindowEnd)
+	if windowErr != nil {
+		if c.SchedulerEnabled {
+			return nil, windowErr
+		}
+		c.BookingWindowWarning = fmt.Sprintf(
+			"invalid booking window (%v); using defaults 20:00-23:59", windowErr)
+		startMinutes, endMinutes = defaultBookingStartMinutes, defaultBookingEndMinutes
+	}
+	c.BookingStartMinutes = startMinutes
+	c.BookingEndMinutes = endMinutes
+
 	var err error
 	if c.IdentityTimeout, err = platformconfig.GetenvDuration("IDENTITY_GRPC_TIMEOUT", 2*time.Second); err != nil {
 		return nil, fmt.Errorf("IDENTITY_GRPC_TIMEOUT: %w", err)
@@ -51,4 +94,37 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 	return c, nil
+}
+
+func parseBookingWindow(start, end string) (startMinutes, endMinutes int, err error) {
+	startMinutes, err = parseHHMM("BOOKING_WINDOW_START", start)
+	if err != nil {
+		return 0, 0, err
+	}
+	endMinutes, err = parseHHMM("BOOKING_WINDOW_END", end)
+	if err != nil {
+		return 0, 0, err
+	}
+	if startMinutes >= endMinutes {
+		return 0, 0, fmt.Errorf(
+			"BOOKING_WINDOW_START=%q must be before BOOKING_WINDOW_END=%q (same-day window only)",
+			start, end)
+	}
+	return startMinutes, endMinutes, nil
+}
+
+func parseHHMM(name, value string) (int, error) {
+	parts := strings.Split(strings.TrimSpace(value), ":")
+	if len(parts) != 2 || len(parts[0]) != 2 || len(parts[1]) != 2 {
+		return 0, fmt.Errorf("%s=%q: must be HH:MM (e.g. 20:00)", name, value)
+	}
+	hour, err := strconv.Atoi(parts[0])
+	if err != nil || hour < 0 || hour > 23 {
+		return 0, fmt.Errorf("%s=%q: hour must be 00-23", name, value)
+	}
+	minute, err := strconv.Atoi(parts[1])
+	if err != nil || minute < 0 || minute > 59 {
+		return 0, fmt.Errorf("%s=%q: minute must be 00-59", name, value)
+	}
+	return hour*60 + minute, nil
 }

@@ -43,6 +43,13 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("loading config: %w", err)
 	}
+	if cfg.BookingWindowWarning != "" {
+		log.Printf("WARNING: %s", cfg.BookingWindowWarning)
+	}
+	log.Printf("housing booking window %02d:%02d-%02d:%02d (%s), scheduler enabled=%t",
+		cfg.BookingStartMinutes/60, cfg.BookingStartMinutes%60,
+		cfg.BookingEndMinutes/60, cfg.BookingEndMinutes%60,
+		cfg.Timezone, cfg.SchedulerEnabled)
 
 	poolCfg, err := pgxpool.ParseConfig(cfg.DatabaseURL)
 	if err != nil {
@@ -63,12 +70,9 @@ func run() error {
 		return fmt.Errorf("loading public key: %w", err)
 	}
 
-	// The cleaning "tomorrow" rule and the slot cut-off are calendar rules in
-	// Africa/Casablanca. A silent UTC fallback would shift them around
-	// midnight, so fail fast instead. time/tzdata is embedded in the binary.
-	loc, err := time.LoadLocation("Africa/Casablanca")
+	loc, err := time.LoadLocation(cfg.Timezone)
 	if err != nil {
-		return fmt.Errorf("loading Africa/Casablanca timezone: %w", err)
+		return fmt.Errorf("loading timezone %q: %w", cfg.Timezone, err)
 	}
 
 	stayRepo := repository.NewStayRepository(dbPool)
@@ -83,14 +87,27 @@ func run() error {
 
 	stayService := service.NewStays(stayRepo, inventoryRepo, identityClient, loc)
 	inventoryService := service.NewInventory(inventoryRepo)
-	cleaningService := service.NewCleaningService(cleaningRepo, identityClient, loc)
+	cleaningService := service.NewCleaningService(cleaningRepo, identityClient, loc,
+		service.WithBookingWindow(cfg.BookingStartMinutes, cfg.BookingEndMinutes))
 
-	schedulerJob := schedulerjob.New(cleaningRepo, identityClient, loc)
-	go func() {
-		if err := schedulerJob.Run(ctx); err != nil {
-			log.Printf("schedulerjob stopped: %v", err)
-		}
-	}()
+	schedulerDone := make(chan struct{})
+	if cfg.SchedulerEnabled {
+		schedulerJob := schedulerjob.New(cleaningRepo, identityClient, loc, cfg.BookingStartMinutes)
+		go func() {
+			defer close(schedulerDone)
+			defer func() {
+				if rec := recover(); rec != nil {
+					log.Printf("schedulerjob panicked: %v — scheduler loop stopped, API continues (restart server to resume planning)", rec)
+				}
+			}()
+			if err := schedulerJob.Run(ctx); err != nil {
+				log.Printf("schedulerjob stopped: %v", err)
+			}
+		}()
+	} else {
+		close(schedulerDone)
+		log.Printf("schedulerjob disabled (SCHEDULER_ENABLED not true)")
+	}
 
 	h := handler.NewHousingHandler(cleaningService, stayService, inventoryService)
 
@@ -140,8 +157,12 @@ func run() error {
 	case <-ctx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		return srv.Shutdown(shutdownCtx)
+		err := srv.Shutdown(shutdownCtx)
+		<-schedulerDone
+		return err
 	case err := <-serverErr:
+		stop()
+		<-schedulerDone
 		return fmt.Errorf("server listen: %w", err)
 	}
 }

@@ -1,6 +1,7 @@
 // Package schedulerjob runs the daily cleaning planning inside the housing
 // server process: at 07:00 it writes the day's plan (shifts unassigned),
-// at 19:55 it closes stale shifts. There is no separate scheduler binary.
+// and five minutes before the booking window opens it closes stale shifts.
+// There is no separate scheduler binary.
 package schedulerjob
 
 import (
@@ -18,29 +19,26 @@ const (
 	retryDelay    = 5 * time.Second
 	retryDelayMax = time.Minute
 	catchUpWindow = 5 * time.Hour
-	closeHour     = 19
-	closeMinute   = 55
 )
 
-// Identity is the narrow Identity dependency the planner needs: how many
-// active housekeeper operators a campus has (the operator budget) and who
-// its active supervisors are (the stamp written on new shifts).
 type Identity interface {
 	CountHousekeeperOperators(ctx context.Context, campusID int64) (int, error)
 	ListHousekeeperSupervisors(ctx context.Context, campusID int64) ([]int64, error)
 }
 
 type Runner struct {
-	repo     *repository.CleaningRepository
-	identity Identity
-	loc      *time.Location
+	repo         *repository.CleaningRepository
+	identity     Identity
+	loc          *time.Location
+	closeMinutes int
 }
 
-func New(repo *repository.CleaningRepository, identity Identity, loc *time.Location) *Runner {
+func New(repo *repository.CleaningRepository, identity Identity, loc *time.Location, bookingStartMinutes int) *Runner {
 	if loc == nil {
 		loc = time.UTC
 	}
-	return &Runner{repo: repo, identity: identity, loc: loc}
+	closeMinutes := (bookingStartMinutes - 5 + 1440) % 1440
+	return &Runner{repo: repo, identity: identity, loc: loc, closeMinutes: closeMinutes}
 }
 
 // Run is the daily loop. It returns when ctx is cancelled (server shutdown).
@@ -52,7 +50,7 @@ func (r *Runner) Run(ctx context.Context) error {
 
 	now := time.Now().In(r.loc)
 	through := now.AddDate(0, 0, -1)
-	if !now.Before(closeDate(now, r.loc)) {
+	if !now.Before(closeDate(now, r.loc, r.closeMinutes)) {
 		through = now
 	}
 	if summary, err := r.closeWithRetry(ctx, through); err != nil {
@@ -65,7 +63,7 @@ func (r *Runner) Run(ctx context.Context) error {
 	for {
 		now := time.Now().In(r.loc)
 		planAt := nextCutoff(now, r.loc)
-		staleAt := nextCloseCutoff(now, r.loc)
+		staleAt := nextCloseCutoff(now, r.loc, r.closeMinutes)
 
 		if staleAt.Before(planAt) {
 			log.Printf("schedulerjob: next close at %s", staleAt.Format(time.RFC3339))
@@ -209,12 +207,12 @@ func catchUpCutoff(now time.Time, loc *time.Location) (time.Time, bool) {
 	return cutoff, true
 }
 
-func closeDate(now time.Time, loc *time.Location) time.Time {
-	return time.Date(now.Year(), now.Month(), now.Day(), closeHour, closeMinute, 0, 0, loc)
+func closeDate(now time.Time, loc *time.Location, closeMinutes int) time.Time {
+	return time.Date(now.Year(), now.Month(), now.Day(), closeMinutes/60, closeMinutes%60, 0, 0, loc)
 }
 
-func nextCloseCutoff(now time.Time, loc *time.Location) time.Time {
-	cutoff := closeDate(now, loc)
+func nextCloseCutoff(now time.Time, loc *time.Location, closeMinutes int) time.Time {
+	cutoff := closeDate(now, loc, closeMinutes)
 	if !now.Before(cutoff) {
 		cutoff = cutoff.Add(24 * time.Hour)
 	}
