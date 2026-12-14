@@ -83,23 +83,24 @@ type UpdateMeInput struct {
 }
 
 type User struct {
-	ID           int64            `db:"id"`
-	FirstName    string           `db:"first_name"`
-	LastName     string           `db:"last_name"`
-	Email        *string          `db:"email"`
-	PhoneNumber  *string          `db:"phone_number"`
-	Birthday     *time.Time       `db:"birthday"`
-	Affiliation  Affiliation      `db:"affiliation"`
-	Role         Role             `db:"role"`
-	WorkerRole   *auth.WorkerRole `db:"worker_role"`
-	Gender       *string          `db:"gender"`
-	PasswordHash string           `db:"password_hash"`
-	Nationality  *string          `db:"nationality"`
-	Status       Status           `db:"status"`
-	CampusID     int64            `db:"campus_id"`
-	CreatedAt    time.Time        `db:"created_at"`
-	UpdatedAt    time.Time        `db:"updated_at"`
-	DeletedAt    *time.Time       `db:"deleted_at"`
+	ID               int64            `db:"id"`
+	FirstName        string           `db:"first_name"`
+	LastName         string           `db:"last_name"`
+	Email            *string          `db:"email"`
+	PhoneNumber      *string          `db:"phone_number"`
+	Birthday         *time.Time       `db:"birthday"`
+	Affiliation      Affiliation      `db:"affiliation"`
+	Role             Role             `db:"role"`
+	WorkerRole       *auth.WorkerRole `db:"worker_role"`
+	Gender           *string          `db:"gender"`
+	PasswordHash     string           `db:"password_hash"`
+	Nationality      *string          `db:"nationality"`
+	Status           Status           `db:"status"`
+	CampusID         int64            `db:"campus_id"`
+	CreatedAt        time.Time        `db:"created_at"`
+	UpdatedAt        time.Time        `db:"updated_at"`
+	DeletedAt        *time.Time       `db:"deleted_at"`
+	PartnerCompanyID *int64           `db:"partner_company_id"`
 }
 
 type UserMe struct {

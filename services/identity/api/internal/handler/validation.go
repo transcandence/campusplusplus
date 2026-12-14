@@ -23,6 +23,20 @@ func normalizePhone(raw string) (string, bool) {
 	if phone == "" || len(phone) > 20 {
 		return "", false
 	}
+	digits := 0
+	for i, r := range phone {
+		switch {
+		case r >= '0' && r <= '9':
+			digits++
+		case r == '+' && i == 0:
+		case r == ' ' || r == '-' || r == '(' || r == ')':
+		default:
+			return "", false
+		}
+	}
+	if digits < 7 || digits > 15 {
+		return "", false
+	}
 	return phone, true
 }
 

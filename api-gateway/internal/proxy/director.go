@@ -9,55 +9,6 @@ import (
 	"github.com/transcandence/campusplusplus/api-gateway/internal/clientip"
 )
 
-var hopbyHeaders = []string{
-	"Connection",
-	"Proxy-Connection",
-	"Keep-Alive",
-	"Proxy-Authenticate",
-	"Proxy-Authorization",
-	"TE",
-	"Trailer",
-	"Transfer-Encoding",
-	"Upgrade",
-}
-
-var headersnotToRemove = []string{
-	"X-Request-Id",
-	"Authorization",
-	"x-user-id",
-	"x-user-role",
-	"x-campus-id",
-	"x-session-id",
-}
-
-func removeHopByHeaders(header http.Header) {
-	for _, h := range header.Values("Connection") {
-		for _, token := range strings.Split(h, ",") {
-			token = strings.TrimSpace(token)
-
-			if token == "" {
-				continue
-			}
-
-			shouldRemove := true
-
-			for _, h2 := range headersnotToRemove {
-				if strings.EqualFold(token, h2) {
-					shouldRemove = false
-					break
-				}
-			}
-
-			if shouldRemove {
-				header.Del(token)
-			}
-		}
-	}
-
-	for _, h := range hopbyHeaders {
-		header.Del(h)
-	}
-}
 
 func ensureRequestID(req *http.Request) {
 	id := req.Header.Get("X-Request-Id")
@@ -70,7 +21,6 @@ func ensureRequestID(req *http.Request) {
 func newRewrite(routes []route, resolver *clientip.Resolver) func(*httputil.ProxyRequest) {
 	return func(pr *httputil.ProxyRequest) {
 		req := pr.Out
-		removeHopByHeaders(req.Header)
 		ensureRequestID(req)
 		originalHost := pr.In.Host
 
@@ -95,8 +45,6 @@ func newRewrite(routes []route, resolver *clientip.Resolver) func(*httputil.Prox
 			return
 		}
 
-		// Rewrite mode does not append the peer automatically, so this is the
-		// only X-Forwarded-For value the upstream can see.
 		if ip := resolver.IP(pr.In); ip != nil {
 			req.Header.Set("X-Forwarded-For", ip.String())
 		} else {
