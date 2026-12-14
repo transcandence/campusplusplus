@@ -317,6 +317,182 @@ func (x *LookupUserByEmailResponse) GetWorkerRole() string {
 	return ""
 }
 
+type CountActiveHousekeeperOperatorsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CampusId      int64                  `protobuf:"varint,1,opt,name=campus_id,json=campusId,proto3" json:"campus_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CountActiveHousekeeperOperatorsRequest) Reset() {
+	*x = CountActiveHousekeeperOperatorsRequest{}
+	mi := &file_identity_v1_internal_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CountActiveHousekeeperOperatorsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CountActiveHousekeeperOperatorsRequest) ProtoMessage() {}
+
+func (x *CountActiveHousekeeperOperatorsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_internal_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CountActiveHousekeeperOperatorsRequest.ProtoReflect.Descriptor instead.
+func (*CountActiveHousekeeperOperatorsRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_internal_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *CountActiveHousekeeperOperatorsRequest) GetCampusId() int64 {
+	if x != nil {
+		return x.CampusId
+	}
+	return 0
+}
+
+type CountActiveHousekeeperOperatorsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Count         int64                  `protobuf:"varint,1,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CountActiveHousekeeperOperatorsResponse) Reset() {
+	*x = CountActiveHousekeeperOperatorsResponse{}
+	mi := &file_identity_v1_internal_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CountActiveHousekeeperOperatorsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CountActiveHousekeeperOperatorsResponse) ProtoMessage() {}
+
+func (x *CountActiveHousekeeperOperatorsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_internal_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CountActiveHousekeeperOperatorsResponse.ProtoReflect.Descriptor instead.
+func (*CountActiveHousekeeperOperatorsResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_internal_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *CountActiveHousekeeperOperatorsResponse) GetCount() int64 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+type ListActiveHousekeeperSupervisorsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CampusId      int64                  `protobuf:"varint,1,opt,name=campus_id,json=campusId,proto3" json:"campus_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListActiveHousekeeperSupervisorsRequest) Reset() {
+	*x = ListActiveHousekeeperSupervisorsRequest{}
+	mi := &file_identity_v1_internal_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListActiveHousekeeperSupervisorsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListActiveHousekeeperSupervisorsRequest) ProtoMessage() {}
+
+func (x *ListActiveHousekeeperSupervisorsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_internal_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListActiveHousekeeperSupervisorsRequest.ProtoReflect.Descriptor instead.
+func (*ListActiveHousekeeperSupervisorsRequest) Descriptor() ([]byte, []int) {
+	return file_identity_v1_internal_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ListActiveHousekeeperSupervisorsRequest) GetCampusId() int64 {
+	if x != nil {
+		return x.CampusId
+	}
+	return 0
+}
+
+type ListActiveHousekeeperSupervisorsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserIds       []int64                `protobuf:"varint,1,rep,packed,name=user_ids,json=userIds,proto3" json:"user_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListActiveHousekeeperSupervisorsResponse) Reset() {
+	*x = ListActiveHousekeeperSupervisorsResponse{}
+	mi := &file_identity_v1_internal_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListActiveHousekeeperSupervisorsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListActiveHousekeeperSupervisorsResponse) ProtoMessage() {}
+
+func (x *ListActiveHousekeeperSupervisorsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_identity_v1_internal_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListActiveHousekeeperSupervisorsResponse.ProtoReflect.Descriptor instead.
+func (*ListActiveHousekeeperSupervisorsResponse) Descriptor() ([]byte, []int) {
+	return file_identity_v1_internal_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ListActiveHousekeeperSupervisorsResponse) GetUserIds() []int64 {
+	if x != nil {
+		return x.UserIds
+	}
+	return nil
+}
+
 var File_identity_v1_internal_proto protoreflect.FileDescriptor
 
 const file_identity_v1_internal_proto_rawDesc = "" +
@@ -348,10 +524,20 @@ const file_identity_v1_internal_proto_rawDesc = "" +
 	"\x06status\x18\a \x01(\tR\x06status\x12\x16\n" +
 	"\x06gender\x18\b \x01(\tR\x06gender\x12\x1f\n" +
 	"\vworker_role\x18\t \x01(\tR\n" +
-	"workerRole2\xc3\x01\n" +
+	"workerRole\"E\n" +
+	"&CountActiveHousekeeperOperatorsRequest\x12\x1b\n" +
+	"\tcampus_id\x18\x01 \x01(\x03R\bcampusId\"?\n" +
+	"'CountActiveHousekeeperOperatorsResponse\x12\x14\n" +
+	"\x05count\x18\x01 \x01(\x03R\x05count\"F\n" +
+	"'ListActiveHousekeeperSupervisorsRequest\x12\x1b\n" +
+	"\tcampus_id\x18\x01 \x01(\x03R\bcampusId\"E\n" +
+	"(ListActiveHousekeeperSupervisorsResponse\x12\x19\n" +
+	"\buser_ids\x18\x01 \x03(\x03R\auserIds2\xe4\x03\n" +
 	"\x17InternalIdentityService\x12D\n" +
 	"\aGetUser\x12\x1b.identity.v1.GetUserRequest\x1a\x1c.identity.v1.GetUserResponse\x12b\n" +
-	"\x11LookupUserByEmail\x12%.identity.v1.LookupUserByEmailRequest\x1a&.identity.v1.LookupUserByEmailResponseBPZNgithub.com/transcandence/campusplusplus/platform/go/gen/identity/v1;identityv1b\x06proto3"
+	"\x11LookupUserByEmail\x12%.identity.v1.LookupUserByEmailRequest\x1a&.identity.v1.LookupUserByEmailResponse\x12\x8c\x01\n" +
+	"\x1fCountActiveHousekeeperOperators\x123.identity.v1.CountActiveHousekeeperOperatorsRequest\x1a4.identity.v1.CountActiveHousekeeperOperatorsResponse\x12\x8f\x01\n" +
+	" ListActiveHousekeeperSupervisors\x124.identity.v1.ListActiveHousekeeperSupervisorsRequest\x1a5.identity.v1.ListActiveHousekeeperSupervisorsResponseBPZNgithub.com/transcandence/campusplusplus/platform/go/gen/identity/v1;identityv1b\x06proto3"
 
 var (
 	file_identity_v1_internal_proto_rawDescOnce sync.Once
@@ -365,20 +551,28 @@ func file_identity_v1_internal_proto_rawDescGZIP() []byte {
 	return file_identity_v1_internal_proto_rawDescData
 }
 
-var file_identity_v1_internal_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_identity_v1_internal_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_identity_v1_internal_proto_goTypes = []any{
-	(*GetUserRequest)(nil),            // 0: identity.v1.GetUserRequest
-	(*GetUserResponse)(nil),           // 1: identity.v1.GetUserResponse
-	(*LookupUserByEmailRequest)(nil),  // 2: identity.v1.LookupUserByEmailRequest
-	(*LookupUserByEmailResponse)(nil), // 3: identity.v1.LookupUserByEmailResponse
+	(*GetUserRequest)(nil),                           // 0: identity.v1.GetUserRequest
+	(*GetUserResponse)(nil),                          // 1: identity.v1.GetUserResponse
+	(*LookupUserByEmailRequest)(nil),                 // 2: identity.v1.LookupUserByEmailRequest
+	(*LookupUserByEmailResponse)(nil),                // 3: identity.v1.LookupUserByEmailResponse
+	(*CountActiveHousekeeperOperatorsRequest)(nil),   // 4: identity.v1.CountActiveHousekeeperOperatorsRequest
+	(*CountActiveHousekeeperOperatorsResponse)(nil),  // 5: identity.v1.CountActiveHousekeeperOperatorsResponse
+	(*ListActiveHousekeeperSupervisorsRequest)(nil),  // 6: identity.v1.ListActiveHousekeeperSupervisorsRequest
+	(*ListActiveHousekeeperSupervisorsResponse)(nil), // 7: identity.v1.ListActiveHousekeeperSupervisorsResponse
 }
 var file_identity_v1_internal_proto_depIdxs = []int32{
 	0, // 0: identity.v1.InternalIdentityService.GetUser:input_type -> identity.v1.GetUserRequest
 	2, // 1: identity.v1.InternalIdentityService.LookupUserByEmail:input_type -> identity.v1.LookupUserByEmailRequest
-	1, // 2: identity.v1.InternalIdentityService.GetUser:output_type -> identity.v1.GetUserResponse
-	3, // 3: identity.v1.InternalIdentityService.LookupUserByEmail:output_type -> identity.v1.LookupUserByEmailResponse
-	2, // [2:4] is the sub-list for method output_type
-	0, // [0:2] is the sub-list for method input_type
+	4, // 2: identity.v1.InternalIdentityService.CountActiveHousekeeperOperators:input_type -> identity.v1.CountActiveHousekeeperOperatorsRequest
+	6, // 3: identity.v1.InternalIdentityService.ListActiveHousekeeperSupervisors:input_type -> identity.v1.ListActiveHousekeeperSupervisorsRequest
+	1, // 4: identity.v1.InternalIdentityService.GetUser:output_type -> identity.v1.GetUserResponse
+	3, // 5: identity.v1.InternalIdentityService.LookupUserByEmail:output_type -> identity.v1.LookupUserByEmailResponse
+	5, // 6: identity.v1.InternalIdentityService.CountActiveHousekeeperOperators:output_type -> identity.v1.CountActiveHousekeeperOperatorsResponse
+	7, // 7: identity.v1.InternalIdentityService.ListActiveHousekeeperSupervisors:output_type -> identity.v1.ListActiveHousekeeperSupervisorsResponse
+	4, // [4:8] is the sub-list for method output_type
+	0, // [0:4] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
@@ -396,7 +590,7 @@ func file_identity_v1_internal_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_identity_v1_internal_proto_rawDesc), len(file_identity_v1_internal_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
