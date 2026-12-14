@@ -60,27 +60,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/housing/stays/{stayId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get one stay
-         * @description Returns one stay. A student may only read their own stay; managers,
-         *     housing operators, and supervisors may read any.
-         */
-        get: operations["getStay"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/housing/stays/{stayId}/check-in": {
         parameters: {
             query?: never;
@@ -179,12 +158,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List cleaning requests for the campus
-         * @description Supervisor/manager view of requests. Filter by execution date, status
-         *     and residence. The caller's campus is always enforced.
-         */
-        get: operations["listCleaningRequests"];
+        get?: never;
         put?: never;
         /**
          * Book a next-day cleaning
@@ -430,57 +404,6 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/housing/housekeeper-assignments": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List operator assignments
-         * @description Supervisor/manager view. Scoped to the caller's campus, optionally
-         *     filtered by residence.
-         */
-        get: operations["listHousekeeperAssignments"];
-        put?: never;
-        /**
-         * Assign an operator to a residence
-         * @description Binds an operator (`userId` from Identity) to a residence. Enforces one
-         *     residence per operator — the scheduling rule "an operator never leaves
-         *     their residence". The target must exist in Identity, be an active
-         *     `worker` with `worker_role=housekeeper_operator`, and belong to the same
-         *     campus as the residence. The caller may only assign inside their own
-         *     campus.
-         */
-        post: operations["assignHousekeeper"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/housing/housekeeper-assignments/{assignmentId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Remove an operator assignment
-         * @description Housing manager only. The assignment must belong to a residence in the
-         *     caller's campus.
-         */
-        delete: operations["deleteHousekeeperAssignment"];
         options?: never;
         head?: never;
         patch?: never;
@@ -782,25 +705,6 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
-        HousekeeperAssignment: {
-            /** Format: int64 */
-            id: number;
-            /**
-             * Format: int64
-             * @description Identity user id of the operator.
-             */
-            userId: number;
-            /** Format: int64 */
-            residenceId: number;
-            /** Format: date-time */
-            createdAt: string;
-        };
-        CreateHousekeeperAssignmentRequest: {
-            /** Format: int64 */
-            userId: number;
-            /** Format: int64 */
-            residenceId: number;
-        };
         AssignShiftOperatorRequest: {
             /**
              * Format: int64
@@ -980,32 +884,6 @@ export interface operations {
             503: components["responses"]["ServiceUnavailable"];
         };
     };
-    getStay: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                stayId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The stay. */
-            200: {
-                headers: {
-                    "X-Request-Id": components["headers"]["RequestId"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Stay"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
     checkInStay: {
         parameters: {
             query?: never;
@@ -1115,33 +993,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-        };
-    };
-    listCleaningRequests: {
-        parameters: {
-            query?: {
-                date?: string;
-                status?: components["schemas"]["CleaningRequestStatus"];
-                residenceId?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Cleaning requests for the campus. */
-            200: {
-                headers: {
-                    "X-Request-Id": components["headers"]["RequestId"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CleaningRequest"][];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
         };
     };
     createCleaningRequest: {
@@ -1468,84 +1319,6 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-        };
-    };
-    listHousekeeperAssignments: {
-        parameters: {
-            query?: {
-                residenceId?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Operator assignments. */
-            200: {
-                headers: {
-                    "X-Request-Id": components["headers"]["RequestId"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HousekeeperAssignment"][];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-        };
-    };
-    assignHousekeeper: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateHousekeeperAssignmentRequest"];
-            };
-        };
-        responses: {
-            /** @description Assignment created. */
-            201: {
-                headers: {
-                    "X-Request-Id": components["headers"]["RequestId"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HousekeeperAssignment"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Conflict"];
-            422: components["responses"]["ValidationError"];
-            503: components["responses"]["ServiceUnavailable"];
-        };
-    };
-    deleteHousekeeperAssignment: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                assignmentId: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Assignment removed. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
         };
     };
     healthz: {

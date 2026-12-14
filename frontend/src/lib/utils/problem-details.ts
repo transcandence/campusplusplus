@@ -32,28 +32,32 @@ import { ApiError } from "@platform/api-client";
     }
 
     switch (error.status) {
-        case 401:
+      case 401:
         return "Your session has expired. Please log in again.";
 
-        case 403:
+      case 403:
         return "You don't have permission to perform this action.";
 
-        case 404:
-        return "The requested student or resource could not be found.";
+      case 404:
+        return "The requested resource could not be found or is no longer available.";
 
-        case 409:
-        return "This operation conflicts with the current housing information.";
+      case 409:
+        return "This operation conflicts with the current account state.";
 
-        case 422:
+      case 422:
         return "Some information is invalid. Please check your input.";
 
-        case 503:
-        return "The housing service is temporarily unavailable. Please try again later.";
+      case 429:
+        return "Too many requests. Please wait before trying again.";
 
-        default:
+      case 503:
+        return "The service is temporarily unavailable. Please try again later.";
+
+      default:
         return fallback;
-    }
-    }
+  }
+}
+
 export interface ProblemDetails {
   message: string;
   status: number | null;

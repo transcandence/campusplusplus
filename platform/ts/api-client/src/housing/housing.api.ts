@@ -12,13 +12,10 @@ import type {
   ListCleaningTasksQuery,
   Residence,
   DormUnit,
-  HousekeeperAssignment,
-  CreateHousekeeperAssignmentRequest,
   ListResidencesQuery,
   ListDormUnitsQuery,
   HousingUserLookup,
   LookupHousingUserQuery,
-  ListHousekeeperAssignmentsQuery,
   ListShiftsQuery,
   AssignShiftOperatorRequest,
 } from "./housing.types";
@@ -60,10 +57,6 @@ export function createHousingApi(http: HttpClient) {
         return http.request<HousingUserLookup>(
         `/housing/users/lookup?${query.toString()}`,
         );
-    },
-
-    async getStay(stayId: number): Promise<Stay> {
-      return http.request<Stay>(`/housing/stays/${stayId}`);
     },
 
     async checkInStay(stayId: number): Promise<Stay> {
@@ -206,34 +199,6 @@ export function createHousingApi(http: HttpClient) {
       return http.request<DormUnit[]>(
         `/housing/dorm-units${queryString ? `?${queryString}` : ""}`,
       );
-    },
-
-    async createHousekeeperAssignment(
-      data: CreateHousekeeperAssignmentRequest,
-    ): Promise<HousekeeperAssignment> {
-      return http.request<HousekeeperAssignment>(
-        "/housing/housekeeper-assignments",
-        {
-          method: "POST",
-          body: JSON.stringify(data),
-        },
-      );
-    },
-
-    async listHousekeeperAssignments(
-        filters?: ListHousekeeperAssignmentsQuery,
-        ): Promise<HousekeeperAssignment[]> {
-        const query = new URLSearchParams();
-
-        if (filters?.residenceId !== undefined) {
-            query.set("residenceId", String(filters.residenceId));
-        }
-
-        const queryString = query.toString();
-
-        return http.request<HousekeeperAssignment[]>(
-            `/housing/housekeeper-assignments${queryString ? `?${queryString}` : ""}`,
-        );  
     },
 
     async listShifts(
