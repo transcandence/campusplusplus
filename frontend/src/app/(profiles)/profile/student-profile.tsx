@@ -222,7 +222,8 @@ export default function StudentProfile(){
               }
             }}
           >
-            Back to Your Dashboard
+              <ArrowRight size={30} />
+             <span>Back to Your Dashboard</span>
           </button>
         </section>
       </div>
