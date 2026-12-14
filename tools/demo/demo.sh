@@ -43,7 +43,12 @@ CAMPUS="${CAMPUS:-rabat}"
 N="${N:-0}"
 DISTRIBUTION="${DISTRIBUTION:-spread}"
 SLOT_RATIO="${SLOT_RATIO:-50/50}"
-PLAN_DATE="${DEMO_DATE:-$(TZ=Africa/Casablanca date +%F)}"
+# PLAN_DATE="${DEMO_DATE:-$(TZ=Africa/Casablanca date +%F)}"
+PLAN_DATE="${DEMO_DATE:-$(
+  cd "$ROOT/services/housing/api" &&
+  ZONEINFO="$(go env GOROOT)/lib/time/zoneinfo.zip" \
+    go run "$ROOT/tools/demo/today.go"
+)}"
 
 # Synthetic students live in a range that cannot collide with identity ids.
 DEMO_BASE=900000000

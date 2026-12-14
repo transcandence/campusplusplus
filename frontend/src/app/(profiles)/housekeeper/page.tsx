@@ -18,7 +18,10 @@ type HousekeeperTask = {
   shift: CleaningShift;
 };
 
-const EMPTY_COUNTS: Record<TaskBlock, number> = { morning: 0, afternoon: 0 };
+const EMPTY_COUNTS: Record<TaskBlock, number> = {
+  morning: 0,
+  afternoon: 0,
+};
 
 export default function HousekeeperPage() {
   const [tasks, setTasks] = useState<HousekeeperTask[]>([]);
@@ -51,8 +54,7 @@ export default function HousekeeperPage() {
             shift.status !== "completed" && shift.status !== "cancelled",
         );
 
-        // Each shift is a half-day block. Count all tasks (including done and
-        // skipped) for the progress label, but only queue the actionable ones.
+        // Count all tasks for progress, but only queue actionable tasks.
         const perShift = await Promise.all(
           activeShifts.map(async (shift) => {
             const shiftTasks = await housingApi.listCleaningTasks({
@@ -63,6 +65,7 @@ export default function HousekeeperPage() {
               morning: 0,
               afternoon: 0,
             };
+
             shiftTasks.forEach((task) => {
               counts[task.block] += 1;
             });
@@ -79,15 +82,21 @@ export default function HousekeeperPage() {
         );
 
         const combinedTasks: HousekeeperTask[] = [];
-        const counts: Record<TaskBlock, number> = { morning: 0, afternoon: 0 };
+        const counts: Record<TaskBlock, number> = {
+          morning: 0,
+          afternoon: 0,
+        };
 
-        perShift.forEach(({ shift, counts: shiftCounts, tasks: shiftTasks }) => {
-          counts.morning += shiftCounts.morning;
-          counts.afternoon += shiftCounts.afternoon;
-          shiftTasks.forEach((task) => {
-            combinedTasks.push({ task, shift });
-          });
-        });
+        perShift.forEach(
+          ({ shift, counts: shiftCounts, tasks: shiftTasks }) => {
+            counts.morning += shiftCounts.morning;
+            counts.afternoon += shiftCounts.afternoon;
+
+            shiftTasks.forEach((task) => {
+              combinedTasks.push({ task, shift });
+            });
+          },
+        );
 
         setTasks(combinedTasks);
         setInitialCounts(counts);
@@ -95,6 +104,7 @@ export default function HousekeeperPage() {
         const morningRemaining = combinedTasks.filter(
           (item) => item.task.block === "morning",
         ).length;
+
         const afternoonRemaining = combinedTasks.filter(
           (item) => item.task.block === "afternoon",
         ).length;
@@ -116,12 +126,17 @@ export default function HousekeeperPage() {
     loadTasks();
   }, [shouldWait]);
 
-  const morningTasks = tasks.filter((item) => item.task.block === "morning");
+  const morningTasks = tasks.filter(
+    (item) => item.task.block === "morning",
+  );
+
   const afternoonTasks = tasks.filter(
     (item) => item.task.block === "afternoon",
   );
+
   const blockTasks =
     activeBlock === "morning" ? morningTasks : afternoonTasks;
+
   const currentTask = blockTasks[0];
   const blockTotal = initialCounts[activeBlock];
   const blockProcessed = Math.max(blockTotal - blockTasks.length, 0);
@@ -136,16 +151,37 @@ export default function HousekeeperPage() {
       const task = currentTask.task;
 
       if (task.status === "pending") {
+        // First click: start the task.
         await housingApi.startCleaningTask(task.id);
+
+        setTasks((previous) =>
+          previous.map((item) =>
+            item.task.id === task.id
+              ? {
+                  ...item,
+                  task: {
+                    ...item.task,
+                    status: "in_progress",
+                  },
+                }
+              : item,
+          ),
+        );
+
+        return;
       }
 
-      await housingApi.completeCleaningTask(task.id);
+      if (task.status === "in_progress") {
+        // Second click: complete the task.
+        await housingApi.completeCleaningTask(task.id);
 
-      setTasks((previous) =>
-        previous.filter((item) => item.task.id !== task.id),
-      );
+        // Remove the completed task and display the next one.
+        setTasks((previous) =>
+          previous.filter((item) => item.task.id !== task.id),
+        );
+      }
     } catch (err) {
-      setError(getApiErrorMessage(err, "Unable to complete this task."));
+      setError(getApiErrorMessage(err, "Unable to process this task."));
     } finally {
       setIsProcessing(false);
     }
@@ -176,10 +212,14 @@ export default function HousekeeperPage() {
     return (
       <>
         <AuthHeader variant="solid" />
+
         <main className={styles.container}>
           <h1>My Cleaning Tasks</h1>
-          <p className={styles.message}>Checking access permission...</p>
+          <p className={styles.message}>
+            Checking access permission...
+          </p>
         </main>
+
         <AuthFooter />
       </>
     );
@@ -189,10 +229,12 @@ export default function HousekeeperPage() {
     return (
       <>
         <AuthHeader variant="solid" />
+
         <main className={styles.container}>
           <h1>My Cleaning Tasks</h1>
           <p className={styles.message}>Loading your tasks...</p>
         </main>
+
         <AuthFooter />
       </>
     );
@@ -202,10 +244,12 @@ export default function HousekeeperPage() {
     return (
       <>
         <AuthHeader variant="solid" />
+
         <main className={styles.container}>
           <h1>My Cleaning Tasks</h1>
           <p className={styles.message}>{error}</p>
         </main>
+
         <AuthFooter />
       </>
     );
@@ -216,7 +260,11 @@ export default function HousekeeperPage() {
       <main className={styles.container}>
         <h1>My Cleaning Tasks</h1>
 
-        <div className={styles.tabs} role="tablist" aria-label="Cleaning blocks">
+        <div
+          className={styles.tabs}
+          role="tablist"
+          aria-label="Cleaning blocks"
+        >
           <button
             type="button"
             role="tab"
@@ -227,7 +275,9 @@ export default function HousekeeperPage() {
             onClick={() => setActiveBlock("morning")}
           >
             Morning
-            <span className={styles.tabCount}>{morningTasks.length}</span>
+            <span className={styles.tabCount}>
+              {morningTasks.length}
+            </span>
           </button>
 
           <button
@@ -240,7 +290,9 @@ export default function HousekeeperPage() {
             onClick={() => setActiveBlock("afternoon")}
           >
             Afternoon
-            <span className={styles.tabCount}>{afternoonTasks.length}</span>
+            <span className={styles.tabCount}>
+              {afternoonTasks.length}
+            </span>
           </button>
         </div>
 
@@ -249,12 +301,16 @@ export default function HousekeeperPage() {
         {currentTask ? (
           <section className={styles.card}>
             <MapPin size={24} />
+
             <h2>{currentTask.task.dormUnitCode}</h2>
+
             <p>
               {currentTask.task.residenceName} · Building{" "}
               {currentTask.task.buildingCode} · Floor{" "}
-              {currentTask.task.floorNumber} · {currentTask.task.dormUnitType}
+              {currentTask.task.floorNumber} ·{" "}
+              {currentTask.task.dormUnitType}
             </p>
+
             {currentTask.task.plannedStartTime && (
               <p>
                 Planned {currentTask.task.plannedStartTime}
@@ -263,6 +319,7 @@ export default function HousekeeperPage() {
                   : ""}
               </p>
             )}
+
             <p>{currentTask.shift.shiftDate}</p>
             <p>{currentTask.task.block}</p>
 
@@ -272,6 +329,7 @@ export default function HousekeeperPage() {
 
             <div className={styles.actions}>
               <button
+                type="button"
                 onClick={handleSkipTask}
                 className={styles.skipButton}
                 disabled={isProcessing}
@@ -280,11 +338,16 @@ export default function HousekeeperPage() {
               </button>
 
               <button
+                type="button"
                 onClick={handleNextTask}
                 className={styles.nextButton}
                 disabled={isProcessing}
               >
-                Complete task
+                {isProcessing
+                  ? "Processing..."
+                  : currentTask.task.status === "pending"
+                    ? "Start task"
+                    : "Complete task"}
               </button>
             </div>
           </section>
