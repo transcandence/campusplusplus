@@ -108,7 +108,7 @@ export default function AuthHeader({
       <div className={styles.inner}>
       <Logo />
         <div className={styles.actions}>
-          <LightDarkMode />
+          {auth.user?.role !== "admin" && <LightDarkMode />}
 
           {authButton}
 
