@@ -54,9 +54,12 @@ func fillOf(tasks []*Task) int {
 }
 
 func sortTasks(tasks []*Task) {
-	sort.SliceStable(tasks, func(i, j int) bool {
-		return taskLess(tasks[i], tasks[j])
-	})
+	sort.SliceStable(
+		tasks,
+		func(i, j int) bool {
+			return taskLess(tasks[i], tasks[j])
+		},
+	)
 }
 
 func taskLess(a, b *Task) bool {
