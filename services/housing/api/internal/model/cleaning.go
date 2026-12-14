@@ -37,14 +37,6 @@ type CleaningRequest struct {
 	UpdatedAt       time.Time
 }
 
-// CleaningRequestFilter is the supervisor/manager request list filter. The
-// campus scope is enforced by the service, not supplied by the client.
-type CleaningRequestFilter struct {
-	Date        *time.Time
-	Status      *string
-	ResidenceID *int64
-}
-
 // CleaningShiftFilter is the supervisor/manager shift list filter.
 type CleaningShiftFilter struct {
 	Date        *time.Time
@@ -89,13 +81,6 @@ type CleaningTask struct {
 	Notes                 *string
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
-}
-
-type HousekeeperAssignment struct {
-	ID          int64
-	UserID      int64
-	ResidenceID int64
-	CreatedAt   time.Time
 }
 
 type TaskFilter struct {

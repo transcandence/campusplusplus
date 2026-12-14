@@ -51,15 +51,6 @@ func (h *HousingHandler) CreateStay(c *gin.Context) {
 	c.JSON(http.StatusCreated, toAPIStay(*stay))
 }
 
-func (h *HousingHandler) GetStay(c *gin.Context, stayId int64) {
-	stay, err := h.stays.Get(c.Request.Context(), accountFrom(c), stayId)
-	if err != nil {
-		writeServiceError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, toAPIStay(*stay))
-}
-
 func (h *HousingHandler) CheckInStay(c *gin.Context, stayId int64) {
 	stay, err := h.stays.CheckIn(c.Request.Context(), accountFrom(c), stayId)
 	if err != nil {
