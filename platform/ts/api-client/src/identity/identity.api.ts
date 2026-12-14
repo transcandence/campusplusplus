@@ -12,6 +12,7 @@ import type {
   AdminCreateUserRequest,
   AdminUpdateUserRequest,
   ListUsersParams,
+  SessionSummary,
 } from "./identity.types";
 
 export function createIdentityApi(http: HttpClient) {
@@ -105,6 +106,19 @@ export function createIdentityApi(http: HttpClient) {
       });
 
       http.clearTokens();
+    },
+
+    async listSessions(): Promise<SessionSummary[]> {
+      return http.request<SessionSummary[]>("/identity/sessions");
+    },
+
+    async revokeSession(sessionId: number): Promise<void> {
+      return http.request<void>(
+        `/identity/sessions/${sessionId}`,
+        {
+          method: "DELETE",
+        },
+      );
     },
 
 

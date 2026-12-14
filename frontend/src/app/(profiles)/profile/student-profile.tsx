@@ -413,6 +413,16 @@ export default function StudentProfile(){
               </div>
 
               <div className={styles.infoItem}>
+                <span className={styles.infoLabel}>Phone number</span>
+                <span className={styles.infoValue}>{user.phone ? user.phone : "None"}</span>
+              </div>
+
+              <div className={styles.infoItem}>
+                <span className={styles.infoLabel}>Gender</span>
+                <span className={styles.infoValue}>{user.gender ? user.gender : "None"}</span>
+              </div>
+
+              <div className={styles.infoItem}>
                 <span className={styles.infoLabel}>Affiliation</span>
                 <span className={styles.infoValue}>
                   {user.affiliation.toUpperCase()}

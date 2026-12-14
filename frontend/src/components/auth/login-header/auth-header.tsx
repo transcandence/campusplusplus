@@ -35,11 +35,6 @@ export default function AuthHeader({
   const isAuthenticated = auth.isAuthenticated;
   const isLoading = auth.isLoading;
   const logout = auth.logout;
-  const logoutAll = auth.logoutAll;
-
-  // if (pathname?.startsWith("/admin")) {
-  //   return null;
-  // }
 
   async function handleLogout() {
     try {
@@ -50,15 +45,6 @@ export default function AuthHeader({
     {
       console.error("Logout failed:", error);
     }
-  }
-
-  async function handleLogoutAll() {
-  try {
-    await logoutAll();
-    router.replace("/login");
-  } catch (error) {
-    console.error("Logout from all devices failed:", error);
-  }
   }
 
   function handleAccountClick() 
@@ -84,20 +70,19 @@ export default function AuthHeader({
   else if (isAuthenticated) {
   authButton = (
     <>
+      <Link
+        href="/security/sessions"
+        className={styles.loginPill}
+      >
+        Sessions
+      </Link>
+
       <button
         type="button"
         className={styles.loginPill}
         onClick={handleLogout}
       >
         Log Out
-      </button>
-
-      <button
-        type="button"
-        className={styles.loginPill}
-        onClick={handleLogoutAll}
-      >
-        Log Out All
       </button>
     </>
   );

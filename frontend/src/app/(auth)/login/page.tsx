@@ -20,7 +20,7 @@ export default function LoginPage() {
 
     if (returnTo) {
         router.replace(returnTo);
-      return;
+        return;
     }
     if (user.role === "admin") {
        router.replace("/admin");
