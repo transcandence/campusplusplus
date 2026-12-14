@@ -1,13 +1,16 @@
 package handler
 
 import (
+	"cmp"
 	"context"
 	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -33,13 +36,13 @@ type AuthHandler struct {
 	publicKey      *rsa.PublicKey
 	cookieSecure   bool
 	refreshTTL     time.Duration
-	partnerKeyRepo PartnerKeyIntrospector
+	partnerKeyRepo PartnerKeyStore
 	loginFailures  *FailureLimiter
 }
 
 func NewAuthHandler(
 	authService *service.AuthService,
-	partnerKeyRepo PartnerKeyIntrospector,
+	partnerKeyRepo PartnerKeyStore,
 	publicKey *rsa.PublicKey,
 	cookieSecure bool,
 	refreshTTL time.Duration,
@@ -54,43 +57,82 @@ func NewAuthHandler(
 	}
 }
 
-type PartnerKeyIntrospector interface {
-	IntrospectByHash(ctx context.Context, keyHash []byte) (repository.IntrospectedPartnerKey, error)
+type PartnerKeyStore interface {
+	ListActiveKeys(ctx context.Context) ([]repository.ActivePartnerKey, error)
 }
 
-func (h *AuthHandler) IntrospectPartnerKey(c *gin.Context) {
-	var req IntrospectPartnerKeyJSONRequestBody
-	if err := c.ShouldBindJSON(&req); err != nil {
-		respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "Invalid request body")
-		return
-	}
-
-	rawHash, err := hex.DecodeString(req.KeyHash)
-	if err != nil || len(rawHash) != sha256.Size {
-		respondProblem(c, http.StatusUnprocessableEntity, model.ErrCodeValidationFailed, "keyHash must be a 64-character hex-encoded SHA-256 digest")
-		return
-	}
-
+// GetPartnerKeySet returns every usable partner key so the gateway can validate
+// X-API-Key in memory instead of calling Identity on each request. This poll is
+// the only traffic partner authentication costs Identity, so an unauthenticated
+// flood of random keys can no longer be turned into database work.
+//
+// The response is conditional: a gateway that already holds the current ETag
+// gets a bodyless 304. The validator is derived from the entries and not from a
+// timestamp, so it stays stable while the key set does.
+func (h *AuthHandler) GetPartnerKeySet(c *gin.Context, params GetPartnerKeySetParams) {
 	if h.partnerKeyRepo == nil {
 		respondProblem(c, http.StatusInternalServerError, model.ErrCodeInternalError, model.MsgInternalError)
 		return
 	}
 
-	info, err := h.partnerKeyRepo.IntrospectByHash(c.Request.Context(), rawHash)
+	keys, err := h.partnerKeyRepo.ListActiveKeys(c.Request.Context())
 	if err != nil {
-		if errors.Is(err, repository.ErrPartnerKeyNotFound) {
-			respondProblem(c, http.StatusNotFound, "partner_key_not_found", "Partner key not found or inactive")
-			return
-		}
+		log.Printf("listing active partner keys: %v", err)
 		respondProblem(c, http.StatusInternalServerError, model.ErrCodeInternalError, model.MsgInternalError)
 		return
 	}
 
-	c.JSON(http.StatusOK, PartnerKeyIntrospection{
-		KeyId:     info.KeyID,
-		CompanyId: info.CompanyID,
-		CampusId:  info.CampusID,
+	// Sort defensively: the ETag must not depend on query plan ordering.
+	slices.SortFunc(keys, func(a, b repository.ActivePartnerKey) int {
+		return cmp.Compare(a.KeyID, b.KeyID)
 	})
+
+	entries := make([]PartnerKeySetEntry, 0, len(keys))
+	for _, key := range keys {
+		entries = append(entries, PartnerKeySetEntry{
+			KeyHash:   key.KeyHash,
+			KeyId:     key.KeyID,
+			CompanyId: key.CompanyID,
+			CampusId:  key.CampusID,
+		})
+	}
+
+	etag := keySetETag(entries)
+	c.Header("ETag", etag)
+	c.Header("Cache-Control", "private, no-cache")
+
+	if params.IfNoneMatch != nil && etagMatches(*params.IfNoneMatch, etag) {
+		c.Status(http.StatusNotModified)
+		return
+	}
+
+	c.JSON(http.StatusOK, PartnerKeySet{
+		GeneratedAt: time.Now().UTC(),
+		Entries:     entries,
+	})
+}
+
+// keySetETag derives a strong validator from the snapshot contents. Hashing the
+// entries rather than a timestamp keeps the value stable across polls while the
+// key set is unchanged, which is what makes the 304 path useful.
+func keySetETag(entries []PartnerKeySetEntry) string {
+	digest := sha256.New()
+	for _, entry := range entries {
+		fmt.Fprintf(digest, "%s:%d:%d:%d\n", entry.KeyHash, entry.KeyId, entry.CompanyId, entry.CampusId)
+	}
+	return `"` + hex.EncodeToString(digest.Sum(nil)) + `"`
+}
+
+// etagMatches reports whether an If-None-Match header lists etag. Weak
+// validators are compared by value, which is correct for GET revalidation.
+func etagMatches(header, etag string) bool {
+	for _, candidate := range strings.Split(header, ",") {
+		candidate = strings.TrimPrefix(strings.TrimSpace(candidate), "W/")
+		if candidate == "*" || candidate == etag {
+			return true
+		}
+	}
+	return false
 }
 
 func (h *AuthHandler) Login(c *gin.Context) {

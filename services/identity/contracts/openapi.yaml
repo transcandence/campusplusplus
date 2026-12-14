@@ -795,54 +795,61 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
-  /identity/internal/partner-keys/introspect:
-    post:
+  /identity/internal/partner-keys/keyset:
+    get:
       tags: [Internal]
-      operationId: introspectPartnerKey
-      summary: Resolve a partner API key (gateway only)
+      operationId: getPartnerKeySet
+      summary: Snapshot of every active partner API key (gateway only)
       description: |
-        Service-to-service endpoint. The API gateway calls it on a partner
-        `X-API-Key` cache miss and uses the result to scope the request to the
-        calling company.
+        Service-to-service endpoint. The API gateway polls it on a fixed
+        interval and keeps the result in memory, so partner `X-API-Key`
+        validation never reaches Identity on the request path. This is what
+        keeps an unauthenticated flood of random keys from turning into
+        database work.
 
-        The caller sends the **SHA-256 of the raw key**, lowercase hex. The raw
-        key never leaves the gateway. The lookup succeeds only when the key is
-        not revoked and its company is `active`; every other case is `404`, so
-        the response does not reveal whether a hash exists.
-
-        A successful lookup updates `partner_api_keys.last_used_at`.
+        Only keys that are not revoked and belong to an `active` company are
+        returned, so suspension and revocation take effect at the next poll.
+        Hashes are lowercase hex SHA-256 digests; the raw keys are never stored
+        or returned.
 
         This path is internal: it is not part of the public partner contract,
         and the gateway must reject external requests to
         `/api/v1/identity/internal/*`.
       security:
         - internalApiToken: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/PartnerKeyIntrospectionRequest"
+      parameters:
+        - name: If-None-Match
+          in: header
+          required: false
+          description: |
+            `ETag` from a previous response. When it still matches the current
+            snapshot the endpoint answers `304 Not Modified` and no body is
+            sent.
+          schema:
+            type: string
       responses:
         "200":
-          description: The key is valid; the tenant is resolved.
+          description: The current active key set.
           headers:
             X-Request-Id:
               $ref: "#/components/headers/RequestId"
+            ETag:
+              $ref: "#/components/headers/ETag"
             Cache-Control:
-              $ref: "#/components/headers/CacheControlNoStore"
+              $ref: "#/components/headers/CacheControlPrivateRevalidate"
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PartnerKeyIntrospection"
-        "400":
-          $ref: "#/components/responses/BadRequest"
+                $ref: "#/components/schemas/PartnerKeySet"
+        "304":
+          description: The snapshot is unchanged since the supplied `ETag`.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+            ETag:
+              $ref: "#/components/headers/ETag"
         "401":
           $ref: "#/components/responses/InternalUnauthorized"
-        "404":
-          $ref: "#/components/responses/PartnerKeyNotFound"
-        "422":
-          $ref: "#/components/responses/ValidationError"
 
 components:
   securitySchemes:
@@ -892,6 +899,17 @@ components:
       schema:
         type: string
         enum: [no-store]
+    CacheControlPrivateRevalidate:
+      description: |
+        Always `private, no-cache`: the gateway may keep the snapshot locally
+        but must revalidate it on every poll. Shared caches must not store it.
+      schema:
+        type: string
+        enum: ["private, no-cache"]
+    ETag:
+      description: Quoted strong validator for the current key snapshot.
+      schema:
+        type: string
     RetryAfter:
       description: Seconds to wait before retrying.
       schema:
@@ -1078,28 +1096,6 @@ components:
                 status: 401
                 code: invalid_internal_api_token
                 detail: The internal API token is missing or invalid.
-                requestId: 0192f5b1-2c3d-7e4f-9a0b-1c2d3e4f5a6b
-
-    PartnerKeyNotFound:
-      description: |
-        The key hash is unknown, the key is revoked, or its company is not
-        `active`. Deliberately the same response for all three so the endpoint
-        cannot be used to probe key existence.
-      headers:
-        X-Request-Id:
-          $ref: "#/components/headers/RequestId"
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/Problem"
-          examples:
-            invalidPartnerKey:
-              value:
-                type: https://api.campus.ma/errors/not-found
-                title: Not Found
-                status: 404
-                code: invalid_partner_key
-                detail: The partner key is not valid.
                 requestId: 0192f5b1-2c3d-7e4f-9a0b-1c2d3e4f5a6b
 
   schemas:
@@ -1570,23 +1566,40 @@ components:
                   message:
                     type: string
 
-    PartnerKeyIntrospectionRequest:
+    PartnerKeySet:
       type: object
-      required: [keyHash]
+      required: [generatedAt, entries]
+      additionalProperties: false
+      properties:
+        generatedAt:
+          type: string
+          format: date-time
+          description: When this snapshot was produced.
+        entries:
+          type: array
+          description: |
+            Every key that is currently usable: not revoked, and its company is
+            `active`. Sorted by `keyId` so the same database state always
+            yields the same `ETag`.
+          items:
+            $ref: "#/components/schemas/PartnerKeySetEntry"
+
+    PartnerKeySetEntry:
+      type: object
+      required: [keyHash, keyId, companyId, campusId]
       additionalProperties: false
       properties:
         keyHash:
           type: string
           pattern: "^[a-f0-9]{64}$"
           description: |
-            SHA-256 of the raw partner API key, lowercase hex (64 characters).
-            The gateway computes it; the raw key never leaves the gateway.
+            SHA-256 of the raw partner API key, lowercase hex. The raw key
+            never leaves the gateway.
           example: "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"
-
-    PartnerKeyIntrospection:
-      type: object
-      required: [companyId, campusId, keyId]
-      properties:
+        keyId:
+          type: integer
+          format: int64
+          description: The `partner_api_keys.id` value, injected as `X-Partner-Key-Id`.
         companyId:
           type: integer
           format: int64
@@ -1595,7 +1608,3 @@ components:
           type: integer
           format: int64
           description: Campus of that company, injected as `X-Partner-Campus-Id`.
-        keyId:
-          type: integer
-          format: int64
-          description: The `partner_api_keys.id` value, injected as `X-Partner-Key-Id`.
