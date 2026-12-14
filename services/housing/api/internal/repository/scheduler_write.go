@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -9,6 +10,17 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/scheduler"
 )
+
+// ErrPlanAlreadyExists is returned by WritePlan when a plan for the same
+// date and campus already exists. Callers (the scheduler retry loop) treat
+// it as a benign no-op: a duplicate run — e.g. a restart catch-up or a
+// second replica — must not be retried or logged as a failure.
+var ErrPlanAlreadyExists = errors.New("a plan already exists for this date and campus")
+
+// ErrPlanInfeasible is returned by WritePlan when the computed plan needs
+// more operator-days than the campus budget. Retrying cannot fix it within
+// the same run.
+var ErrPlanInfeasible = errors.New("plan is infeasible")
 
 type WriteSummary struct {
 	Shifts    int
@@ -26,8 +38,8 @@ func (r *CleaningRepository) WritePlan(
 	summary := WriteSummary{}
 	if len(plan.OverBudget) > 0 {
 		return summary, fmt.Errorf(
-			"plan is infeasible: not enough operator-days for residences %v",
-			plan.OverBudget,
+			"%w: not enough operator-days for residences %v",
+			ErrPlanInfeasible, plan.OverBudget,
 		)
 	}
 
@@ -72,8 +84,8 @@ func (r *CleaningRepository) WritePlan(
 		}
 		if existing > 0 {
 			return summary, fmt.Errorf(
-				"a plan already exists for %s on campus %v",
-				date.Format("2006-01-02"), campusIDs,
+				"%w for %s on campus %v",
+				ErrPlanAlreadyExists, date.Format("2006-01-02"), campusIDs,
 			)
 		}
 	}

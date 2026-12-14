@@ -6,10 +6,12 @@ package schedulerjob
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"time"
 
+	"github.com/transcandence/campusplusplus/services/housing/api/internal/model"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/repository"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/scheduler"
 )
@@ -20,6 +22,27 @@ const (
 	retryDelayMax = time.Minute
 	catchUpWindow = 5 * time.Hour
 )
+
+// Permanent plan failures: retrying within the same run cannot fix them
+// (nobody becomes an operator or supervisor in the next minute), so the
+// retry loop stops at the first attempt instead of burning ~75s on backoff.
+var (
+	errNoActiveOperators   = errors.New("no active housekeeper operators")
+	errNoActiveSupervisors = errors.New("no active housekeeper supervisor")
+)
+
+// isPermanentPlanError reports whether retrying PlanCampus cannot succeed:
+// the plan already exists, the plan is infeasible for the campus budget,
+// the campus has no active operators/supervisors, or Identity is
+// misconfigured (auth/token) rather than temporarily unavailable. Unknown
+// errors stay transient and keep the retry behavior.
+func isPermanentPlanError(err error) bool {
+	return errors.Is(err, repository.ErrPlanAlreadyExists) ||
+		errors.Is(err, repository.ErrPlanInfeasible) ||
+		errors.Is(err, errNoActiveOperators) ||
+		errors.Is(err, errNoActiveSupervisors) ||
+		errors.Is(err, model.ErrDirectoryMisconfigured)
+}
 
 type Identity interface {
 	CountHousekeeperOperators(ctx context.Context, campusID int64) (int, error)
@@ -51,7 +74,7 @@ func (r *Runner) Run(ctx context.Context) error {
 	now := time.Now().In(r.loc)
 	through := now.AddDate(0, 0, -1)
 	if !now.Before(closeDate(now, r.loc, r.closeMinutes)) {
-		through = now
+		through = closeThroughDate(now, r.closeMinutes)
 	}
 	if summary, err := r.closeWithRetry(ctx, through); err != nil {
 		log.Printf("schedulerjob: close catch-up through %s failed after %d attempts: %v",
@@ -65,18 +88,25 @@ func (r *Runner) Run(ctx context.Context) error {
 		planAt := nextCutoff(now, r.loc)
 		staleAt := nextCloseCutoff(now, r.loc, r.closeMinutes)
 
-		if staleAt.Before(planAt) {
+		if !staleAt.After(planAt) {
 			log.Printf("schedulerjob: next close at %s", staleAt.Format(time.RFC3339))
 			select {
 			case <-ctx.Done():
 				return nil
 			case <-time.After(time.Until(staleAt)):
 			}
-			if summary, err := r.closeWithRetry(ctx, staleAt); err != nil {
+			through := closeThroughDate(staleAt, r.closeMinutes)
+			if summary, err := r.closeWithRetry(ctx, through); err != nil {
 				log.Printf("schedulerjob: close through %s failed after %d attempts: %v",
-					staleAt.Format("2006-01-02"), runAttempts, err)
+					through.Format("2006-01-02"), runAttempts, err)
 			} else {
-				logClose(staleAt, summary, "")
+				logClose(through, summary, "")
+			}
+			if staleAt.Equal(planAt) {
+				if ctx.Err() != nil {
+					return nil
+				}
+				r.runAllCampuses(ctx, planAt)
 			}
 			continue
 		}
@@ -91,17 +121,53 @@ func (r *Runner) Run(ctx context.Context) error {
 	}
 }
 
+// listCampusesWithRetry loads the campus list with the same backoff as the
+// plan and close runs. Without it, one transient failure at 07:00 (or in the
+// startup catch-up) would lose the whole day's planning for every campus.
+func (r *Runner) listCampusesWithRetry(ctx context.Context) ([]repository.CampusRef, error) {
+	var lastErr error
+	delay := retryDelay
+	for attempt := 1; attempt <= runAttempts; attempt++ {
+		campuses, err := r.repo.ListCampuses(ctx)
+		if err == nil {
+			return campuses, nil
+		}
+		lastErr = err
+		if attempt == runAttempts {
+			break
+		}
+		log.Printf("schedulerjob: list campuses attempt %d/%d failed: %v (retrying in %s)",
+			attempt, runAttempts, err, delay)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(delay):
+		}
+		delay *= 2
+		if delay > retryDelayMax {
+			delay = retryDelayMax
+		}
+	}
+	return nil, lastErr
+}
+
 func (r *Runner) runAllCampuses(ctx context.Context, date time.Time) {
-	campuses, err := r.repo.ListCampuses(ctx)
+	campuses, err := r.listCampusesWithRetry(ctx)
 	if err != nil {
-		log.Printf("schedulerjob: list campuses for %s failed: %v", date.Format("2006-01-02"), err)
+		log.Printf("schedulerjob: list campuses for %s failed after %d attempts: %v",
+			date.Format("2006-01-02"), runAttempts, err)
 		return
 	}
 	for _, c := range campuses {
 		summary, err := r.planCampusWithRetry(ctx, c.ID, date)
 		if err != nil {
-			log.Printf("schedulerjob: campus %s (%d) plan for %s failed after %d attempts: %v",
-				c.Code, c.ID, date.Format("2006-01-02"), runAttempts, err)
+			if errors.Is(err, repository.ErrPlanAlreadyExists) {
+				log.Printf("schedulerjob: campus %s (%d) plan for %s already exists, skipping",
+					c.Code, c.ID, date.Format("2006-01-02"))
+			} else {
+				log.Printf("schedulerjob: campus %s (%d) plan for %s failed after %d attempts: %v",
+					c.Code, c.ID, date.Format("2006-01-02"), runAttempts, err)
+			}
 			continue
 		}
 		log.Printf("schedulerjob: campus %s %s → %d half-day shifts, %d tasks, %d scheduled, %d rejected",
@@ -118,14 +184,14 @@ func (r *Runner) PlanCampus(ctx context.Context, campusID int64, date time.Time)
 		return repository.WriteSummary{}, fmt.Errorf("count housekeeper operators: %w", err)
 	}
 	if count <= 0 {
-		return repository.WriteSummary{}, fmt.Errorf("no active housekeeper operators on campus %d", campusID)
+		return repository.WriteSummary{}, fmt.Errorf("%w on campus %d", errNoActiveOperators, campusID)
 	}
 	supervisors, err := r.identity.ListHousekeeperSupervisors(ctx, campusID)
 	if err != nil {
 		return repository.WriteSummary{}, fmt.Errorf("list housekeeper supervisors: %w", err)
 	}
 	if len(supervisors) == 0 {
-		return repository.WriteSummary{}, fmt.Errorf("no active housekeeper supervisor on campus %d", campusID)
+		return repository.WriteSummary{}, fmt.Errorf("%w on campus %d", errNoActiveSupervisors, campusID)
 	}
 
 	input, err := r.repo.LoadPlanInput(ctx, campusID, date)
@@ -146,6 +212,11 @@ func (r *Runner) planCampusWithRetry(ctx context.Context, campusID int64, date t
 			return summary, nil
 		}
 		lastErr = err
+		if isPermanentPlanError(err) {
+			log.Printf("schedulerjob: campus %d %s permanent failure, not retrying: %v",
+				campusID, date.Format("2006-01-02"), err)
+			break
+		}
 		if attempt == runAttempts {
 			break
 		}
@@ -209,6 +280,14 @@ func catchUpCutoff(now time.Time, loc *time.Location) (time.Time, bool) {
 
 func closeDate(now time.Time, loc *time.Location, closeMinutes int) time.Time {
 	return time.Date(now.Year(), now.Month(), now.Day(), closeMinutes/60, closeMinutes%60, 0, 0, loc)
+}
+
+func closeThroughDate(at time.Time, closeMinutes int) time.Time {
+	day := time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, at.Location())
+	if closeMinutes > 17*60 {
+		return day
+	}
+	return day.AddDate(0, 0, -1)
 }
 
 func nextCloseCutoff(now time.Time, loc *time.Location, closeMinutes int) time.Time {
