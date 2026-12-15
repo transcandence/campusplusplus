@@ -103,7 +103,6 @@ BUF            ?= buf
         docs \
         migrate seed seed-docker \
         db \
-        e2e-housing \
         dev-up dev-down
 
 
@@ -246,9 +245,6 @@ test: ## Run tests (target=all|go|ts|gateway|platform|identity|housing)
 	  *) \
 	    echo "unknown target='$(target)'. allowed: all go ts gateway platform $(SERVICES)"; exit 1 ;; \
 	esac
-
-e2e-housing: ## Run the real HTTP cleaning flow against the running stack
-	@bash tools/e2e/cleaning.sh
 
 dev-up: env-check secrets secrets-check ## Start stack with local Mailpit instead of Mailtrap (build=0|1)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) -f $(DEV_COMPOSE_FILE) --profile all --profile dev up -d $(if $(filter 1,$(build)),--build,)
