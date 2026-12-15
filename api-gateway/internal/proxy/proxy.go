@@ -28,7 +28,6 @@ func parsTarget(rawURL string) (*url.URL, error) {
 	return target, nil
 }
 
-// NewProxy builds the gateway's reverse proxy from the route table.
 func NewProxy(routesConfig []config.RouteConfig) (*httputil.ReverseProxy, error) {
 	routes := make([]route, 0, len(routesConfig))
 
