@@ -28,7 +28,7 @@ type CleaningRepository interface {
 	ListShiftsForCampus(ctx context.Context, campusID int64, filter model.CleaningShiftFilter) ([]model.CleaningShift, error)
 	ListPartnerShifts(ctx context.Context, companyID int64, shiftDate time.Time, operatorID *int64) ([]model.CleaningShift, error)
 	GetShiftForCampus(ctx context.Context, shiftID, campusID int64) (*model.CleaningShift, error)
-	SetShiftOperator(ctx context.Context, shiftID, campusID int64, operatorID *int64) (*model.CleaningShift, error)
+	SetShiftOperator(ctx context.Context, shiftID, campusID int64, operatorID, partnerCompanyID *int64) (*model.CleaningShift, error)
 	ListTasksForOperator(ctx context.Context, operatorID int64, filter model.TaskFilter) ([]model.CleaningTask, error)
 	ListTasksForSupervisor(ctx context.Context, campusID int64, filter model.TaskFilter) ([]model.CleaningTask, error)
 	StartTask(ctx context.Context, taskID, operatorID int64) (*model.CleaningTask, error)
@@ -185,7 +185,7 @@ func (s *CleaningService) AssignShiftOperator(
 		return nil, model.ErrShiftOperatorCampusMismatch
 	}
 
-	return s.repo.SetShiftOperator(ctx, shiftID, acct.CampusID, &operatorID)
+	return s.repo.SetShiftOperator(ctx, shiftID, acct.CampusID, &operatorID, user.PartnerCompanyID)
 }
 
 func (s *CleaningService) UnassignShiftOperator(
@@ -208,7 +208,7 @@ func (s *CleaningService) UnassignShiftOperator(
 		return nil, model.ErrInvalidShiftTransition
 	}
 
-	return s.repo.SetShiftOperator(ctx, shiftID, acct.CampusID, nil)
+	return s.repo.SetShiftOperator(ctx, shiftID, acct.CampusID, nil, nil)
 }
 
 func (s *CleaningService) Reject(
