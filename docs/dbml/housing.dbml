@@ -1,14 +1,22 @@
 // Housing Service — campus_housing
-// Derived from services/housing/api/migrations/ (0001_init … 0004_housing_constraints).
-// campus_housing is provisioned by infra/compose/initdb/01-databases.sh and
+// Regenerated 2026-12-15 from the actual schema, with commands:
+//   initdb -D /tmp/opencode/dbml-work/pgdata -U campus --auth=trust
+//   pg_ctl -D /tmp/opencode/dbml-work/pgdata -o "-k /tmp/opencode/dbml-work -p 55432 -c listen_addresses=''" -w start
+//   createdb -h /tmp/opencode/dbml-work -p 55432 -U campus campus_housing
+//   for f in services/housing/api/migrations/*.up.sql (sorted, 0001..0014):
+//     psql -h /tmp/opencode/dbml-work -p 55432 -U campus -d campus_housing -v ON_ERROR_STOP=1 -f $f
+//   pg_dump --schema-only --no-owner --no-privileges -d campus_housing
+//   sql2dbml --postgres housing.schema.sql   (cross-check of every object below)
+// The live compose database was not running and was not touched; the schema above
+// is exactly what the migrations build on a fresh PostgreSQL 17.
+// campus_housing is provisioned by infra/compose/initdb/01-databases.sql and
 // migrated by the housing-migrate service in infra/compose/docker-compose.yml.
-// Verify against the live schema with:
-//   docker compose -f infra/compose/docker-compose.yml exec postgres \
-//     psql -U campus -d campus_housing -c '\d <table>'
+// Extensions: btree_gist (required by the stays exclusion constraint).
+// Triggers/functions and the stays EXCLUDE constraint are listed at the end / in Notes.
 
 Project campus_housing {
   database_type: 'PostgreSQL'
-  Note: 'Housing Service database (spatial hierarchy: campus → residence → building → floor → dorm_unit; occupancy "stays"; cleaning operations).'
+  Note: 'Housing Service database (spatial hierarchy: campus -> residence -> building -> floor -> dorm_unit; occupancy stays; cleaning requests, half-day shifts and tasks; housekeeper assignments).'
 }
 
 // ---------------------------------------------------------------------------
@@ -40,11 +48,18 @@ Enum cleaning_request_status {
   scheduled
   completed
   cancelled
+  rejected
+}
+
+Enum cleaning_slot {
+  morning
+  afternoon
 }
 
 Enum cleaning_shift_status {
   planned
   in_progress
+  cancelled
   completed
 }
 
@@ -66,45 +81,64 @@ Table campuses {
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
+  Checks {
+    `code ~ '^[a-z0-9_-]+$'` [name: 'campuses_code_format_ck']
+  }
+
   Note: 'Tenancy boundary. Seeded with rabat, benguerir, laayoune.'
 }
 
 Table residences {
   id integer [pk, increment]
   campus_id integer [not null]
-  code varchar(30) [not null, note: 'e.g. "8", "12", "20" — numeric only']
+  code varchar(30) [not null, note: 'Numeric only: ^[0-9]+$']
   name varchar(100) [not null]
   gender_policy residence_gender_policy [not null]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
-  indexes {
+  Checks {
+    `code ~ '^[0-9]+$'` [name: 'ck_residence_code_numeric']
+  }
+
+  Indexes {
     (campus_id, code) [unique, name: 'uq_residences_campus_code']
+    campus_id [name: 'idx_residences_campus_id']
   }
 }
 
 Table buildings {
   id integer [pk, increment]
   residence_id integer [not null]
-  code varchar(10) [not null, note: 'e.g. "A", "B", "C" — letters only']
+  code varchar(10) [not null, note: 'Letters only: ^[A-Za-z]+$']
   name varchar(100) [not null]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
-  indexes {
+  Checks {
+    `code ~ '^[A-Za-z]+$'` [name: 'ck_building_code_letter']
+  }
+
+  Indexes {
     (residence_id, code) [unique, name: 'uq_buildings_residence_code']
+    residence_id [name: 'idx_buildings_residence_id']
   }
 }
 
 Table floors {
   id integer [pk, increment]
   building_id integer [not null]
-  floor_number integer [not null, note: 'CHECK >= 0']
+  floor_number integer [not null]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
-  indexes {
+  Checks {
+    `floor_number >= 0` [name: 'ck_floor_number_non_negative']
+  }
+
+  Indexes {
     (building_id, floor_number) [unique, name: 'uq_floors_building_number']
+    building_id [name: 'idx_floors_building_id']
   }
 }
 
@@ -112,14 +146,23 @@ Table dorm_units {
   id integer [pk, increment]
   floor_id integer [not null]
   unit_number varchar(30) [not null, note: 'e.g. "1", "14", "CORR", "KITCH", "LAUND"']
-  code varchar(60) [not null, note: 'Derived: [Residence][Building][Floor]-[Unit], e.g. "12A2-1", "12A2-CORR". Unique per campus only; recomputed by trg_dorm_units_set_code on write.']
+  code varchar(60) [not null, note: 'Derived: [Residence][Building][Floor]-[Unit], e.g. "12A2-1", "12A2-CORR". Format ^[0-9]+[A-Za-z]+[0-9]+-[A-Za-z0-9]+$. Unique per campus only; recomputed by trg_dorm_units_set_code on write.']
   unit_type dorm_unit_type [not null]
   capacity integer [not null, default: 1]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
+  last_cleaned_at timestamptz [null, note: 'When the unit was last cleaned (set when a cleaning task is completed).']
 
-  indexes {
+  Checks {
+    `((unit_type IN ('corridor', 'kitchen', 'laundry') AND capacity = 0) OR (unit_type = 'room' AND capacity = 1) OR (unit_type = 'apart' AND capacity >= 1))` [name: 'ck_dorm_unit_capacity']
+    `code ~ '^[0-9]+[A-Za-z]+[0-9]+-[A-Za-z0-9]+$'` [name: 'ck_dorm_unit_code_format']
+    `((unit_type IN ('room', 'apart') AND unit_number ~ '^[0-9]+$') OR (unit_type = 'corridor' AND unit_number = 'CORR') OR (unit_type = 'kitchen' AND unit_number = 'KITCH') OR (unit_type = 'laundry' AND unit_number = 'LAUND'))` [name: 'ck_dorm_unit_number_format']
+  }
+
+  Indexes {
     (floor_id, unit_number) [unique, name: 'uq_dorm_units_floor_unit_number']
+    floor_id [name: 'idx_dorm_units_floor_id']
+    unit_type [name: 'idx_dorm_units_unit_type']
   }
 
   Note: 'Capacity invariants: corridor/kitchen/laundry = 0; room = 1; apart >= 1. code is derived by trg_dorm_units_set_code from residence.code + building.code + floors.floor_number + unit_number on INSERT and on UPDATE of floor_id/unit_number/code, and resynced when a parent is renamed. code is NOT globally unique: the campus is the tenancy boundary, so 12A2-1 legally exists in more than one campus; within a campus, uniqueness follows from uq_dorm_units_floor_unit_number plus the unique parent codes.'
@@ -131,8 +174,9 @@ Table building_supervisors {
   user_id integer [not null, note: 'UserID from Identity service (no FK)']
   created_at timestamptz [not null, default: `now()`]
 
-  indexes {
+  Indexes {
     (building_id, user_id) [unique, name: 'uq_building_supervisors']
+    user_id [name: 'idx_building_supervisors_user_id']
   }
 }
 
@@ -144,9 +188,9 @@ Table stays {
   end_date date [not null]
   status stay_status [not null, default: 'planned']
   assigned_by integer [not null, note: 'UserID of Housing Manager']
-  checked_in_by integer [null, note: 'UserID of Maître d\'internat']
+  checked_in_by integer [null, note: 'UserID of the resident manager']
   checked_in_at timestamptz [null]
-  checked_out_by integer [null, note: 'UserID of Maître d\'internat']
+  checked_out_by integer [null, note: 'UserID of the resident manager']
   checked_out_at timestamptz [null]
   cancelled_by integer [null]
   cancelled_at timestamptz [null]
@@ -154,7 +198,32 @@ Table stays {
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
-  Note: 'CHECK: end_date >= start_date. Unique partial index on (student_id) WHERE status = active — single active stay per student. trg_stays_living_unit_only rejects any INSERT or UPDATE of dorm_unit_id targeting a common area (corridor, kitchen, laundry) with a check_violation, so a stay may only reference a room or an apartment.'
+  Checks {
+    `end_date >= start_date` [name: 'ck_stay_dates']
+  }
+
+  Indexes {
+    student_id [name: 'idx_stays_student_id']
+    dorm_unit_id [name: 'idx_stays_dorm_unit_id']
+    status [name: 'idx_stays_status']
+    student_id [unique, name: 'uq_student_active_stay', note: 'Partial: WHERE status = active — single active stay per student.']
+  }
+
+  Note: 'EXCLUDE constraint ex_student_stay_overlap USING gist (student_id WITH =, daterange(start_date, end_date) WITH &&) WHERE status IN (planned, active) — a student cannot have two planned/active stays with overlapping half-open [start_date, end_date) ranges (requires btree_gist). trg_stays_living_unit_only rejects any INSERT or UPDATE of dorm_unit_id targeting a common area (corridor, kitchen, laundry) with a check_violation, so a stay may only reference a room or an apartment.'
+}
+
+Table housekeeper_assignments {
+  id integer [pk, increment]
+  user_id integer [not null, note: 'Identity users.id of the housekeeper operator (no FK). One residence assignment per user. Unique (uq_housekeeper_assignments, see Indexes).']
+  residence_id integer [not null]
+  created_at timestamptz [not null, default: `now()`]
+  partner_company_id bigint [null, note: 'Identity partner_companies.id when staffing comes from a partner company (no FK, cross-service).']
+
+  Indexes {
+    user_id [unique, name: 'uq_housekeeper_assignments']
+    residence_id [name: 'idx_housekeeper_assignments_residence_id']
+    partner_company_id [name: 'idx_housekeeper_assignments_partner_company_id']
+  }
 }
 
 Table cleaning_requests {
@@ -164,31 +233,50 @@ Table cleaning_requests {
   stay_id integer [not null]
   scheduled_date date [not null]
   status cleaning_request_status [not null, default: 'pending']
-  year integer [not null]
+  year integer [not null, note: 'ISO week-year of scheduled_date']
   iso_week integer [not null, note: 'ISO week number (1-53)']
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
+  slot cleaning_slot [not null, note: 'Requested half-day slot. The actual execution hours are on cleaning_shifts.']
+  rejected_at timestamptz [null]
+  rejected_by integer [null, note: 'UserID who rejected the request']
+  rejection_reason text [null]
 
-  indexes {
-    (dorm_unit_id, year, iso_week) [unique, name: 'uq_unit_weekly_cleaning_quota', note: 'Partial: WHERE status <> cancelled']
+  Indexes {
+    dorm_unit_id [name: 'idx_cleaning_requests_dorm_unit_id']
+    scheduled_date [name: 'idx_cleaning_requests_scheduled_date']
+    student_id [name: 'idx_cleaning_requests_student_id']
+    dorm_unit_id [unique, name: 'uq_unit_one_live_request', note: 'Partial: WHERE status IN (pending, scheduled) — at most one live request per unit. Completed, cancelled and rejected requests release the slot.']
   }
 
-  Note: 'Max 1 live cleaning request per unit per calendar week (Mon–Sun). The quota index is partial (cancelled rows excluded), so cancelling a request releases the unit slot for that ISO week; a plain UNIQUE burned the week permanently.'
+  Note: 'Max 1 live (pending or scheduled) cleaning request per unit at a time (uq_unit_one_live_request). The former per-ISO-week quota index (uq_unit_weekly_cleaning_quota on dorm_unit_id, year, iso_week) was replaced in migration 0010; year/iso_week columns remain.'
 }
 
 Table cleaning_shifts {
   id integer [pk, increment]
-  operator_id integer [not null, note: 'UserID of Housekeeper Operator (no FK)']
+  operator_id integer [null, note: 'Identity user id of the operator, NULL while the shift is unassigned.']
   supervisor_id integer [not null, note: 'UserID of Housekeeper Supervisor (no FK)']
   campus_id integer [not null]
   shift_date date [not null]
-  start_time time [not null, default: `08:00:00`]
-  end_time time [not null, default: `17:00:00`]
+  start_time time [not null, default: '08:00:00']
+  end_time time [not null, default: '17:00:00']
   status cleaning_shift_status [not null, default: 'planned']
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
+  residence_id integer [not null, note: 'Residence the operator works in for this half-day.']
+  block cleaning_slot [not null, note: 'Half-day block: one shift row per operator and block.']
 
-  Note: 'CHECK: start_time >= 08:00 AND end_time <= 17:00 AND end_time > start_time.'
+  Checks {
+    `((block = 'morning' AND start_time = '08:00:00' AND end_time = '12:00:00') OR (block = 'afternoon' AND start_time = '13:00:00' AND end_time = '17:00:00'))` [name: 'ck_shift_block_hours']
+  }
+
+  Indexes {
+    (operator_id, shift_date) [name: 'idx_cleaning_shifts_operator_date']
+    supervisor_id [name: 'idx_cleaning_shifts_supervisor']
+    (operator_id, shift_date, block) [unique, name: 'uq_cleaning_shifts_operator_block']
+  }
+
+  Note: 'One shift row per operator per half-day block (migration 0011 split the former single-day shift into morning 08:00-12:00 / afternoon 13:00-17:00 rows). operator_id is nullable for unassigned shifts (migration 0012); NULLs do not collide in uq_cleaning_shifts_operator_block.'
 }
 
 Table cleaning_tasks {
@@ -202,6 +290,22 @@ Table cleaning_tasks {
   notes text [null]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
+  started_at timestamptz [null, note: 'When the operator moved the task to in_progress.']
+  actual_duration_seconds integer [null, note: 'Seconds between started_at and completed_at; NULL when one of them is unknown.']
+  block cleaning_slot [not null, default: 'morning', note: 'Half-day block the task belongs to: morning or afternoon.']
+  planned_start_time time [null, note: 'Planned start of the task inside its block (08:00-12:00 or 13:00-17:00).']
+  planned_end_time time [null, note: 'Planned end of the task inside its block.']
+  travel_seconds integer [not null, default: 0, note: 'Estimated walking time before this task, in seconds.']
+
+  Checks {
+    `(actual_duration_seconds IS NULL OR actual_duration_seconds >= 0)` [name: 'ck_cleaning_task_duration_non_negative']
+  }
+
+  Indexes {
+    shift_id [name: 'idx_cleaning_tasks_shift_id']
+    dorm_unit_id [name: 'idx_cleaning_tasks_dorm_unit_id']
+    status [name: 'idx_cleaning_tasks_status']
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -220,14 +324,36 @@ Ref: building_supervisors.building_id > buildings.id [delete: cascade]
 
 Ref: stays.dorm_unit_id > dorm_units.id [delete: restrict]
 
+Ref: housekeeper_assignments.residence_id > residences.id [delete: cascade]
+
 Ref: cleaning_requests.dorm_unit_id > dorm_units.id [delete: restrict]
 
 Ref: cleaning_requests.stay_id > stays.id [delete: restrict]
 
 Ref: cleaning_shifts.campus_id > campuses.id [delete: restrict]
 
+Ref: cleaning_shifts.residence_id > residences.id [delete: restrict]
+
 Ref: cleaning_tasks.shift_id > cleaning_shifts.id [delete: cascade]
 
 Ref: cleaning_tasks.dorm_unit_id > dorm_units.id [delete: restrict]
 
 Ref: cleaning_tasks.cleaning_request_id > cleaning_requests.id [delete: set null]
+
+// ---------------------------------------------------------------------------
+// Known DBML-tooling artifact: dbml2sql emits foreign keys as DEFERRABLE;
+// the actual FKs in this schema are NOT DEFERRABLE.
+// Not expressible in DBML:
+// - Function public.set_updated_at() (NEW.updated_at = now()) with BEFORE UPDATE
+//   triggers trg_<table>_updated_at on: buildings, campuses, cleaning_requests,
+//   cleaning_shifts, cleaning_tasks, dorm_units, floors, residences, stays.
+//   (building_supervisors and housekeeper_assignments have no updated_at.)
+// - dorm_units.code derivation: housing_unit_code(floor_id, unit_number) via
+//   BEFORE INSERT OR UPDATE OF floor_id, unit_number, code trigger
+//   trg_dorm_units_set_code; resync triggers trg_floors_resync_unit_codes,
+//   trg_buildings_resync_unit_codes, trg_residences_resync_unit_codes
+//   (AFTER UPDATE, via housing_resync_unit_codes) when a parent code changes.
+// - stays: BEFORE INSERT OR UPDATE OF dorm_unit_id trigger
+//   trg_stays_living_unit_only (see stays Note) and EXCLUDE constraint
+//   ex_student_stay_overlap (see stays Note).
+// ---------------------------------------------------------------------------
