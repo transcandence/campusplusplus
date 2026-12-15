@@ -72,19 +72,6 @@ for coll in "${COLLECTIONS[@]}"; do
     --insecure \
     --delay-request "$DELAY" \
     "${EXTRA_ARGS[@]}"
-
-  # Partner-shifts visibility needs housing housekeeper_assignments rows
-  # (partner_company_id), which no HTTP endpoint writes. Bridge them from
-  # the exported environment after the supervisor assignment step.
-  case "$(basename "$coll")" in
-    07-*)
-      if [ "${E2E_BRIDGE_PARTNER_ASSIGNMENTS:-1}" != "0" ]; then
-        echo "==> bridge partner assignments (housekeeper_assignments)"
-        E2E_ENV_FILE="$WORK_ENV" python3 "$SCRIPT_DIR/bridge-partner-assignments.py" \
-          || echo "bridge failed/skipped (see above) - 08-get-shifts assertions may fail" >&2
-      fi
-      ;;
-  esac
 done
 
 echo "==> all selected collections passed"
