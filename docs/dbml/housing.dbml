@@ -1,6 +1,6 @@
 // Housing Service — campus_housing
 // Derived from services/housing/api/migrations/ (0001_init … 0004_housing_constraints).
-// campus_housing is provisioned by infra/compose/initdb/01-databases.sql and
+// campus_housing is provisioned by infra/compose/initdb/01-databases.sh and
 // migrated by the housing-migrate service in infra/compose/docker-compose.yml.
 // Verify against the live schema with:
 //   docker compose -f infra/compose/docker-compose.yml exec postgres \

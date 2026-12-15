@@ -236,18 +236,6 @@ If you have the original keys in secure escrow, restore them before starting
 the services. Existing access tokens then remain valid. Regenerate keys only
 when the old keys are lost or compromised.
 
-## What this runbook does not cover
-
-- Point-in-time recovery or WAL archiving. The RPO is the daily backup interval.
-- Off-host or immutable backup storage. That is a Tier 2 improvement.
-- Multi-region failover or database replicas.
-- Backing up the Gatus SQLite history. The Gatus configuration is in git and is
-  the important part; historical check data is not required for recovery.
-- Backing up Prometheus or Grafana volumes. Dashboards are provisioned from git;
-  metrics and local Grafana state are outside Tier 1.
-- Secret escrow and rotation. The runbook tells you what happens when keys are
-  regenerated, but it does not provide a vault.
-
 ## Demo verification
 
 A safe end-to-end check on a running stack:
