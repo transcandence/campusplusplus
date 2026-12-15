@@ -198,7 +198,7 @@ infra/
 ├── compose/
 │   ├── docker-compose.yml      # postgres, (nats|kafka|rabbit), redis?, prometheus+grafana, jaeger/otel-collector
 │   ├── .env.example            # DB passwords, ports, image tags
-│   └── initdb/01-databases.sql # CREATE DATABASE identity / housing / transport (one DB per service)
+│   └── initdb/01-databases.sh  # per-service role + database (identity / housing)
 └── observability/              # grafana dashboards, alert rules, otel-collector config (.gitkeep → real files)
 ```
 
