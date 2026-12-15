@@ -2,19 +2,11 @@ package scheduler
 
 import "sort"
 
-// Pair is one morning shift and one afternoon shift worked by the same
-// operator on the same day. Global pairing may pair shifts from two different
-// residences; the only constraint is that both belong to the same campus,
-// which is guaranteed because a plan is built per campus.
 type Pair struct {
 	Morning   *Shift
 	Afternoon *Shift
 }
 
-// PairShifts pairs morning and afternoon shifts across the whole plan. It
-// first pairs shifts of the same residence (slot by slot), then pairs the
-// leftovers across residences. Shifts that cannot be paired are returned as
-// singles, so an odd block count never breaks the plan.
 func PairShifts(shifts []*Shift) (pairs []Pair, singles []*Shift) {
 	byResidence := make(map[int64][2][]*Shift)
 	residenceIDs := make([]int64, 0)
@@ -58,7 +50,6 @@ func PairShifts(shifts []*Shift) (pairs []Pair, singles []*Shift) {
 	return pairs, singles
 }
 
-// sortShiftList orders shifts deterministically for pairing.
 func sortShiftList(shifts []*Shift) {
 	sort.SliceStable(shifts, func(i, j int) bool {
 		if shifts[i].Residence != shifts[j].Residence {

@@ -20,6 +20,10 @@ services:
       - "127.0.0.1:8025:8025"
     profiles: [dev]
     networks: [app_net]
+    environment:
+      # Bulk E2E verify loops need >500 verification mails retained
+      # (default mailbox cap would evict the oldest).
+      MP_MAX_MESSAGES: "10000"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8025/api/v1/messages >/dev/null || exit 1"]
       interval: 5s

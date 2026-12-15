@@ -14,8 +14,8 @@ var (
 		prometheus.CounterOpts{
 			Namespace: "campus",
 			Subsystem: "identity",
-			Name: "http_requests_total",
-			Help: "Total number of HTTP requests handled by the Identity service.",
+			Name:      "http_requests_total",
+			Help:      "Total number of HTTP requests handled by the Identity service.",
 		},
 		[]string{"method", "route", "status"},
 	)
@@ -41,11 +41,11 @@ var (
 	)
 )
 
-func Metrics() gin.HandlerFunc{
+func Metrics() gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		if ctx.Request.URL.Path == "/metrics"{
+		if ctx.Request.URL.Path == "/metrics" {
 			ctx.Next()
-			return 
+			return
 		}
 
 		start := time.Now()

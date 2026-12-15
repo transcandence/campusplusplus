@@ -100,6 +100,48 @@ func (c *Identity) LookupByEmail(ctx context.Context, email string) (*model.Dire
 	}, nil
 }
 
+func (c *Identity) CountHousekeeperOperators(ctx context.Context, campusID int64) (int, error) {
+	if campusID <= 0 {
+		return 0, fmt.Errorf("campus id is required")
+	}
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+
+	resp, err := c.client.CountActiveHousekeeperOperators(ctx, &identityv1.CountActiveHousekeeperOperatorsRequest{CampusId: campusID})
+	if err != nil {
+		switch status.Code(err) {
+		case codes.Unauthenticated, codes.PermissionDenied:
+			return 0, model.ErrDirectoryMisconfigured
+		case codes.Unavailable, codes.DeadlineExceeded:
+			return 0, model.ErrDirectoryUnavailable
+		default:
+			return 0, fmt.Errorf("identity count housekeeper operators: %w", err)
+		}
+	}
+	return int(resp.GetCount()), nil
+}
+
+func (c *Identity) ListHousekeeperSupervisors(ctx context.Context, campusID int64) ([]int64, error) {
+	if campusID <= 0 {
+		return nil, fmt.Errorf("campus id is required")
+	}
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+
+	resp, err := c.client.ListActiveHousekeeperSupervisors(ctx, &identityv1.ListActiveHousekeeperSupervisorsRequest{CampusId: campusID})
+	if err != nil {
+		switch status.Code(err) {
+		case codes.Unauthenticated, codes.PermissionDenied:
+			return nil, model.ErrDirectoryMisconfigured
+		case codes.Unavailable, codes.DeadlineExceeded:
+			return nil, model.ErrDirectoryUnavailable
+		default:
+			return nil, fmt.Errorf("identity list housekeeper supervisors: %w", err)
+		}
+	}
+	return resp.GetUserIds(), nil
+}
+
 func (c *Identity) Gender(ctx context.Context, studentID int64) (string, error) {
 	user, err := c.Lookup(ctx, studentID)
 	if err != nil {

@@ -317,11 +317,19 @@ func (r *CleaningRepository) GetShiftForCampus(
 // SetShiftOperator assigns (operatorID non-nil) or unassigns (nil) the operator
 // of a planned shift. The campus and status are re-checked in the UPDATE so a
 // shift that changed state between the service read and this write is refused.
+// When assigning a partner operator, the operator's partner company is stored
+// on the operator's housekeeper assignment so partner shifts can see them.
 func (r *CleaningRepository) SetShiftOperator(
 	ctx context.Context,
 	shiftID, campusID int64,
-	operatorID *int64,
+	operatorID, partnerCompanyID *int64,
 ) (*model.CleaningShift, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin set cleaning shift %d operator: %w", shiftID, err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
 	const query = `
 		UPDATE cleaning_shifts
 		   SET operator_id = $3
@@ -333,7 +341,7 @@ func (r *CleaningRepository) SetShiftOperator(
 		          status, created_at, updated_at;
 	`
 
-	shift, err := scanShift(r.pool.QueryRow(ctx, query, shiftID, campusID, operatorID))
+	shift, err := scanShift(tx.QueryRow(ctx, query, shiftID, campusID, operatorID))
 	if err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("set cleaning shift %d operator: %w",
@@ -343,7 +351,7 @@ func (r *CleaningRepository) SetShiftOperator(
 		// Distinguish "does not exist on this campus" from "exists but is no
 		// longer planned", the same way RejectRequest does.
 		var status string
-		lookupErr := r.pool.QueryRow(ctx,
+		lookupErr := tx.QueryRow(ctx,
 			`SELECT status::text FROM cleaning_shifts
 			  WHERE id = $1 AND campus_id = $2`,
 			shiftID, campusID,
@@ -355,6 +363,23 @@ func (r *CleaningRepository) SetShiftOperator(
 			return nil, fmt.Errorf("lookup cleaning shift %d: %w", shiftID, lookupErr)
 		}
 		return nil, model.ErrInvalidShiftTransition
+	}
+
+	if operatorID != nil && partnerCompanyID != nil {
+		const upsertAssignment = `
+			INSERT INTO housekeeper_assignments (user_id, residence_id, partner_company_id)
+			VALUES ($1, $2, $3)
+			ON CONFLICT (user_id) DO UPDATE SET
+				residence_id = EXCLUDED.residence_id,
+				partner_company_id = EXCLUDED.partner_company_id;
+		`
+		if _, err := tx.Exec(ctx, upsertAssignment, *operatorID, shift.ResidenceID, *partnerCompanyID); err != nil {
+			return nil, fmt.Errorf("upserting partner assignment for operator %d: %w", *operatorID, err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit set cleaning shift %d operator: %w", shiftID, err)
 	}
 	return shift, nil
 }

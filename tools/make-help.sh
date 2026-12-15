@@ -73,13 +73,11 @@ examples_for() {
 		migrate)
 			printf '%s\n' "make migrate service=identity action=up" "make migrate service=housing action=up" "make migrate service=identity action=down step=1" "make migrate service=identity action=version" ;;
 		seed)
-			printf '%s\n' "make seed service=identity" "make seed service=housing" "make seed service=assignments" ;;
+			printf '%s\n' "make seed service=identity" "make seed service=housing" ;;
 		seed-docker)
 			printf '%s\n' "make seed-docker service=identity" "make seed-docker service=housing" ;;
 		db)
 			printf '%s\n' "make db service=identity" "make db service=housing" "make db action=dbs" "make db service=identity action=tables" "make db service=identity action=describe table=users" "make db service=identity action=query query='SELECT * FROM users LIMIT 10;'" ;;
-		scheduler)
-			printf '%s\n' "make scheduler mode=dry" "make scheduler mode=write SUPERVISOR_ID=123" "make scheduler mode=daemon SUPERVISOR_ID=123" "make scheduler mode=dry CAMPUS=rabat NMAX=10" ;;
 		*)
 			printf '%s\n' "make $1" ;;
 	esac
