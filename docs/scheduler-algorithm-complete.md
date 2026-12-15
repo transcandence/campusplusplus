@@ -1,10 +1,10 @@
 # Algorithme de planification du ménage — référence complète
 
-> **Lecture du code au 2026-12-13.**
+> **Lecture du code au 2026-12-16.**
 > Ce document est autonome : il ne s’appuie sur aucun autre fichier `.md`
 > existant. Il décrit le comportement réellement implémenté dans
-> `services/housing/api`, du modèle de données jusqu’aux tests, et termine par
-> ce qui a été exécuté et ce qui ne l’a pas encore été.
+> `services/housing/api`, du modèle de données jusqu’à la persistance et au
+> déclenchement.
 
 ## Sommaire
 
@@ -22,13 +22,7 @@
 11. Étape 8 — phase 2 de réallocation ciblée
 12. Pairing
 13. Persistance — `WritePlan`
-14. CLI et daemon — `cmd/scheduler`
-15. Mode démo
-16. Tests — inventaire complet
-17. Résultats observés lors des exécutions
-18. Ce qui a été exécuté
-19. Ce qui n’a PAS encore été exécuté
-20. Points de vigilance non couverts par les tests
+14. Déclenchement — `scheduler-job`
 21. Carte des fonctions clés
 22. Glossaire
 
@@ -47,7 +41,8 @@ une date, calcule un plan de ménage pour la journée, puis l’écrit en base.
   après-midi, soit `2N` demi-journées et `N × 480` minutes.
 - **Les zones communes sont obligatoires** : corridor, cuisine, buanderie. Elles
   ne sont jamais rejetées. Si elles ne rentrent pas, le plan est marqué
-  `OverBudget` et `WritePlan` refuse de l’écrire.
+  `OverBudget` et `WritePlan` refuse de l’écrire en renvoyant
+  `ErrPlanInfeasible`.
 - **Les demandes étudiantes sont optionnelles** : elles peuvent être acceptées
   (`scheduled`) ou rejetées (`no_capacity`, `no_shift`, `expired`,
   `stay_ended`).
@@ -55,9 +50,12 @@ une date, calcule un plan de ménage pour la journée, puis l’écrit en base.
   Il prend un `PlanInput` et rend un `Plan`.
 - **La persistance est séparée** : `WritePlan` traduit le `Plan` en lignes
   `cleaning_shifts`, `cleaning_tasks` et met à jour les `cleaning_requests`.
-- **Aucun endpoint HTTP ne déclenche le scheduler** : le déclenchement passe par
-  le binaire `cmd/scheduler` (dry-run, write, close, daemon). C’est un choix de
-  scope, pas un oubli de câblage.
+  Les shifts sont écrits **non assignés** (`operator_id = NULL`) ; l’affectation
+  des opérateurs est faite plus tard par un superviseur.
+- **Le déclenchement est embarqué** : plus de binaire `cmd/scheduler`. Le job
+  tourne dans le processus du serveur housing (`internal/scheduler-job`), activé
+  par `SCHEDULER_ENABLED=true`, et il existe un endpoint HTTP de dev
+  (`POST /housing/dev/run-scheduler`, `ENV=dev` seulement).
 
 Fichiers centraux :
 
@@ -69,14 +67,16 @@ Fichiers centraux :
 | `internal/scheduler/pack.go` | remplissage des shifts d’une résidence |
 | `internal/scheduler/valid.go` | fusion des shifts trop vides, remplissage, équilibrage local |
 | `internal/scheduler/balance.go` | équilibrage global matin/après-midi |
-| `internal/scheduler/pair.go` | appairage matin + après-midi |
+| `internal/scheduler/pair.go` | appairage matin + après-midi (ordre d’insertion) |
 | `internal/scheduler/surplus.go` | phase 2 de réallocation ciblée |
 | `internal/scheduler/travel.go` | modèle de trajet et tri des tâches |
-| `internal/repository/scheduler.go` | lecture des unités et des demandes |
+| `internal/scheduler-job/scheduler_job.go` | boucle quotidienne, retries, catch-up, clôture |
+| `internal/handler/dev_scheduler.go` | endpoint HTTP de dev pour lancer le plan |
+| `internal/repository/scheduler.go` | lecture des unités, des demandes et des campus |
 | `internal/repository/scheduler_write.go` | écriture transactionnelle du plan |
-| `cmd/scheduler/main.go` | CLI, daemon, retries, catch-up, clôture |
 | `internal/repository/cleaning.go` | cycle de vie demande/tâche/shift, 7 jours |
-| `internal/service/cleaning.go` | fenêtre de réservation, dimanche, règles démo |
+| `internal/service/cleaning.go` | fenêtre de réservation, dimanche, offset de date |
+| `internal/client/identity.go` | compte des opérateurs actifs et liste des superviseurs |
 
 ---
 
@@ -190,7 +190,6 @@ type PlanInput struct {
     Residences []ResidenceInput
     Requests   []RequestInput
     NMax       int
-    AllowSunday bool
 }
 ```
 
@@ -219,18 +218,25 @@ type RequestInput struct {
 }
 ```
 
-`NMax` est le nombre d’opérateurs-jours disponibles. Il peut être :
+`NMax` est le nombre d’opérateurs-jours disponibles. Il n’est **pas** calculé
+par le repository : `LoadPlanInput` le laisse à zéro et c’est l’appelant
+(`scheduler-job`) qui le remplit avant d’appeler `BuildPlan`. Deux sources :
 
-- calculé automatiquement : nombre d’opérateurs distincts affectés à au moins
-  une résidence du campus (`CountAssignedOperators`) ;
-- forcé par `--nmax`.
+- le compte des **opérateurs actifs** du campus, remonté par Identity
+  (`Identity.CountHousekeeperOperators` → `CountActiveHousekeeperOperators`) :
+  `role = 'worker'`, `worker_role = 'housekeeper_operator'`,
+  `status = 'active'`, `deleted_at IS NULL`, `campus_id` ;
+- une valeur forcée via le endpoint de dev (`?nmax=`), utilisée uniquement en
+  local pour planifier l’inventaire complet avec peu de vrais opérateurs.
 
-`AllowSunday` lève la règle « dimanche = common only ». Il est destiné au mode
-démo.
+Il n’y a plus de flag `--nmax` ni de `CountAssignedOperators`.
 
 ### 1.5 Lecture des données — `LoadPlanInput`
 
-Le repository fait deux lectures.
+`LoadPlanInput(campusID, date)` fait deux lectures (unités et demandes). À côté,
+`ListCampuses` renvoie `(id, code)` de tous les campus, ordonnés par id ; c’est
+ce qui permet au job de planifier **tous les campus** d’une exécution, et non un
+seul. `NMax` n’est **pas** lu par le repository (voir §1.4).
 
 **1. Les unités du campus**
 
@@ -286,10 +292,10 @@ Conséquences :
 
 ```text
 J-1  20:00–23:59   l’étudiant crée une demande pour J
-J    07:00         le daemon calcule et écrit le plan de J
+J    07:00         le scheduler-job calcule et écrit le plan de J
 J    08:00–12:00   shifts du matin
 J    13:00–17:00   shifts de l’après-midi
-J    19:55         clôture des shifts de J encore ouverts
+J    19:55         clôture des shifts de J encore ouverts (bookingStart − 5 min)
 J+7               l’unité redevient `due`
 ```
 
@@ -303,27 +309,30 @@ J+7               l’unité redevient `due`
 4. calcule `isoYear`, `isoWeek` ;
 5. appelle `CreateFromActiveStay`.
 
-#### Résolution de date — mode normal
+#### Résolution de date
 
-- Si l’heure locale est **strictement avant 20:00** :
-  `ErrOutsideBookingWindow`.
-- Sinon, la cible est **demain**.
-- Si le client fournit une date explicite, elle doit être exactement demain,
-  sinon `ErrNotTomorrow`.
+La fenêtre de réservation et le décalage de date sont **configurables** (voir
+`config.Load`) :
 
-La fenêtre est donc `20:00–23:59` heure locale du campus. Il n’y a pas de cas
-« aujourd’hui » en mode normal.
+- `BOOKING_WINDOW_START` / `BOOKING_WINDOW_END` : défaut `20:00` / `23:59`
+  (inclus), heure locale du campus (`TIMEZONE`, défaut `Africa/Casablanca`).
+- `BOOKING_DATE_OFFSET_DAYS` : défaut `1` (= demain). `0` = réservation pour
+  aujourd’hui (démo), refusé si `ENV=prod`.
 
-#### Résolution de date — mode démo
+`resolveScheduledDate` :
 
-Si `demoBookForToday` est vrai :
+1. calcule `now` en heure locale ;
+2. si `nowMinutes < start` ou `nowMinutes > end` : `ErrOutsideBookingWindow` ;
+3. la cible est `aujourd’hui + offset` (donc **demain** par défaut) ;
+4. si le client fournit une date explicite, elle doit être exactement la cible,
+   sinon `ErrNotTomorrow`.
 
-- la cible est **aujourd’hui** ;
-- la fenêtre `20:00–23:59` est ignorée ;
-- la date explicite fournie par le client est ignorée.
+Il n’y a plus de mode démo par flag `DEMO_*` ni de `WithDemoRules` : seul le
+couple fenêtre/offset configure le calendrier.
 
-Ensuite, si la date cible est un dimanche et que `demoAllowSunday` est faux :
-`ErrSundayNoLiving`.
+Ensuite, si la date cible est un dimanche : `ErrSundayNoLiving`. Cette règle est
+**toujours** appliquée dans le service, sans exception démo (et l’algorithme
+fait de même, voir §4.2).
 
 #### Repository — `CreateFromActiveStay`
 
@@ -337,12 +346,16 @@ Ensuite, si la date cible est un dimanche et que `demoAllowSunday` est faux :
 
 ### 2.3 Cutoff et plan
 
-Le daemon se réveille à **07:00** heure locale :
+Le scheduler-job se réveille à **07:00** heure locale et, pour **chaque campus** :
 
-1. charge l’état du campus pour la date du jour ;
-2. `BuildPlan` ;
-3. `WritePlan` ;
-4. met les demandes acceptées en `scheduled`, les autres en `rejected`.
+1. résout le budget : `Identity.CountHousekeeperOperators(campusID)` ;
+2. résout le superviseur : `Identity.ListHousekeeperSupervisors(campusID)`
+   (premier id actif) ;
+3. charge l’état du campus pour la date du jour (`LoadPlanInput`) ;
+4. `BuildPlan` ;
+5. `WritePlan` ;
+6. les demandes acceptées passent `scheduled`, les autres `rejected` (fait par
+   `WritePlan`, voir §13).
 
 ### 2.4 Exécution
 
@@ -462,8 +475,11 @@ déterministe.
 ### 4.2 Dimanche
 
 ```go
-sunday := input.Date.Weekday() == time.Sunday && !input.AllowSunday
+sunday := input.Date.Weekday() == time.Sunday
 ```
+
+Le dimanche est **toujours** common-only : il n’y a plus de `AllowSunday` dans
+`PlanInput`.
 
 Si `sunday` est vrai :
 
@@ -841,8 +857,9 @@ former des journées complètes), sans casser l’équilibre local d’une rési
 demandent plus de demi-journées que le budget, ou pour lesquelles le pack a dû
 ouvrir un shift supplémentaire.
 
-`WritePlan` refuse tout plan avec `OverBudget` non vide : il vaut mieux ne rien
-écrire qu’un plan qui perd des zones communes.
+`WritePlan` refuse tout plan avec `OverBudget` non vide en renvoyant
+`ErrPlanInfeasible` : il vaut mieux ne rien écrire qu’un plan qui perd des zones
+communes.
 
 ---
 
@@ -919,6 +936,11 @@ Un `Pair` représente une journée complète pour un opérateur : matin + après
 éventuellement dans deux résidences différentes du même campus. Un `single` est
 une demi-journée isolée.
 
+Depuis que les shifts sont écrits **non assignés**, `PairShifts` ne sert plus à
+affecter un opérateur commun aux deux blocs : il ne fait que fixer un ordre
+d’insertion déterministe dans `WritePlan` (les pairs d’abord, puis les singles).
+L’affectation réelle des opérateurs est faite ensuite par un superviseur.
+
 Propriété : le nombre d’opérateurs nécessaires est `len(pairs) + len(singles)`.
 L’algorithme garantit, via la recherche locale et l’équilibrage, que ce nombre
 ne dépasse pas `NMax` quand le plan n’est pas `OverBudget`.
@@ -927,59 +949,53 @@ ne dépasse pas `NMax` quand le plan n’est pas `OverBudget`.
 
 ## 13. Persistance — `WritePlan`
 
-`WritePlan(date, plan, supervisorID)` écrit le plan pour un campus et une date.
+`WritePlan(ctx, date, plan, supervisorID)` écrit le plan pour un campus et une
+date. Le `supervisorID` est passé par l’appelant (`scheduler-job`) : c’est le
+premier id de `Identity.ListHousekeeperSupervisors(campusID)`.
 
 ### 13.1 Refus immédiat
 
-Si `plan.OverBudget` n’est pas vide, retourne une erreur. Aucun shift n’est
-écrit.
+Si `plan.OverBudget` n’est pas vide, `WritePlan` retourne `ErrPlanInfeasible`.
+Aucun shift n’est écrit.
 
 ### 13.2 Transaction et verrou
 
 1. `tx := pool.Begin()` ;
-2. charge `residenceID → campusID` ;
+2. charge `residenceID → campusID` (`loadResidenceCampus`) ;
 3. groupe les shifts par campus ;
 4. pour chaque campus, prend un verrou consultatif PostgreSQL :
    `cleaning-plan:<date>:<campusID>` ;
-5. vérifie s’il existe déjà un shift pour `(date, campus)` :
-   - si oui → erreur « a plan already exists » ;
-6. charge `housekeeper_assignments` : `residenceID → []operatorID`.
+5. vérifie s’il existe déjà un shift pour `(date, campus)` sur l’un des campus
+   concernés :
+   - si oui → retourne `ErrPlanAlreadyExists`.
 
-Le verrou sérialise deux runs concurrents sur le même couple campus/date.
+Le verrou sérialise deux runs concurrents sur le même couple campus/date. Il n’y
+a **plus** de lecture de `housekeeper_assignments` : les shifts sont écrits non
+assignés.
 
-### 13.3 Sélection des opérateurs
+### 13.3 Affectation des opérateurs
 
-Pour chaque campus :
-
-1. `PairShifts` ;
-2. `campusOperatorPool` : union triée et dédupliquée des opérateurs affectés
-   aux résidences qui ont des shifts ;
-3. `pickOperators` :
-   - un opérateur distinct par pair et par single ;
-   - préfère les opérateurs affectés à la résidence du pair (ou aux deux
-     résidences si le pair est inter-résidences) ;
-   - sinon, prend le premier opérateur libre du pool campus ;
-   - si le pool est épuisé → erreur « not enough operators ».
-
-C’est ici que se manifeste un `NMax` supérieur au pool réel : le plan peut être
-calculé par `BuildPlan`, mais `WritePlan` échoue faute d’opérateurs.
+Il n’y a plus de sélection d’opérateurs dans `WritePlan`. Les shifts sont créés
+avec `operator_id = NULL` ; un superviseur les affecte plus tard via
+`AssignShiftOperator` (qui valide le compte dans Identity puis écrit
+`cleaning_shifts.operator_id` et, le cas échéant, la `housekeeper_assignments`
+du partenaire). Le budget `NMax` est donc un plafond de planification : si le
+nombre d’opérateurs actifs est trop petit, `WritePlan` n’échoue pas faute
+d’opérateurs — c’est le plan qui rejette des demandes (`no_capacity`), ou qui
+devient `OverBudget` quand les communes ne rentrent pas.
 
 ### 13.4 Écriture des shifts
 
-Pour chaque pair :
+Pour chaque campus :
 
-- un shift matin ;
-- un shift après-midi ;
-- même `operatorID` pour les deux.
-
-Pour chaque single :
-
-- un shift dans son bloc.
+1. `PairShifts(shifts)` (uniquement pour un ordre d’insertion déterministe) ;
+2. pour chaque `Pair` : un shift `morning` puis un shift `afternoon` ;
+3. pour chaque `single` : un shift dans son bloc.
 
 `insertShift` écrit :
 
 ```text
-operator_id, supervisor_id, campus_id, shift_date,
+operator_id = NULL, supervisor_id, campus_id, shift_date,
 start_time, end_time, status='planned', residence_id, block
 ```
 
@@ -1045,683 +1061,80 @@ Tout est dans une seule transaction. En cas d’erreur, rien n’est écrit.
 ### 13.8 « Idempotence »
 
 Le comportement réel est : **un second `WritePlan` pour le même couple
-campus/date est refusé**. Ce n’est pas une idempotence au sens « rejouer donne
-le même succès », mais un refus explicite. Le test d’intégration
-`TestWritePlanPersistsHalfDayPlan` attend cette erreur.
+campus/date est refusé** avec `ErrPlanAlreadyExists`. Ce n’est pas une
+idempotence au sens « rejouer donne le même succès », mais un refus explicite.
 
-Conséquence opérationnelle : le catch-up du daemon traite ce refus comme une
-erreur transitoire et retente 5 fois. C’est un point de vigilance, pas un bug
-de calcul.
+Conséquence opérationnelle : le scheduler-job classe `ErrPlanAlreadyExists`
+comme **erreur permanente** (`isPermanentPlanError`) et **ne la retente pas** —
+un run en double (redémarrage + catch-up, ou second réplica) est simplement
+loggé « plan already exists, skipping ».
 
 ---
 
-## 14. CLI et daemon — `cmd/scheduler`
+## 14. Déclenchement — `scheduler-job`
 
-### 14.1 Flags
+Il n’y a plus de binaire ni de flags CLI. Le plan est calculé par le processus
+du serveur housing, dans `internal/scheduler-job`, lancé en goroutine si
+`SCHEDULER_ENABLED=true` (`cmd/server/main.go`). La boucle vit jusqu’à
+l’annulation du contexte (arrêt du serveur) ; un panic est récupéré et n’arrête
+que le job, pas l’API.
 
-| Flag | Défaut | Rôle |
+### 14.1 Configuration
+
+| Variable | Défaut | Rôle |
 |---|---|---|
-| `--campus` | `rabat` | code campus |
-| `--date` | vide | date `YYYY-MM-DD` ; en dry-run, vide = demain |
-| `--nmax` | `0` | opérateurs-jours ; `0` = count des affectations |
-| `--supervisor` | `0` | user ID superviseur, requis pour `--write`/`--daemon` |
-| `--tz` | `Africa/Casablanca` | fuseau du daemon et de la date par défaut |
-| `--write` | `false` | calcule et persiste |
-| `--close` | `false` | annule les shifts obsolètes et sort |
-| `--daemon` | `false` | boucle 07:00 + 19:55 |
-| `--verbose` | `false` | affiche tous les shifts et tâches |
-| `--plan-file` | vide | écrit la sortie verbose dans un fichier |
+| `SCHEDULER_ENABLED` | `false` | active la goroutine du job |
+| `TIMEZONE` | `Africa/Casablanca` | fuseau des cutoffs |
+| `BOOKING_WINDOW_START` | `20:00` | base de l’heure de clôture (start − 5 min) |
+| `BOOKING_WINDOW_END` | `23:59` | borne haute de la fenêtre de réservation |
+| `BOOKING_DATE_OFFSET_DAYS` | `1` | offset de la date cible de réservation |
 
-### 14.2 Modes
+### 14.2 Boucle quotidienne (`Run`)
 
-#### Dry-run
+1. **Catch-up plan** : si l’heure est dans `[07:00, 12:00)` (fenêtre
+   `catchUpWindow = 5 h`), lance immédiatement le plan pour la date du jour.
+2. **Catch-up close** : clôture les shifts obsolètes (`through = hier`, ou
+   `aujourd’hui` si l’heure de clôture du jour est déjà passée).
+3. **Boucle** : calcule le prochain cutoff plan (07:00) et le prochain cutoff
+   close (`bookingStart − 5 min`, soit 19:55 par défaut) ; exécute le plus
+   proche des deux ; recommence.
 
-1. résout la date : demain si `--date` est vide ;
-2. `loadInput` ;
-3. `BuildPlan` ;
-4. `printPlan` ou `writePlanFile`.
+### 14.3 Plan d’un campus (`planCampus`)
 
-Aucune écriture en base.
-
-#### Write
-
-`runOnce` :
-
-1. `loadInput` ;
-2. `BuildPlan` ;
-3. `WritePlan` ;
-4. si `--plan-file`, écrit le fichier **après** le commit (le fichier et la base
-   restent cohérents) ;
-5. affiche le résumé.
-
-#### Close
-
-`--close` :
-
-- `through = time.Now().In(loc)` ;
-- `CloseStaleShifts(through)` ;
-- affiche le nombre de shifts/tâches/demandes annulés.
-
-Attention : `--close` manuel utilise **la date du jour**, donc il annule aussi
-les shifts du jour encore ouverts. Le daemon, lui, attend 19:55.
-
-#### Daemon
-
-`daemonLoop` :
-
-1. **Catch-up au démarrage** :
-   - `catchUpCutoff(now)` retourne aujourd’hui 07:00 si
-     `07:00 <= now < 12:00` ;
-   - dans ce cas, `runWithRetry` pour la date du jour ;
-2. **Close catch-up** :
-   - `through = hier` ;
-   - si `now >= 19:55`, `through = aujourd’hui` ;
-   - `closeWithRetry(through)` ;
-3. boucle :
-   - calcule `nextCutoff` (prochain 07:00) et `nextCloseCutoff` (prochain 19:55) ;
-   - exécute le prochain événement ;
-   - plan → `runWithRetry` ;
-   - close → `closeWithRetry` ;
-   - continue jusqu’à annulation du contexte.
-
-`runWithRetry` et `closeWithRetry` :
-
-- **5 tentatives** ;
-- backoff `5s, 10s, 20s, 40s, 60s` (plafonné à 60s).
-
-### 14.3 `loadInput`
-
-1. `CampusIDByCode` ;
-2. `operatorDays = nmax` ;
-3. si `nmax == 0` : `CountAssignedOperators(campusID)` ;
-4. si 0 → erreur explicite ;
+1. budget = `Identity.CountHousekeeperOperators(campusID)` (ou `?nmax=` du dev) ;
+2. `supervisors = Identity.ListHousekeeperSupervisors(campusID)` ;
+3. si budget `<= 0` → erreur permanente « no active housekeeper operators » ;
+4. si aucun superviseur → erreur permanente « no active housekeeper supervisor » ;
 5. `LoadPlanInput(campusID, date)` ;
-6. `input.NMax = operatorDays` ;
-7. `input.AllowSunday = DEMO_ALLOW_SUNDAY` (lu directement dans
-   l’environnement, sans garde `ENV=prod`).
+6. `input.NMax = budget` ;
+7. `plan := scheduler.BuildPlan(input)` ;
+8. `WritePlan(ctx, date, plan, supervisors[0])`.
 
-### 14.4 Affichage
+### 14.4 Retries et erreurs permanentes
 
-`printPlanTo` affiche :
+`planCampusWithRetry` / `closeWithRetry` : **5 tentatives**, backoff exponentiel
+`5s` doublé à chaque essai, plafonné à `60s`.
 
-- date, campus, résidences, demandes, opérateurs-jours ;
-- shifts, acceptés, rejetés ;
-- rejets par raison ;
-- phase 2 (`phase2 moves`, `no_capacity avant → après`, cap atteint) ;
-- zones communes placées / total ;
-- `slot demand` : demande matin / après-midi ;
-- `common by block` : communes matin / après-midi ;
-- `rejected by slot` : rejets par bloc ;
-- `reject rate` : rejets / demandes du bloc ;
-- minutes de tâches et de trajet ;
-- `WARNING` si `OverBudget` ;
-- `shifts by block`, `pairs`, `singles`, `operators` ;
-- shifts par résidence ;
-- en verbose : chaque shift avec ses tâches ordonnées.
+`isPermanentPlanError` arrête les retries dès la première tentative pour :
 
-### 14.5 Compose et daemon
+- `ErrPlanAlreadyExists` (plan déjà écrit) ;
+- `ErrPlanInfeasible` (communes hors budget) ;
+- pas d’opérateurs actifs / pas de superviseur actif ;
+- `model.ErrDirectoryMisconfigured` (auth/token Identity).
 
-Le service compose `housing-scheduler` :
+`ListCampuses` est lui-même retenté (un échec transitoire à 07:00 ne doit pas
+faire perdre la journée de tous les campus).
 
-- utilise la même image que housing ;
-- commande `./scheduler --daemon --write --campus ... --tz ... --supervisor ...` ;
-- est dans le profil `scheduler` ;
-- `SCHEDULER_SUPERVISOR_ID` vaut `0` par défaut, donc le conteneur échoue si la
-  variable n’est pas fournie ;
-- `make up` ne démarre pas ce profil.
+### 14.5 Endpoint de dev
 
-Il n’y a **aucune route HTTP** pour lancer le scheduler. Le déclenchement est
-uniquement CLI/daemon/compose.
+`POST /housing/dev/run-scheduler`, enregistré **seulement si `ENV=dev`** :
 
----
-
-## 15. Mode démo
-
-Le mode démo **ne change pas l’algorithme**. Il ne change que le calendrier.
-
-### 15.1 Configuration housing
-
-`config.Load` :
-
-```text
-DemoMode         = DEMO_MODE (défaut false)
-DemoBookForToday = DEMO_BOOK_FOR_TODAY (défaut DemoMode)
-DemoAllowSunday  = DEMO_ALLOW_SUNDAY (défaut DemoMode)
-```
-
-Garde-fou :
-
-```go
-if Env == "prod" && (DemoMode || DemoBookForToday || DemoAllowSunday) {
-    return error
-}
-```
-
-Ce garde-fou existe **uniquement dans le service housing**. `cmd/scheduler` lit
-`DEMO_ALLOW_SUNDAY` directement, sans vérifier `ENV`.
-
-### 15.2 Service housing
-
-`WithDemoRules(bookForToday, allowSunday)` :
-
-- `demoBookForToday` : cible aujourd’hui, ignore la fenêtre `20:00–23:59` ;
-- `demoAllowSunday` : autorise le living le dimanche.
-
-### 15.3 Scheduler
-
-`AllowSunday` est passé par `loadInput` depuis `DEMO_ALLOW_SUNDAY`.
-
-Quand il est vrai, `newPlanContext` ne traite pas le dimanche comme
-common-only : les demandes living sont packées normalement.
-
-### 15.4 Compose démo
-
-`infra/compose/docker-compose.demo.yml` surcharge **uniquement** le service
-`housing` :
-
-```yaml
-ENV: demo
-DEMO_MODE: "true"
-DEMO_BOOK_FOR_TODAY: "true"
-DEMO_ALLOW_SUNDAY: "true"
-```
-
-Le service `housing-scheduler` n’est pas surchargé.
-
-### 15.5 `tools/demo/demo.sh`
-
-Quatre modes.
-
-#### `seed`
-
-1. `reset_demo` ;
-2. compte les unités éligibles :
-   - `room` ou `apart` ;
-   - sans stay `planned`/`active` ;
-   - sans demande non annulée sur la même année/semaine ISO ;
-3. `N=0` → toutes les unités éligibles ;
-4. sélection :
-   - `spread` : round-robin par résidence ;
-   - `concentrated` : `ORDER BY id LIMIT N` (premières résidences) ;
-   - remet `last_cleaned_at = NULL` sur les unités sélectionnées, pour que la
-     règle des 7 jours ne bloque pas la démo ;
-5. insère un stay `active` par unité, pour des students synthétiques
-   `900000000 + rn`, `end_date = plan_date + 30` ;
-6. insère une demande `pending` par unité, slot réparti selon `SLOT_RATIO`
-   (`student_id % 100 < morningPercent`) ;
-7. lance le vrai scheduler avec `DEMO_ALLOW_SUNDAY=true` par défaut,
-   `--write --supervisor`, `--plan-file <repo>/plan.txt` ;
-8. assigne un shift matin et un shift après-midi au compte worker via l’API ;
-9. affiche un résumé.
-
-#### `reset`
-
-1. supprime les tâches et shifts du plan du jour pour le campus ;
-2. supprime les tâches, demandes et stays des students synthétiques
-   (`900000000..900999999`).
-
-Limite : ne cancelle pas les demandes `scheduled` réelles (par exemple
-`student1`) ; `demo-student` le fait.
-
-#### `student`
-
-1. `reset` ;
-2. annule les demandes `pending`/`scheduled` de `student1` ;
-3. utilise son stay actif, ou en crée un sur une unité libre ;
-4. annule les demandes de la semaine sur cette unité ;
-5. remet `last_cleaned_at = NULL` ;
-6. affiche les étapes du parcours cliquable.
-
-#### `schedule`
-
-1. vérifie qu’aucune demande `scheduled` n’existe pour la date — la requête ne
-   filtre **pas** le campus ;
-2. supprime le plan du jour ;
-3. relance le scheduler ;
-4. assigne le shift contenant la tâche de `student1` au worker ;
-5. assigne le shift le plus chargé de l’autre bloc au worker.
-
-Date par défaut : `TZ=Africa/Casablanca date +%F`.
-
----
-
-## 16. Tests — inventaire complet
-
-### 16.1 Fixtures
-
-- `buildResidence` : résidence synthétique, `floors` étages, un corridor par
-  étage, `unitsPerFloor` living par étage, une cuisine et une buanderie au
-  rez-de-chaussée.
-- `scene` : 3 résidences, 12 opérateurs-jours, une demande par unité living,
-  blocs alternés matin/après-midi.
-- `demandScene` : une résidence, 230 min de communes (6 corridors, 2 cuisines,
-  1 buanderie), 24 chambres toutes demandées l’après-midi, `NMax=3`.
-- `dbSeedResidence` / `dbSeedInput` : layout réel Rabat :
-  - 20 résidences, 5 étages ;
-  - R1–R4 : 8 bâtiments, 4 appartements par étage ;
-  - R5–R8 : 8 bâtiments, 15 chambres par étage ;
-  - R9–R20 : 3 bâtiments, 15 chambres par étage ;
-  - un corridor par étage ;
-  - cuisines aux étages 0, 2, 4 ;
-  - une buanderie par résidence ;
-  - 820 unités communes, 5 740 unités living ;
-  - `NMax=113`.
-
-### 16.2 Tests unitaires du scheduler
-
-| Test | Ce qu’il vérifie |
-|---|---|
-| `TestCommonNeverRejected` | toutes les zones communes sont placées |
-| `TestCapacity` | aucun shift ne dépasse `fill + travel <= 240` |
-| `TestRequestsPartitioned` | accepted + rejected = toutes les demandes ; accepted placée exactement une fois |
-| `TestDeterministic` | deux `BuildPlan` donnent le même plan canonique |
-| `TestCommonWithoutRequests` | les communes sont nettoyées même sans demande |
-| `TestTravelModel` | 0 même étage ; 3 même bâtiment étages 1→4 ; 1 bâtiment adjacent ; 10 plafonné |
-| `TestAllocateAlpha` | exemple 9600/18000/6750 + communes 1730/1730/680, `N=10` → 3/5/2 |
-| `TestScale` | layout réel, 5 740 demandes, 113 opérateurs-jours : capacité, `shifts <= 2N`, pas d’`OverBudget`, communes placées, partition, rejets `no_capacity` |
-| `TestBalancedBlocks` | layout réel sans demande : chaque shift >= 210, écart matin/après-midi <= 1 par résidence, les deux blocs utilisés, communes placées |
-| `TestDemandAwareBlockAllocation` | 24 demandes après-midi + 230 min communes, `N=3` : 1 shift matin / 3 après-midi, les 9 communes vont le matin, 24/24 acceptées |
-| `TestPairShiftsPrefersSameResidence` | paires intra-résidence d’abord, puis inter-résidences |
-| `TestPairShiftsLeavesOddShiftSingle` | un bloc impair devient un single |
-| `TestGlobalPairingBalance` | layout réel sans demande : matin == après-midi, 0 single, `pairs == morning` |
-| `TestRebalanceMovesUnusedOperatorDays` | R1 8 demandes après-midi, R2 40 unités dues sans demande, `N=2` : les 8 sont acceptées grâce à la recherche locale |
-| `TestExplicitRejectReasons` | `stay_ended` / `expired` sont conservés et jamais acceptés |
-| `TestWeeklyCoverage` | 6 jours, toutes les unités dues demandent, état due/nettoyée glissant : seuil couverture >= 92 %, shifts valides >= 95 % |
-| `TestDailyCoverage` | une demande tous les 7 unités + communes : seuil couverture >= 90 %, validité >= 95 % |
-| `TestSundayIsCommonOnly` | dimanche : 0 living accepté, communes toutes placées, rejets `no_shift` |
-| `TestSundayAllowSundayAcceptsLiving` | `AllowSunday=true` : living accepté |
-| `TestMissingOperatorForCommonIsOverBudget` | 3 résidences communes, `N=1` → `OverBudget` |
-| `TestOverBudgetResidence` | 20 cuisines + 2 buanderies = 1000 min, `N=1` → `OverBudget`, plus de shifts que `2N` |
-
-### 16.3 Invariants globaux — `checkPlanInvariants`
-
-Utilisé par les tests compréhensifs. Il vérifie :
-
-1. `accepted + rejected = nombre de demandes` ;
-2. pas de doublon accepté/rejeté ;
-3. une demande acceptée apparaît exactement une fois ;
-4. une demande rejetée n’apparaît nulle part ;
-5. chaque tâche a la bonne unité, le bon bloc, la bonne durée ;
-6. aucun shift vide ;
-7. `Effective() <= 240` ;
-8. communes toutes placées si le plan n’est pas `OverBudget` ;
-9. `shifts <= 2*NMax` ;
-10. `morning <= NMax` et `afternoon <= NMax` ;
-11. `len(pairs) + len(singles) <= NMax` (le plan est staffable) ;
-12. `no_capacity` est un sous-ensemble des rejets avec la bonne raison ;
-13. toute demande rejetée a une raison valide.
-
-### 16.4 Tests compréhensifs
-
-| Test | Contenu |
-|---|---|
-| `TestComprehensiveScenarios` | petits scénarios + layout réel : common only, toutes les demandes, tout matin, tout après-midi, 1 opérateur, 0 opérateur ; invariants + déterminisme |
-| `TestComprehensiveRandomizedWeeks` | 10 seeds par défaut (`SCHEDULER_WEEK_SEEDS`), 6 jours, 90 % des unités dues demandent, ratio matin 20–80 % par résidence, `NMax=113` ; seuils couverture >= 80 %, validité >= 95 % |
-| `TestComprehensiveInfeasibleBudget` | 20 cuisines + 2 buanderies, `N=1` → `OverBudget` et invariants |
-| `TestComprehensiveForeignCampusRequests` | une demande dont l’unité n’est pas dans le plan n’est ni acceptée, ni rejetée, ni annotée |
-| `BenchmarkBuildPlanRealSeed` | benchmark sur le layout réel |
-
-### 16.5 Tests de la phase 2
-
-| Test | Contenu |
-|---|---|
-| `TestReallocateSurplusMovesHalfDayFromIdleResidence` | R1 10 appartements matin, R2 10 chambres sans demande, `N=6`, allocation 1/1 + 2/2 : la phase déplace un matin de R2 vers R1, augmente les acceptés, conserve la somme |
-| `TestBuildPlanSkipsSurplusPhaseWhenNothingIsRejected` | une commune, `N=1` : `NoCapacityBefore=0`, `Phase2Moves=0` |
-
-### 16.6 Tests CLI
-
-| Test | Contenu |
-|---|---|
-| `TestPrintPlanToIncludesDetailedShiftsWhenVerbose` | le mode verbose affiche les shifts et les tâches |
-| `TestPrintPlanToOmitsDetailedShiftsWhenNotVerbose` | le mode normal ne les affiche pas |
-| `TestWritePlanFile` | écriture du fichier plan |
-| `TestPrintPlanToIncludesCommonBlockRatios` | ratios communes matin/après-midi |
-| `TestPrintPlanToIncludesRejectedBlockRatios` | ratios de rejet par bloc |
-| `TestPrintPlanToIncludesPairingBreakdown` | pairs/singles/operators |
-| `TestNextCutoff` | prochain 07:00 (avant, exactement, après, tard) |
-| `TestNextCloseCutoff` | prochain 19:55 |
-| `TestCatchUpCutoff` | fenêtre 07:00–12:00 |
-
-### 16.7 Tests repository — unitaires
-
-| Test | Contenu |
-|---|---|
-| `TestPickOperatorsPrefersResidenceThenCampus` | priorité résidence, puis pool campus, puis single |
-| `TestPickOperatorsFailsWhenCampusPoolIsShort` | erreur si le pool est trop petit |
-
-### 16.8 Tests repository — intégration DB
-
-Ces tests sont **skippés** si `TEST_DATABASE_URL` n’est pas défini.
-
-| Test | Contenu |
-|---|---|
-| `TestCompleteTaskClosesCleaningAndStampsUnit` | start → complete : tâche `done`, demande `completed`, shift `completed`, `last_cleaned_at` estampillé, nouvelle demande refusée pour 7 jours |
-| `TestSupervisorViewsAndSkip` | listes superviseur (demandes, shifts, affectations), localisation dénormalisée de la tâche, start → `in_progress`, skip → tâche `skipped`, demande `cancelled`, shift `cancelled`, suppression d’affectation |
-| `TestWritePlanPersistsHalfDayPlan` | plan → shifts + tâches, planned start/end, travel, demande `scheduled`, second `WritePlan` refusé |
-| `TestLoadPlanInputKeepsOtherCampusesPending` | un run campus A ne touche pas les demandes `pending` du campus B |
-| `TestCloseStaleShifts` | shifts obsolètes annulés, tâches `skipped`, demandes `cancelled`, shifts `completed` intacts |
-
-### 16.9 Tests service et stays
-
-| Test | Contenu |
-|---|---|
-| `TestResolveScheduledDateBookingWindow` | 19:59 refusé, 20:00–23:59 accepté, cible demain |
-| `TestResolveScheduledDateExplicitDate` | date explicite = demain, sinon refus |
-| `TestCreateCleaningRequestUsesTomorrowInWindow` | création dans la fenêtre → demain |
-| `TestCreateCleaningRequestRejectsOutsideWindowBeforeRepo` | refus avant d’appeler le repository |
-| `TestCreateCleaningRequestRejectsSunday` | dimanche production → `ErrSundayNoLiving` |
-| `TestCreateCleaningRequestDemoBooksToday` | démo → aujourd’hui |
-| `TestCreateCleaningRequestDemoAllowsSunday` | démo → dimanche autorisé |
-| `TestTodayUsesServiceTimezoneAndDateOnly` | date locale sans heure |
-| `TestValidateCheckInWindow` | fenêtre de check-in |
-| `TestValidateCheckOutWindow` | fenêtre de check-out |
-| `TestValidateCreateRequiresStrictlyIncreasingDates` | `end_date > start_date` |
-
----
-
-## 17. Résultats observés lors des exécutions
-
-Les valeurs suivantes viennent d’exécutions réelles du 2026-12-13.
-
-### 17.1 `TestScale`
-
-```text
-scale: 5740 requests, 226 shifts, 840 accepted,
-       4900 rejected (4900 no_capacity), 59.7 ms
-```
-
-Interprétation : **toutes** les unités living demandent le même jour. C’est un
-stress de capacité, pas une journée réaliste. La capacité disponible
-(`113 × 480 = 54 240 min`) ne peut pas couvrir les ~191 400 minutes de living
-plus ~22 000 minutes de communes. Les 4 900 rejets `no_capacity` sont donc
-attendus.
-
-### 17.2 `TestWeeklyCoverage`
-
-```text
-weekly: 5443/5740 living accepted (94.8% coverage),
-        1355 valid shifts (99.9%)
-```
-
-Six jours, toutes les unités dues demandent, l’état `due` est remis à `false`
-après acceptation : les unités non acceptées peuvent redemander les jours
-suivants.
-
-### 17.3 `TestDailyCoverage`
-
-```text
-daily: 820 requests, 781 accepted, 39 rejected (95.2% coverage),
-       215 shifts, 215 valid (100.0%), 820 common,
-       reasons=map[no_capacity:26 no_shift:13]
-```
-
-### 17.4 Semaines aléatoires — 3 seeds exécutés
-
-```text
-seed=1 coverage=94.2% valid=99.9% accepted=5407/5740 shifts=1356
-seed=2 coverage=94.0% valid=100.0% accepted=5397/5740 shifts=1356
-seed=3 coverage=94.2% valid=100.0% accepted=5405/5740 shifts=1356
-```
-
-Le test par défaut utilise 10 seeds ; `SCHEDULER_WEEK_SEEDS=30` permet de
-monter à 30.
-
----
-
-## 18. Ce qui a été exécuté
-
-### 18.1 Tests Go — tous les modules
-
-Commande :
-
-```bash
-make test target=go
-```
-
-Résultat : **succès** pour :
-
-- `api-gateway` ;
-- `platform/go` ;
-- `services/identity/api` ;
-- `services/housing/api`.
-
-### 18.2 Housing — tests unitaires
-
-Commandes :
-
-```bash
-cd services/housing/api
-go test ./... -count=1
-go vet ./...
-```
-
-Résultat :
-
-- `internal/scheduler` : **ok**, ~10,9 s ;
-- `cmd/scheduler` : **ok** ;
-- `internal/repository` : **ok** (mais les tests d’intégration sont skippés,
-  voir §19) ;
-- `internal/service` : **ok** ;
-- `go vet` : **aucun problème**.
-
-### 18.3 Tests ciblés avec logs
-
-Commandes :
-
-```bash
-go test ./internal/scheduler \
-  -run 'TestScale|TestDailyCoverage|TestWeeklyCoverage' -v -count=1
-
-SCHEDULER_WEEK_SEEDS=3 go test ./internal/scheduler \
-  -run TestComprehensiveRandomizedWeeks -v -count=1
-```
-
-Résultats : voir §17.
-
----
-
-## 19. Ce qui n’a PAS encore été exécuté
-
-Cette section est volontairement explicite : elle liste ce qui reste à valider,
-pour que personne ne suppose que c’est déjà couvert.
-
-### 19.1 Tests d’intégration base de données
-
-**Non exécutés** car `TEST_DATABASE_URL` n’est pas défini. Le helper
-`integrationPool` fait `t.Skip("TEST_DATABASE_URL is not set")`.
-
-Tests concernés :
-
-- `TestCompleteTaskClosesCleaningAndStampsUnit` ;
-- `TestSupervisorViewsAndSkip` ;
-- `TestWritePlanPersistsHalfDayPlan` ;
-- `TestLoadPlanInputKeepsOtherCampusesPending` ;
-- `TestCloseStaleShifts`.
-
-Pour les lancer :
-
-```bash
-cd services/housing/api
-TEST_DATABASE_URL='postgres://campus:123456@localhost:5432/campus_housing?sslmode=disable' \
-  go test ./... -count=1 -v
-```
-
-Prérequis : PostgreSQL démarré, migrations housing appliquées.
-
-### 19.2 Test spécifique 7 jours
-
-**Non exécuté** dans cette session.
-
-```bash
-make test-7day
-```
-
-Ce test prouve :
-
-- tâche `done` ;
-- demande `completed` ;
-- `dorm_units.last_cleaned_at` estampillé ;
-- nouvelle demande refusée avec `ErrUnitCleanedRecently`.
-
-### 19.3 E2E HTTP
-
-**Non exécuté** dans cette session.
-
-```bash
-make up
-make e2e-housing
-```
-
-Le script `tools/e2e/cleaning.sh` :
-
-- crée un campus/résidence jetable ;
-- teste la fenêtre de réservation ;
-- insère des demandes ;
-- lance le vrai binaire scheduler ;
-- vérifie `scheduled`, puis `completed` après start/complete ;
-- nettoie.
-
-Il doit être lancé en **calendrier production** (`make up`), pas après
-`make demo-up`.
-
-### 19.4 Stress test 30 seeds
-
-**Non exécuté** : seulement 3 seeds ont été lancés ici.
-
-```bash
-cd services/housing/api
-SCHEDULER_WEEK_SEEDS=30 go test ./internal/scheduler \
-  -run TestComprehensiveRandomizedWeeks -v -count=1
-```
-
-### 19.5 Détecteur de data races
-
-**Non exécuté**.
-
-```bash
-cd services/housing/api
-go test -race ./internal/scheduler -count=1
-```
-
-### 19.6 Frontend — typecheck
-
-**Non exécuté** : l’environnement local utilise Node.js `v20.20.2`, alors que
-le repo demande Node `>=24` et que pnpm `11.28.8` exige au moins Node
-`v22.13`. La commande a échoué au démarrage de pnpm avec :
-
-```text
-ERR_UNKNOWN_BUILTIN_MODULE: No such built-in module: node:sqlite
-```
-
-Ce n’est pas un échec du code frontend : c’est un problème d’environnement.
-À relancer avec un Node conforme :
-
-```bash
-pnpm --filter ./frontend exec tsc --noEmit -p tsconfig.json
-```
-
-### 19.7 Tests TypeScript
-
-**Non exécutés**.
-
-```bash
-pnpm --recursive test
-```
-
-### 19.8 Lint
-
-**Non exécuté**.
-
-```bash
-make lint
-```
-
-### 19.9 Vérification de la génération OpenAPI
-
-**Non exécutée** : `make gen ... check=1` régénère les fichiers puis fait un
-`git diff --exit-code`. Comme elle peut modifier le worktree, elle n’a pas été
-lancée ici.
-
-```bash
-make gen target=go check=1 service=housing
-make gen target=ts check=1 service=housing
-```
-
-À exécuter si on veut prouver que `generated.go` et `generated/housing.ts` sont
-bien à jour par rapport à `openapi.yaml`.
-
-### 19.10 Démo live
-
-**Non exécutés** :
-
-- `make demo-up` ;
-- `N=20 make demo` ;
-- `make demo-student` ;
-- `make demo-schedule` ;
-- parcours UI `/cleaning/request` et `/housekeeper` ;
-- `make demo-reset`.
-
-Ces commandes modifient la base et nécessitent la stack Docker.
-
-### 19.11 Référence Python
-
-**Non exécuté** :
-
-```bash
-python3 tools/algo2_test.py
-```
-
-C’est un harness séparé, avec un générateur de demande différent ; il ne fait
-pas partie des tests Go.
-
-### 19.12 CI
-
-**Inexistante** : `.github/workflows` ne contient qu’un `.gitkeep`. Aucun test
-n’est lancé automatiquement sur une PR.
-
----
-
-## 20. Points de vigilance non couverts par les tests
-
-Ces points sont issus de la lecture du code. Ils ne sont pas tous des bugs de
-calcul, mais ils ne sont pas couverts par la suite actuelle.
-
-1. **`cmd/scheduler` et `DEMO_ALLOW_SUNDAY`** : la variable est lue sans garde
-   `ENV=prod`. Le service housing a ce garde, pas le binaire scheduler.
-2. **Catch-up et plan déjà existant** : `WritePlan` refuse un second plan ;
-   `runWithRetry` traite ce refus comme une erreur transitoire et retente
-   5 fois. Le comportement est sûr mais bruyant.
-3. **`demo.sh reset`** : ne cancelle pas les demandes `scheduled` réelles
-   (`student1`). `demo-student` le fait, `demo-reset` non.
-4. **`demo.sh schedule`** : la vérification « demandes déjà `scheduled` » ne
-   filtre pas le campus.
-5. **`--nmax` > pool réel** : `BuildPlan` peut produire un plan que
-   `WritePlan` refusera faute d’opérateurs. Il n’y a pas de validation en
-   amont.
-6. **`NMax <= 0` avec des communes** : le early-return rejette toutes les
-   demandes sans marquer `OverBudget`, donc les zones communes ne sont pas
-   signalées. Ce cas est difficilement atteignable via la CLI, mais il existe
-   dans le code.
-7. **Phase 2 locale** : elle s’arrête au premier receiver non améliorable sans
-   essayer le suivant. C’est un optimum local.
-8. **Métriques phase 2** : `NoCapacityBefore`, `Phase2Moves`,
-   `Phase2CapReached` ne sont pas persistés en base ; ils n’existent que dans
-   l’objet `Plan` et dans `plan.txt`.
-9. **Absences** : `NMax` est le nombre d’opérateurs affectés, pas le nombre
-   réellement présents.
-10. **Fairness par opérateur** : alpha assure la fairness inter-jours et
-    inter-résidences ; la variance de charge entre opérateurs n’est pas
-    optimisée.
-11. **Trajet** : heuristique `1 min/bâtiment + 1 min/étage`, plafonnée à 10,
-    pas de TSP. Les codes bâtiment doivent être des lettres pour que l’écart
-    de bâtiment soit significatif.
-12. **Common all-or-nothing** : si les communes ne rentrent pas, `OverBudget`
-    et refus du plan ; pas de report partiel.
-13. **Pas d’endpoint HTTP** : le scheduler n’est déclenchable que par CLI,
-    daemon ou compose. Ce n’est pas un bug de câblage ; c’est le scope
-    implémenté.
-
----
+- auth Bearer requise ; rôle `worker` + (`housekeeper_supervisor` ou
+  `housing_manager`), statut vérifié dans Identity ;
+- paramètres optionnels : `?date=YYYY-MM-DD` (défaut : demain, en heure locale)
+  et `?nmax=` (1..10000) qui remplace le budget Identity pour tous les campus ;
+- appelle `PlanAllCampusesWithBudget` et renvoie un résultat par campus
+  (`planned`, `already_exists`, ou `failed` avec l’erreur).
 
 ## 21. Carte des fonctions clés
 
@@ -1747,14 +1160,19 @@ calcul, mais ils ne sont pas couverts par la suite actuelle.
 | `TravelMinutes` / `sortTasks` | `travel.go` | trajet et ordre des tâches |
 | `AllocateAlpha` | `allocate.go` | alpha + plus grands restes |
 | `LoadPlanInput` | `repository/scheduler.go` | lecture des unités/demandes |
-| `WritePlan` | `repository/scheduler_write.go` | persistance transactionnelle |
-| `pickOperators` | `repository/scheduler_write.go` | affectation des opérateurs |
+| `ListCampuses` | `repository/scheduler.go` | liste des campus (id, code) |
+| `WritePlan` | `repository/scheduler_write.go` | persistance transactionnelle (shifts non assignés) |
+| `insertShift` / `insertTasks` | `repository/scheduler_write.go` | écriture shifts/tâches |
 | `CreateFromActiveStay` | `repository/cleaning.go` | création de demande + 7 jours |
 | `StartTask` / `CompleteTask` / `SkipTask` | `repository/cleaning.go` | exécution |
 | `CloseStaleShifts` | `repository/cleaning.go` | clôture des shifts obsolètes |
-| `resolveScheduledDate` | `service/cleaning.go` | fenêtre de réservation |
-| `daemonLoop` | `cmd/scheduler/main.go` | 07:00 / 19:55 / catch-up |
-| `printPlanTo` | `cmd/scheduler/main.go` | sortie humaine et `plan.txt` |
+| `SetShiftOperator` | `repository/cleaning.go` | affectation/désaffectation d’un shift |
+| `resolveScheduledDate` | `service/cleaning.go` | fenêtre de réservation + offset |
+| `Run` / `planCampus` | `scheduler-job/scheduler_job.go` | boucle quotidienne 07:00 / close, retries |
+| `PlanAllCampusesWithBudget` | `scheduler-job/scheduler_job.go` | plan de tous les campus (dev endpoint) |
+| `DevRunSchedulerHandler` | `handler/dev_scheduler.go` | `POST /housing/dev/run-scheduler` |
+| `CountHousekeeperOperators` | `client/identity.go` | budget opérateurs actifs |
+| `ListHousekeeperSupervisors` | `client/identity.go` | liste des superviseurs actifs |
 
 ---
 
