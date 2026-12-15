@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/transcandence/campusplusplus/services/identity/api/internal/partneradmin"
 )
 
@@ -72,6 +73,10 @@ func runCreate(ctx context.Context, args []string, stdout, stderr io.Writer) err
 		VALUES ($1, $2)
 		RETURNING id`, *name, campusID).Scan(&companyID)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "partner_companies_name_key" {
+			return fmt.Errorf("company %q already exists", *name)
+		}
 		return fmt.Errorf("creating company: %w", err)
 	}
 

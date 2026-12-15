@@ -19,7 +19,15 @@ const (
 	headerPartnerCompany = "X-Partner-Company-Id"
 	headerPartnerCampus  = "X-Partner-Campus-Id"
 	headerPartnerKey     = "X-Partner-Key-Id"
+
+	partnerAuthChallenge = `ApiKey realm="campus-partner"`
 )
+
+// partnerUnauthorized writes the partner contract's 401 with its ApiKey challenge.
+func partnerUnauthorized(w http.ResponseWriter, r *http.Request, code, detail string) {
+	w.Header().Set("WWW-Authenticate", partnerAuthChallenge)
+	problem.Respond(w, r, http.StatusUnauthorized, code, detail)
+}
 
 // PartnerDeps wires the state PartnerAuth needs. Each field is supplied once
 // at startup and shared across requests.
@@ -82,13 +90,13 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 
 		if rawKey == "" {
 			partnerAuthTotal.WithLabelValues("missing").Inc()
-			problem.Respond(w, r, http.StatusUnauthorized, "missing_api_key", "Missing X-API-Key header.")
+			partnerUnauthorized(w, r, "missing_api_key", "Missing X-API-Key header.")
 			return
 		}
 
 		if deps.KeyMaxLen > 0 && len(rawKey) > deps.KeyMaxLen {
 			partnerAuthTotal.WithLabelValues("invalid").Inc()
-			problem.Respond(w, r, http.StatusUnauthorized, "invalid_api_key", "The partner API key is invalid or has been revoked.")
+			partnerUnauthorized(w, r, "invalid_api_key", "The partner API key is invalid or has been revoked.")
 			return
 		}
 
@@ -112,7 +120,7 @@ func PartnerAuth(deps PartnerDeps, next http.Handler) http.Handler {
 		info, ok := deps.Keys.Lookup(partnerkeys.HashKey(rawKey))
 		if !ok {
 			partnerAuthTotal.WithLabelValues("invalid").Inc()
-			problem.Respond(w, r, http.StatusUnauthorized, "invalid_api_key", "The partner API key is invalid or has been revoked.")
+			partnerUnauthorized(w, r, "invalid_api_key", "The partner API key is invalid or has been revoked.")
 			return
 		}
 

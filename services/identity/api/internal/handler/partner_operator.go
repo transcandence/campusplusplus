@@ -37,11 +37,21 @@ func partnerFrom(c *gin.Context) (model.PartnerContext, bool) {
 	return model.PartnerContext{CompanyID: company, CampusID: campus, KeyID: key}, true
 }
 
+// partnerAuthChallenge is the challenge the public partner contract documents.
+const partnerAuthChallenge = `ApiKey realm="campus-partner"`
+
+// respondPartnerUnauthorized answers a partner request that reached the handler
+// without the gateway's tenant headers, using the partner API challenge.
+func respondPartnerUnauthorized(c *gin.Context) {
+	c.Header("WWW-Authenticate", partnerAuthChallenge)
+	respondProblem(c, http.StatusUnauthorized, model.ErrCodeUnauthorized, "Missing partner tenant.")
+}
+
 // OnboardPartnerOperator handles POST /api/v1/partner/operators.
 func (h *PartnerHandler) OnboardPartnerOperator(c *gin.Context) {
 	tenant, ok := partnerFrom(c)
 	if !ok {
-		respondProblem(c, http.StatusUnauthorized, model.ErrCodeUnauthorized, "Missing partner tenant.")
+		respondPartnerUnauthorized(c)
 		return
 	}
 
@@ -78,7 +88,7 @@ func (h *PartnerHandler) OnboardPartnerOperator(c *gin.Context) {
 func (h *PartnerHandler) ListPartnerOperators(c *gin.Context) {
 	tenant, ok := partnerFrom(c)
 	if !ok {
-		respondProblem(c, http.StatusUnauthorized, model.ErrCodeUnauthorized, "Missing partner tenant.")
+		respondPartnerUnauthorized(c)
 		return
 	}
 
@@ -100,7 +110,7 @@ func (h *PartnerHandler) ListPartnerOperators(c *gin.Context) {
 func (h *PartnerHandler) UpdatePartnerOperator(c *gin.Context, operatorId int64) {
 	tenant, ok := partnerFrom(c)
 	if !ok {
-		respondProblem(c, http.StatusUnauthorized, model.ErrCodeUnauthorized, "Missing partner tenant.")
+		respondPartnerUnauthorized(c)
 		return
 	}
 
@@ -134,7 +144,7 @@ func (h *PartnerHandler) UpdatePartnerOperator(c *gin.Context, operatorId int64)
 func (h *PartnerHandler) OffboardPartnerOperator(c *gin.Context, operatorId int64) {
 	tenant, ok := partnerFrom(c)
 	if !ok {
-		respondProblem(c, http.StatusUnauthorized, model.ErrCodeUnauthorized, "Missing partner tenant.")
+		respondPartnerUnauthorized(c)
 		return
 	}
 
