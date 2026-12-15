@@ -1,18 +1,5 @@
 package scheduler
 
-// reallocateSurplus is the targeted repair phase that runs only when the
-// initial plan still rejected requests for lack of capacity. It moves one
-// half-day at a time from a residence that has no rejected request and spare
-// half-days to a residence that still has rejected requests.
-//
-// It preserves the alpha allocation and only consumes real surplus: a donor
-// must keep enough half-days for its mandatory common areas, and it must not
-// lose one of its own accepted requests. The move is kept only when it
-// increases the number of accepted living requests (or, at equal accepted,
-// reduces under-filled shifts).
-//
-// maxMoves is a safety bound. The function returns the number of applied moves
-// and whether the bound was reached.
 func (c *planContext) reallocateSurplus(
 	morning, afternoon map[int64]int,
 	maxMoves int,
@@ -129,9 +116,6 @@ func (c *planContext) reallocateSurplus(
 	return moves, true
 }
 
-// rejectedCounts estimates, per residence, how many living requests the current
-// allocation cannot place. It uses the same packing/evaluation as the local
-// search, so a residence with a rejected request is never a donor.
 func (c *planContext) rejectedCounts(morning, afternoon map[int64]int) map[int64]int {
 	out := make(map[int64]int, len(c.resIDs))
 	for _, id := range c.resIDs {

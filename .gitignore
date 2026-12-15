@@ -34,6 +34,10 @@ docs/*.html
 go.work.sum
 platform/go/tests/
 
+# Filled-in local copy of the E2E simulation environment (secrets) — the
+# tracked skeleton is infra/postman/campus.e2e.postman_environment.json
+infra/postman/campus.e2e.local.postman_environment.json
+
 # Nix + direnv
 .direnv/
 .pnpm-store/

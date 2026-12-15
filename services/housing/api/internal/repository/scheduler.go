@@ -8,7 +8,11 @@ import (
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/scheduler"
 )
 
-// CampusIDByCode resolves a campus code (e.g. "rabat") to its id.
+type CampusRef struct {
+	ID   int64
+	Code string
+}
+
 func (r *CleaningRepository) CampusIDByCode(ctx context.Context, code string) (int64, error) {
 	const query = `SELECT id FROM campuses WHERE code = $1`
 
@@ -19,26 +23,24 @@ func (r *CleaningRepository) CampusIDByCode(ctx context.Context, code string) (i
 	return id, nil
 }
 
-// CountAssignedOperators returns how many distinct housekeeper operators are
-// assigned to at least one residence of the campus. It is the default operator
-// budget (N) of the scheduler; absences are not modelled yet.
-func (r *CleaningRepository) CountAssignedOperators(ctx context.Context, campusID int64) (int, error) {
-	const query = `
-		SELECT count(DISTINCT ha.user_id)
-		FROM housekeeper_assignments ha
-		JOIN residences res ON res.id = ha.residence_id
-		WHERE res.campus_id = $1
-	`
-	var count int
-	if err := r.pool.QueryRow(ctx, query, campusID).Scan(&count); err != nil {
-		return 0, fmt.Errorf("count assigned operators: %w", err)
+func (r *CleaningRepository) ListCampuses(ctx context.Context) ([]CampusRef, error) {
+	rows, err := r.pool.Query(ctx, `SELECT id, code FROM campuses ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("list campuses: %w", err)
 	}
-	return count, nil
+	defer rows.Close()
+
+	out := make([]CampusRef, 0)
+	for rows.Next() {
+		var c CampusRef
+		if err := rows.Scan(&c.ID, &c.Code); err != nil {
+			return nil, fmt.Errorf("scan campus: %w", err)
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }
 
-// LoadPlanInput reads everything the scheduler needs for one campus and day:
-// the spatial units (with their 7-day due flag) and the pending requests.
-// NMax is left to the caller (it is configuration, not database state).
 func (r *CleaningRepository) LoadPlanInput(
 	ctx context.Context,
 	campusID int64,

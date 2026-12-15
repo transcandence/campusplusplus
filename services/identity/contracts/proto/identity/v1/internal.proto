@@ -7,6 +7,8 @@ option go_package = "github.com/transcandence/campusplusplus/platform/go/gen/ide
 service InternalIdentityService {
   rpc GetUser(GetUserRequest) returns (GetUserResponse);
   rpc LookupUserByEmail(LookupUserByEmailRequest) returns (LookupUserByEmailResponse);
+  rpc CountActiveHousekeeperOperators(CountActiveHousekeeperOperatorsRequest) returns (CountActiveHousekeeperOperatorsResponse);
+  rpc ListActiveHousekeeperSupervisors(ListActiveHousekeeperSupervisorsRequest) returns (ListActiveHousekeeperSupervisorsResponse);
 }
 
 message GetUserRequest {
@@ -38,4 +40,20 @@ message LookupUserByEmailResponse {
   string status      = 7;
   string gender      = 8;
   string worker_role = 9;
+}
+
+message CountActiveHousekeeperOperatorsRequest {
+  int64 campus_id = 1;
+}
+
+message CountActiveHousekeeperOperatorsResponse {
+  int64 count = 1;
+}
+
+message ListActiveHousekeeperSupervisorsRequest {
+  int64 campus_id = 1;
+}
+
+message ListActiveHousekeeperSupervisorsResponse {
+  repeated int64 user_ids = 1;
 }

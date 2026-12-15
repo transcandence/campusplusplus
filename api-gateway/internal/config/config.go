@@ -26,7 +26,6 @@ type Config struct {
 	IdentityURL      string
 	InternalApiToken string
 
-	// Partner surface tuning.
 	PartnerRateLimitPerMin    int
 	PartnerKeyMaxLen          int
 	PartnerKeysetRefresh      time.Duration

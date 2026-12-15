@@ -1,0 +1,186 @@
+{
+  "info": {
+    "_postman_id": "77777777-8888-4999-8aaa-bbbbbbbbbbbb",
+    "name": "Campus E2E Simulation \u2014 06 Scheduler",
+    "description": "Step 6 of the E2E simulation: refresh the supervisor token and run the housing scheduler for e2ePlanDate via POST /housing/dev/run-scheduler?date=&nmax= (ENV=dev only), writing unassigned planned shifts + tasks and moving bookings to scheduled/rejected. cfgNmax default 113 (validated in the demo: 400 caused no_shift rejections of living requests through valid-day merging). Run after 05-requests in the same Newman invocation.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 \u00b7 Refresh supervisor token",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/identity/auth/refresh",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "auth",
+            "refresh"
+          ]
+        },
+        "description": "Rotates the housekeeper-supervisor session from 01-auth (10-minute access TTL). The dev scheduler endpoint accepts supervisor or housing-manager tokens; supervisor is used here.",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cookie",
+            "value": "refresh_token={{supervisorRefreshToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refreshToken\": \"{{supervisorRefreshToken}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const sc = pm.response.headers.get('Set-Cookie') || '';",
+              "const cm = sc.match(/refresh_token=([^;]+)/);",
+              "pm.test(\"status 200 (run 01-auth first in the same invocation)\", () => pm.response.to.have.status(200));",
+              "pm.test(\"refresh cookie present\", () => pm.expect(cm ? cm[1].length : 0).to.be.greaterThan(20));",
+              "if (pm.response.code === 200) {",
+              "  pm.environment.set(\"supervisorAccessToken\", pm.response.json().accessToken);",
+              "  pm.environment.set(\"supervisorRefreshToken\", cm[1]);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 \u00b7 Run scheduler (dev endpoint)",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/housing/dev/run-scheduler?date={{e2ePlanDate}}&nmax={{cfgNmax}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "housing",
+            "dev",
+            "run-scheduler"
+          ],
+          "query": [
+            {
+              "key": "date",
+              "value": "{{e2ePlanDate}}"
+            },
+            {
+              "key": "nmax",
+              "value": "{{cfgNmax}}"
+            }
+          ]
+        },
+        "description": "Runs the daily plan for e2ePlanDate on every campus (ENV=dev only). nmax=cfgNmax (default 113, the demo-validated budget; 400 was observed to reject living requests as no_shift via valid-day merging). Writes shifts UNASSIGNED. Other campuses may report failed (no supervisor/staff there) \u2014 only the rabat row is asserted. A second run for the same date returns already_exists.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{supervisorAccessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test(\"response echoes planDate\", () => pm.expect(body.date).to.eql(pm.environment.get(\"e2ePlanDate\")));",
+              "const campusCode = pm.environment.get(\"campusCode\") || \"rabat\";",
+              "const row = (body.campuses || []).find(c => c.code === campusCode);",
+              "pm.test(\"campus row present for \" + campusCode, () => pm.expect(row).to.not.eql(undefined));",
+              "if (row) {",
+              "  pm.test(\"campus status planned\", () => pm.expect(row.status).to.eql(\"planned\"));",
+              "  pm.test(\"shifts and tasks > 0\", () => {",
+              "    pm.expect(row.shifts).to.be.above(0);",
+              "    pm.expect(row.tasks).to.be.above(0);",
+              "  });",
+              "  const stats = JSON.parse(pm.environment.get(\"bookingStats\") || \"{}\");",
+              "  const attempted = stats.attempted || 0;",
+              "  pm.test(\"scheduled+rejected covers this run's bookings (attempted=\" + attempted + \", rejections no_capacity/no_shift are legitimate)\", () => {",
+              "    pm.expect(row.scheduled + row.rejected).to.be.at.least(attempted);",
+              "  });",
+              "  pm.environment.set(\"schedCampusStatus\", row.status);",
+              "  pm.environment.set(\"schedShifts\", String(row.shifts));",
+              "  pm.environment.set(\"schedTasks\", String(row.tasks));",
+              "  pm.environment.set(\"schedScheduled\", String(row.scheduled));",
+              "  pm.environment.set(\"schedRejected\", String(row.rejected));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 \u00b7 Sanity: shifts for planDate are unassigned",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/housing/shifts?date={{e2ePlanDate}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "housing",
+            "shifts"
+          ],
+          "query": [
+            {
+              "key": "date",
+              "value": "{{e2ePlanDate}}"
+            }
+          ]
+        },
+        "description": "Supervisor campus view: shift count matches the scheduler response and every shift is planned with operatorId null (ready for 07 assignment).",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{supervisorAccessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "const shifts = pm.response.json();",
+              "pm.test(\"shift count matches scheduler response\", () => pm.expect(shifts.length).to.eql(Number(pm.environment.get(\"schedShifts\") || -1)));",
+              "pm.test(\"all shifts planned + unassigned\", () => pm.expect(shifts.every(s => s.status === \"planned\" && !s.operatorId)).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

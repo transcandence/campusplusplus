@@ -2,14 +2,6 @@ package scheduler
 
 import "sort"
 
-// balanceGlobally relabels common-only shifts so that, across the whole plan,
-// the number of morning and afternoon shifts differs by at most one. It never
-// touches a shift that carries a living task and never makes a residence's own
-// morning/afternoon split worse.
-//
-// This is what turns per-residence 2/1 splits (56 morning / 44 afternoon on the
-// Rabat layout) into a campus-wide 50/50, so global pairing can form full
-// operator-days.
 func balanceGlobally(shifts []*Shift) {
 	if len(shifts) < 2 {
 		return
@@ -53,9 +45,6 @@ func balanceGlobally(shifts []*Shift) {
 	}
 }
 
-// flipCommonShift moves one common-only shift from `from` to `to`, only in a
-// residence where `from` currently has strictly more shifts than `to`. That
-// keeps the residence within |morning-afternoon| <= 1 when it already was.
 func flipCommonShift(
 	byResidence map[int64][]*Shift,
 	residenceIDs []int64,
@@ -89,7 +78,6 @@ func flipCommonShift(
 	return false
 }
 
-// renumberBlocks rebuilds operator slots per residence and block.
 func renumberBlocks(shifts []*Shift) {
 	byResidence := make(map[int64][]*Shift)
 	residenceIDs := make([]int64, 0)

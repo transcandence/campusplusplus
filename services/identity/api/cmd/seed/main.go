@@ -1,5 +1,7 @@
 // Command seed populates the identity database with predictable dev data.
 // Safe to run repeatedly (idempotent).
+// Refused when ENV=prod: seeds are dev-only; production users and partner
+// companies come from the admin API and cmd/partner-company.
 package main
 
 import (
@@ -64,6 +66,10 @@ func run() error {
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("loading config: %w", err)
+	}
+
+	if cfg.Env == "prod" {
+		return fmt.Errorf("seed is refused when ENV=prod (seeds are dev-only)")
 	}
 
 	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
@@ -148,7 +154,7 @@ func run() error {
 		},
 		{
 			FirstName: "Admin", LastName: "System",
-			Email: "admin@campus.ma", Phone: "+212600000003",
+			Email: "admin@campus.ma", Phone: "+212600000099",
 			Affiliation: "um6p", Role: "admin", Gender: "male",
 			Password: "Admin@123456",
 		},

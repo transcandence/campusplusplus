@@ -1,0 +1,37 @@
+services:
+  identity-migrate:
+    profiles: [seed]
+  housing-migrate:
+    profiles: [seed]
+
+  identity-seed:
+    image: campus_identity:local
+    env_file:
+      - ../../services/identity/api/.env.docker
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_IDENTITY_USER}:${POSTGRES_IDENTITY_PASSWORD}@postgres:5432/campus_identity?sslmode=disable
+      INTERNAL_API_TOKEN_PATH: /run/secrets/internal_api_token
+    secrets:
+      - internal_api_token
+    depends_on:
+      identity-migrate:
+        condition: service_completed_successfully
+    command: ["./seed"]
+    restart: "no"
+    profiles: [seed]
+    networks: [app_net]
+
+  housing-seed:
+    image: campus_housing:local
+    env_file:
+      - ../../services/housing/api/.env.docker
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_HOUSING_USER}:${POSTGRES_HOUSING_PASSWORD}@postgres:5432/campus_housing?sslmode=disable
+      IDENTITY_DATABASE_URL: postgres://${POSTGRES_IDENTITY_USER}:${POSTGRES_IDENTITY_PASSWORD}@postgres:5432/campus_identity?sslmode=disable
+    depends_on:
+      housing-migrate:
+        condition: service_completed_successfully
+    command: ["./seed"]
+    restart: "no"
+    profiles: [seed]
+    networks: [app_net]

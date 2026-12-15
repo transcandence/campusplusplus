@@ -1,0 +1,1794 @@
+{
+  "info": {
+    "_postman_id": "22222222-3333-4444-8555-666666666666",
+    "name": "Campus E2E Simulation \u2014 01 Auth",
+    "description": "Step 1 of the E2E simulation: bootstrap admin login, auth-endpoint E2E on a throwaway student (register/resend/Mailpit-verify/login/refresh/sessions/logout), admin-provisioned staff (housing_manager, housing_operator, housekeeper_supervisor), then bulk self-registration + Mailpit verification of cfgNumStudents students into the e2eStudents environment dataset. Student tokens are deliberately NOT stored for the bulk dataset (10-minute TTL) \u2014 later collections log students in just-in-time. Run with environment 'Campus E2E Simulation'; secrets via Newman --env-var.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "mainRefreshPrevious",
+      "value": ""
+    },
+    {
+      "key": "secondAccessToken",
+      "value": ""
+    },
+    {
+      "key": "secondRefreshToken",
+      "value": ""
+    },
+    {
+      "key": "otherSessionId",
+      "value": ""
+    },
+    {
+      "key": "testStudentNewPhone",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "00a \u00b7 Mailpit: clear inbox (local dev)",
+      "request": {
+        "method": "DELETE",
+        "url": {
+          "raw": "{{mailpitApiBaseUrl}}/messages",
+          "host": [
+            "{{mailpitApiBaseUrl}}"
+          ],
+          "path": [
+            "messages"
+          ]
+        },
+        "description": "Clears local Mailpit so verification-mail searches start empty. Local dev only."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "00b \u00b7 Setup: generate run variables",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/housing/healthz",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "housing",
+            "healthz"
+          ]
+        },
+        "description": "Pre-request generates runSuffix, test-student identity, today/e2ePlanDate (cfgBookingDateOffsetDays, Africa/Casablanca approx) and resets runtime datasets."
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Fresh run variables. Newman/GUI sandbox has no reliable Intl timezone",
+              "// support, so Casablanca is approximated as UTC+1 (Ramadan UTC+0 edge:",
+              "// pass --env-var planDateOverride=YYYY-MM-DD to force the plan date).",
+              "const runId = String(Date.now()) + String(Math.floor(Math.random() * 900) + 100);",
+              "pm.environment.set(\"runSuffix\", runId);",
+              "pm.environment.set(\"testStudentEmail\", \"auth.e2e.\" + runId + \"@campus.ma\");",
+              "pm.environment.set(\"testStudentPassword\", pm.environment.get(\"cfgStudentPassword\") || \"Student@123456\");",
+              "pm.environment.set(\"testStudentPhone\", \"+2129\" + runId.slice(-8));",
+              "const now = new Date();",
+              "const localShift = now.getUTCHours() >= 23 ? 1 : 0;",
+              "const base = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + localShift));",
+              "const isoDate = (d) => d.getUTCFullYear() + \"-\" + String(d.getUTCMonth() + 1).padStart(2, \"0\") + \"-\" + String(d.getUTCDate()).padStart(2, \"0\");",
+              "const addDays = (n) => { const d = new Date(base.getTime()); d.setUTCDate(d.getUTCDate() + n); return isoDate(d); };",
+              "const offset = parseInt(pm.environment.get(\"cfgBookingDateOffsetDays\") || \"1\", 10);",
+              "pm.environment.set(\"today\", addDays(0));",
+              "pm.environment.set(\"e2ePlanDate\", pm.environment.get(\"planDateOverride\") || addDays(offset));",
+              "// Reset runtime datasets so a re-run in the same environment starts clean.",
+              "[\"e2eStudents\", \"e2ePartnerOperators\", \"freeMaleUnits\", \"freeFemaleUnits\",",
+              " \"e2eStayIds\", \"e2eActiveStayIds\", \"e2ePlannedEdgeStayIds\",",
+              " \"maleResidenceIds\", \"femaleResidenceIds\", \"e2eBookedUnitIds\",",
+              " \"unassignedShiftIds\", \"assignedShiftIds\", \"e2ePartnerShifts\"].forEach((k) => pm.environment.set(k, \"[]\"));",
+              "pm.environment.set(\"bookingStats\", \"{}\");",
+              "[\"managerEmail\", \"managerId\", \"managerAccessToken\", \"managerRefreshToken\",",
+              " \"housingEmail\", \"housingId\", \"housingAccessToken\", \"housingRefreshToken\",",
+              " \"supervisorEmail\", \"supervisorId\", \"supervisorAccessToken\", \"supervisorRefreshToken\",",
+              " \"adminId\", \"schedCampusStatus\", \"schedShifts\", \"schedTasks\", \"schedScheduled\", \"schedRejected\",",
+              " \"lastMailpitMessageId\"].forEach((k) => pm.environment.set(k, \"\"));",
+              "pm.environment.set(\"mailpitRetry\", \"0\");"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "[\"runSuffix\", \"testStudentEmail\", \"testStudentPhone\", \"today\", \"e2ePlanDate\"].forEach((k) => {",
+              "  pm.test(\"environment variable \" + k + \" is set\", () => {",
+              "    const v = pm.environment.get(k);",
+              "    pm.expect(v).to.be.a(\"string\");",
+              "    pm.expect(v.length).to.be.greaterThan(0);",
+              "  });",
+              "});",
+              "pm.test(\"planDate is an ISO date\", () => pm.expect(pm.environment.get(\"e2ePlanDate\")).to.match(/^\\d{4}-\\d{2}-\\d{2}$/));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 \u00b7 Admin login",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/identity/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "auth",
+            "login"
+          ]
+        },
+        "description": "Bootstrap admin login (credentials via Newman --env-var). Stores adminAccessToken + adminRefreshToken (HttpOnly cookie).",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const sc = pm.response.headers.get('Set-Cookie') || '';",
+              "const cm = sc.match(/refresh_token=([^;]+)/);",
+              "const refreshToken = cm ? cm[1] : '';",
+              "pm.test(\"status 200 (if 429, raise RATE_LIMIT_LOGIN_PER_MIN on the test stack)\", () => pm.response.to.have.status(200));",
+              "pm.test(\"refresh token issued via HttpOnly cookie, never in JSON body\", () => {",
+              "  pm.expect(refreshToken.length).to.be.greaterThan(20);",
+              "  pm.expect(pm.response.json()).to.not.have.property(\"refreshToken\");",
+              "});",
+              "",
+              "if (pm.response.code === 200) {",
+              "  pm.environment.set(\"adminAccessToken\", pm.response.json().accessToken);",
+              "  pm.environment.set(\"adminRefreshToken\", refreshToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 \u00b7 Admin GET /me",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/identity/me",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "me"
+          ]
+        },
+        "description": "Stores adminId; asserts role admin.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{adminAccessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "const me = pm.response.json();",
+              "pm.test(\"role is admin\", () => pm.expect(me.role).to.eql(\"admin\"));",
+              "pm.environment.set(\"adminId\", String(me.id));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 \u00b7 Register test student (throwaway)",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/identity/auth/register",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "auth",
+            "register"
+          ]
+        },
+        "description": "Throwaway student for the auth-endpoint E2E. Created pending_verification.",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"fullName\": \"Auth E2E Student\",\n  \"gender\": \"female\",\n  \"email\": \"{{testStudentEmail}}\",\n  \"phone\": \"{{testStudentPhone}}\",\n  \"password\": \"{{testStudentPassword}}\",\n  \"userType\": \"student\",\n  \"subtypeAttributes\": { \"campus_code\": \"{{campusCode}}\" }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 201\", () => pm.response.to.have.status(201));",
+              "const v = pm.response.json();",
+              "pm.test(\"pending_verification\", () => pm.expect(v.status).to.eql(\"pending_verification\"));",
+              "pm.environment.set(\"testStudentId\", String(v.id));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 \u00b7 Login before verification is blocked (403)",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/identity/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "auth",
+            "login"
+          ]
+        },
+        "description": "Pending accounts cannot log in yet.",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{testStudentEmail}}\",\n  \"password\": \"{{testStudentPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 403\", () => pm.response.to.have.status(403));",
+              "pm.test(\"code account_pending_verification\", () => pm.expect(pm.response.json().code).to.eql(\"account_pending_verification\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 \u00b7 Resend verification email",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/identity/auth/resend-verification",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "auth",
+            "resend-verification"
+          ]
+        },
+        "description": "Resend for a pending student; always 204 for syntactically valid emails (anti-enumeration). The newest Mailpit message is used below.",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{testStudentEmail}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 \u00b7 Mailpit: find verification email",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{mailpitApiBaseUrl}}/messages",
+          "host": [
+            "{{mailpitApiBaseUrl}}"
+          ],
+          "path": [
+            "messages"
+          ]
+        },
+        "description": "Polls Mailpit (setNextRequest retry, cfgMailpitPollAttempts) until the test student's email arrives.",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "const msgs = pm.response.json().messages || [];",
+              "const email = (pm.environment.get('testStudentEmail') || '').toLowerCase();",
+              "const match = msgs.find(m => (m.To || []).some(t => (((t.Email || t.Address) || '').toLowerCase() === email)));",
+              "if (!match) {",
+              "  const retry = Number(pm.environment.get('mailpitRetry') || 0);",
+              "  const maxAttempts = Number(pm.environment.get('cfgMailpitPollAttempts') || 30);",
+              "  if (retry < maxAttempts) {",
+              "    pm.environment.set('mailpitRetry', String(retry + 1));",
+              "    const __w = Date.now() + 1000; while (Date.now() < __w) {}",
+              "    pm.execution.setNextRequest(pm.info.requestName);",
+              "    return;",
+              "  }",
+              "  pm.environment.set('mailpitRetry', '0');",
+              "  pm.test('mailpit message found for test student', () => pm.expect(match, 'message for ' + email).to.not.eql(null));",
+              "  return;",
+              "}",
+              "pm.environment.set('mailpitRetry', '0');",
+              "pm.environment.set('lastMailpitMessageId', String(match.ID));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 \u00b7 Mailpit: extract token",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{mailpitApiBaseUrl}}/message/{{lastMailpitMessageId}}",
+          "host": [
+            "{{mailpitApiBaseUrl}}"
+          ],
+          "path": [
+            "message",
+            "{{lastMailpitMessageId}}"
+          ]
+        },
+        "description": "Extracts token=... from the verification email body.",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "const body = (pm.response.json().HTML || pm.response.json().Text || '');",
+              "const m = body.match(/[#&?]token=([A-Za-z0-9_\\-]+)/);",
+              "pm.test(\"verification token found in email\", () => pm.expect(m, 'token in email').to.not.eql(null));",
+              "if (m) pm.environment.set('testStudentVerificationToken', m[1]);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 \u00b7 Verify with wrong password (400, token not consumed)",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/identity/auth/verify-email",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "auth",
+            "verify-email"
+          ]
+        },
+        "description": "Wrong password must not consume the token.",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"token\": \"{{testStudentVerificationToken}}\",\n  \"password\": \"WrongPassword123\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"code invalid_verification_password\", () => pm.expect(JSON.stringify(pm.response.json())).to.include(\"invalid_verification_password\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 \u00b7 Verify email (204)",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/identity/auth/verify-email",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "auth",
+            "verify-email"
+          ]
+        },
+        "description": "Account becomes active and can log in.",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"token\": \"{{testStudentVerificationToken}}\",\n  \"password\": \"{{testStudentPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 \u00b7 Login test student",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/identity/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "auth",
+            "login"
+          ]
+        },
+        "description": "First successful login; stores testStudentAccessToken/RefreshToken.",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{testStudentEmail}}\",\n  \"password\": \"{{testStudentPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const sc = pm.response.headers.get('Set-Cookie') || '';",
+              "const cm = sc.match(/refresh_token=([^;]+)/);",
+              "const refreshToken = cm ? cm[1] : '';",
+              "pm.test(\"status 200 (if 429, raise RATE_LIMIT_LOGIN_PER_MIN on the test stack)\", () => pm.response.to.have.status(200));",
+              "pm.test(\"refresh token issued via HttpOnly cookie, never in JSON body\", () => {",
+              "  pm.expect(refreshToken.length).to.be.greaterThan(20);",
+              "  pm.expect(pm.response.json()).to.not.have.property(\"refreshToken\");",
+              "});",
+              "",
+              "if (pm.response.code === 200) {",
+              "  pm.environment.set(\"testStudentAccessToken\", pm.response.json().accessToken);",
+              "  pm.environment.set(\"testStudentRefreshToken\", refreshToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 \u00b7 GET /me (test student)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/identity/me",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "me"
+          ]
+        },
+        "description": "Current-user profile for the test student.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{testStudentAccessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "const me = pm.response.json();",
+              "pm.test(\"identity matches test student\", () => {",
+              "  pm.expect(String(me.id)).to.eql(pm.environment.get(\"testStudentId\"));",
+              "  pm.expect(me.email.toLowerCase()).to.eql(pm.environment.get(\"testStudentEmail\").toLowerCase());",
+              "  pm.expect(me.status).to.eql(\"active\");",
+              "  pm.expect(me.role).to.eql(\"student\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 \u00b7 Login with wrong password (401)",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/identity/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "auth",
+            "login"
+          ]
+        },
+        "description": "Anti-enumeration: same 401 as unknown email.",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{testStudentEmail}}\",\n  \"password\": \"WrongPassword123\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 401\", () => pm.response.to.have.status(401));",
+              "pm.test(\"code invalid_credentials\", () => pm.expect(JSON.stringify(pm.response.json())).to.include(\"invalid_credentials\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 \u00b7 Refresh tokens (cookie rotation)",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/identity/auth/refresh",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "auth",
+            "refresh"
+          ]
+        },
+        "description": "Refresh reads ONLY the HttpOnly cookie (body ignored); token must rotate.",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cookie",
+            "value": "refresh_token={{testStudentRefreshToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refreshToken\": \"{{testStudentRefreshToken}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set(\"mainRefreshPrevious\", pm.environment.get(\"testStudentRefreshToken\"));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const sc = pm.response.headers.get('Set-Cookie') || '';",
+              "const cm = sc.match(/refresh_token=([^;]+)/);",
+              "const refreshToken = cm ? cm[1] : '';",
+              "pm.test(\"status 200 (if 429, raise RATE_LIMIT_LOGIN_PER_MIN on the test stack)\", () => pm.response.to.have.status(200));",
+              "pm.test(\"refresh token issued via HttpOnly cookie, never in JSON body\", () => {",
+              "  pm.expect(refreshToken.length).to.be.greaterThan(20);",
+              "  pm.expect(pm.response.json()).to.not.have.property(\"refreshToken\");",
+              "});",
+              "pm.test(\"refresh cookie rotated\", () => pm.expect(refreshToken).to.not.eql(pm.collectionVariables.get(\"mainRefreshPrevious\")));",
+              "if (pm.response.code === 200) {",
+              "  pm.environment.set(\"testStudentAccessToken\", pm.response.json().accessToken);",
+              "  pm.environment.set(\"testStudentRefreshToken\", refreshToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14 \u00b7 Second login (second session)",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/identity/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "auth",
+            "login"
+          ]
+        },
+        "description": "Opens a second session so sessions list/revoke can be exercised. Tokens kept in collection variables.",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{testStudentEmail}}\",\n  \"password\": \"{{testStudentPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const sc = pm.response.headers.get('Set-Cookie') || '';",
+              "const cm = sc.match(/refresh_token=([^;]+)/);",
+              "const refreshToken = cm ? cm[1] : '';",
+              "pm.test(\"status 200 (if 429, raise RATE_LIMIT_LOGIN_PER_MIN on the test stack)\", () => pm.response.to.have.status(200));",
+              "pm.test(\"refresh token issued via HttpOnly cookie, never in JSON body\", () => {",
+              "  pm.expect(refreshToken.length).to.be.greaterThan(20);",
+              "  pm.expect(pm.response.json()).to.not.have.property(\"refreshToken\");",
+              "});",
+              "",
+              "if (pm.response.code === 200) {",
+              "  pm.environment.set(\"secondAccessToken\", pm.response.json().accessToken);",
+              "  pm.environment.set(\"secondRefreshToken\", refreshToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15 \u00b7 List sessions",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/identity/sessions",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "sessions"
+          ]
+        },
+        "description": "Finds the non-current (second) session id for revocation.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{testStudentAccessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "const sessions = pm.response.json();",
+              "pm.test(\"sessions is an array with a current session\", () => {",
+              "  pm.expect(sessions).to.be.an(\"array\");",
+              "  pm.expect(sessions.some(s => s.current === true)).to.eql(true);",
+              "});",
+              "const other = sessions.find(s => !s.current);",
+              "pm.test(\"a second non-current session exists\", () => pm.expect(other).to.not.eql(undefined));",
+              "if (other) pm.collectionVariables.set(\"otherSessionId\", String(other.id));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16 \u00b7 Revoke second session",
+      "request": {
+        "method": "DELETE",
+        "url": {
+          "raw": "{{baseUrl}}/identity/sessions/{{otherSessionId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "sessions",
+            "{{otherSessionId}}"
+          ]
+        },
+        "description": "Revokes only the second session.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{testStudentAccessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "17 \u00b7 PUT /me update profile",
+      "request": {
+        "method": "PUT",
+        "url": {
+          "raw": "{{baseUrl}}/identity/me",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "me"
+          ]
+        },
+        "description": "Updates editable profile fields (name, phone).",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{testStudentAccessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"fullName\": \"Auth E2E Student Updated\",\n  \"phone\": \"{{testStudentNewPhone}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set(\"testStudentNewPhone\", \"+2129\" + String(pm.environment.get(\"runSuffix\") || \"\").slice(-8) + \"77\");"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "const me = pm.response.json();",
+              "pm.test(\"profile updated (fullName split into first/last in UserMe)\", () => {",
+              "  pm.expect(me.firstName).to.eql(\"Auth\");",
+              "  pm.expect(me.lastName).to.eql(\"E2E Student Updated\");",
+              "  pm.expect(me.phone).to.eql(pm.collectionVariables.get(\"testStudentNewPhone\"));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "18 \u00b7 Register duplicate active email (409)",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/identity/auth/register",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "auth",
+            "register"
+          ]
+        },
+        "description": "Re-registering an active email conflicts.",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"fullName\": \"Auth E2E Student\",\n  \"gender\": \"female\",\n  \"email\": \"{{testStudentEmail}}\",\n  \"phone\": \"{{testStudentPhone}}\",\n  \"password\": \"{{testStudentPassword}}\",\n  \"userType\": \"student\",\n  \"subtypeAttributes\": { \"campus_code\": \"{{campusCode}}\" }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 409\", () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "19 \u00b7 Register userType=worker rejected (422)",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/identity/auth/register",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "auth",
+            "register"
+          ]
+        },
+        "description": "Self-registration is student-only; workers are admin/partner provisioned.",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"fullName\": \"Invalid Role\",\n  \"gender\": \"male\",\n  \"email\": \"invalid.role.{{runSuffix}}@campus.ma\",\n  \"phone\": \"+212600000001\",\n  \"password\": \"{{testStudentPassword}}\",\n  \"userType\": \"worker\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 422\", () => pm.response.to.have.status(422));",
+              "pm.test(\"code invalid_role\", () => pm.expect(JSON.stringify(pm.response.json())).to.include(\"invalid_role\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "20 \u00b7 Logout (current session)",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/identity/auth/logout",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "auth",
+            "logout"
+          ]
+        },
+        "description": "Single-session logout via refresh cookie; idempotent 204.",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cookie",
+            "value": "refresh_token={{testStudentRefreshToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refreshToken\": \"{{testStudentRefreshToken}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "21 \u00b7 Login test student again",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/identity/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "auth",
+            "login"
+          ]
+        },
+        "description": "Fresh session after logout, for logout-all.",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{testStudentEmail}}\",\n  \"password\": \"{{testStudentPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const sc = pm.response.headers.get('Set-Cookie') || '';",
+              "const cm = sc.match(/refresh_token=([^;]+)/);",
+              "const refreshToken = cm ? cm[1] : '';",
+              "pm.test(\"status 200 (if 429, raise RATE_LIMIT_LOGIN_PER_MIN on the test stack)\", () => pm.response.to.have.status(200));",
+              "pm.test(\"refresh token issued via HttpOnly cookie, never in JSON body\", () => {",
+              "  pm.expect(refreshToken.length).to.be.greaterThan(20);",
+              "  pm.expect(pm.response.json()).to.not.have.property(\"refreshToken\");",
+              "});",
+              "",
+              "if (pm.response.code === 200) {",
+              "  pm.environment.set(\"testStudentAccessToken\", pm.response.json().accessToken);",
+              "  pm.environment.set(\"testStudentRefreshToken\", refreshToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "22 \u00b7 Logout-all",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/identity/auth/logout-all",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "auth",
+            "logout-all"
+          ]
+        },
+        "description": "Revokes every session for the test student (bearer required).",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{testStudentAccessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "23 \u00b7 Login test student final",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/identity/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "auth",
+            "login"
+          ]
+        },
+        "description": "Leaves the throwaway student with a valid session; tokens stored in env.",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{testStudentEmail}}\",\n  \"password\": \"{{testStudentPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const sc = pm.response.headers.get('Set-Cookie') || '';",
+              "const cm = sc.match(/refresh_token=([^;]+)/);",
+              "const refreshToken = cm ? cm[1] : '';",
+              "pm.test(\"status 200 (if 429, raise RATE_LIMIT_LOGIN_PER_MIN on the test stack)\", () => pm.response.to.have.status(200));",
+              "pm.test(\"refresh token issued via HttpOnly cookie, never in JSON body\", () => {",
+              "  pm.expect(refreshToken.length).to.be.greaterThan(20);",
+              "  pm.expect(pm.response.json()).to.not.have.property(\"refreshToken\");",
+              "});",
+              "",
+              "if (pm.response.code === 200) {",
+              "  pm.environment.set(\"testStudentAccessToken\", pm.response.json().accessToken);",
+              "  pm.environment.set(\"testStudentRefreshToken\", refreshToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "24 \u00b7 Admin creates staff (bulk loop)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/identity/me",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "me"
+          ]
+        },
+        "description": "Carrier request only \u2014 the test script loops POST /identity/users to create cfgNumManagers housing_manager(s), cfgNumHousingOperators housing_operator(s), cfgNumSupervisors housekeeper_supervisor(s) (active immediately, no email verification). First of each kind stored in manager*/housing*/supervisor* env slots.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{adminAccessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Bulk loop (carrier request above is only the vehicle): admin creates",
+              "// cfgNumManagers housing_manager(s), cfgNumHousingOperators",
+              "// housing_operator(s) and cfgNumSupervisors housekeeper_supervisor(s).",
+              "// The FIRST account of each kind is stored in the singular env slots",
+              "// (manager*/housing*/supervisor*) that later collections log in with.",
+              "const baseUrl = pm.environment.get(\"baseUrl\");",
+              "const adminToken = pm.environment.get(\"adminAccessToken\");",
+              "const staffPassword = pm.environment.get(\"cfgStaffPassword\") || \"Staff@123456\";",
+              "const runSuffix = pm.environment.get(\"runSuffix\") || \"run\";",
+              "const errors = [];",
+              "const created = { housing_manager: [], housing_operator: [], housekeeper_supervisor: [] };",
+              "function specsFor(role, prefix, count, firstName, phoneOffset) {",
+              "  const out = [];",
+              "  for (let i = 0; i < count; i++) {",
+              "    out.push({",
+              "      role: role,",
+              "      body: {",
+              "        fullName: firstName + \" \" + i,",
+              "        email: prefix + runSuffix + \"-\" + i + \"@campus.ma\",",
+              "        password: staffPassword,",
+              "        phone: \"+2127\" + String(10000000 + ((parseInt(runSuffix.slice(-6), 10) || 0) * 1000 + phoneOffset + i)).slice(-8),",
+              "        gender: i % 2 === 0 ? \"female\" : \"male\",",
+              "        affiliation: \"um6p\",",
+              "        campus: pm.environment.get(\"campusCode\") || \"rabat\",",
+              "        role: \"worker\",",
+              "        workerRole: role,",
+              "        status: \"active\"",
+              "      }",
+              "    });",
+              "  }",
+              "  return out;",
+              "}",
+              "const specs = [",
+              "  ...specsFor(\"housing_manager\", \"manager.\", Number(pm.environment.get(\"cfgNumManagers\") || 1), \"Housing Manager\", 0),",
+              "  ...specsFor(\"housing_operator\", \"housing.\", Number(pm.environment.get(\"cfgNumHousingOperators\") || 1), \"Housing Operator\", 100000),",
+              "  ...specsFor(\"housekeeper_supervisor\", \"supervisor.\", Number(pm.environment.get(\"cfgNumSupervisors\") || 1), \"Housekeeper Supervisor\", 200000)",
+              "];",
+              "const slotKeys = {",
+              "  housing_manager: [\"managerEmail\", \"managerId\"],",
+              "  housing_operator: [\"housingEmail\", \"housingId\"],",
+              "  housekeeper_supervisor: [\"supervisorEmail\", \"supervisorId\"]",
+              "};",
+              "let idx = 0;",
+              "function step() {",
+              "  if (idx >= specs.length) { finish(); return; }",
+              "  const spec = specs[idx++];",
+              "  pm.sendRequest({",
+              "    url: baseUrl + \"/identity/users\", method: \"POST\",",
+              "    header: [{ key: \"Content-Type\", value: \"application/json\" }, { key: \"Authorization\", value: \"Bearer \" + adminToken }],",
+              "    body: { mode: \"raw\", raw: JSON.stringify(spec.body) }",
+              "  }, function (err, res) {",
+              "    if (err) { errors.push(spec.body.email + \": \" + err); step(); return; }",
+              "    if (res.code !== 201) { errors.push(spec.body.email + \": HTTP \" + res.code + \" \" + res.text()); step(); return; }",
+              "    const v = res.json();",
+              "    created[spec.role].push(v.id);",
+              "    const keys = slotKeys[spec.role];",
+              "    if (!pm.environment.get(keys[0])) {",
+              "      pm.environment.set(keys[0], v.email);",
+              "      pm.environment.set(keys[1], String(v.id));",
+              "    }",
+              "    step();",
+              "  });",
+              "}",
+              "function finish() {",
+              "  pm.test(\"all staff created with 201 (errors: \" + errors.join(\"; \") + \")\", () => pm.expect(errors).to.eql([]));",
+              "  pm.test(\"housing_manager count matches cfgNumManagers\", () => pm.expect(created.housing_manager.length).to.eql(Number(pm.environment.get(\"cfgNumManagers\") || 1)));",
+              "  pm.test(\"housing_operator count matches cfgNumHousingOperators\", () => pm.expect(created.housing_operator.length).to.eql(Number(pm.environment.get(\"cfgNumHousingOperators\") || 1)));",
+              "  pm.test(\"housekeeper_supervisor count matches cfgNumSupervisors\", () => pm.expect(created.housekeeper_supervisor.length).to.eql(Number(pm.environment.get(\"cfgNumSupervisors\") || 1)));",
+              "}",
+              "step();"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "25 \u00b7 Staff logins (bulk loop)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/identity/me",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "me"
+          ]
+        },
+        "description": "Carrier request only \u2014 test script logs in the first manager/housing-operator/supervisor and stores their access+refresh tokens.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{adminAccessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Bulk loop (carrier request above is only the vehicle): log in the",
+              "// first manager / housing operator / supervisor stored by the create",
+              "// loop and store their access + refresh (cookie) tokens.",
+              "const baseUrl = pm.environment.get(\"baseUrl\");",
+              "const errors = [];",
+              "const targets = [",
+              "  { emailKey: \"managerEmail\", accessKey: \"managerAccessToken\", refreshKey: \"managerRefreshToken\", label: \"housing_manager\" },",
+              "  { emailKey: \"housingEmail\", accessKey: \"housingAccessToken\", refreshKey: \"housingRefreshToken\", label: \"housing_operator\" },",
+              "  { emailKey: \"supervisorEmail\", accessKey: \"supervisorAccessToken\", refreshKey: \"supervisorRefreshToken\", label: \"housekeeper_supervisor\" }",
+              "];",
+              "let idx = 0;",
+              "function step() {",
+              "  if (idx >= targets.length) { finish(); return; }",
+              "  const t = targets[idx++];",
+              "  const email = pm.environment.get(t.emailKey);",
+              "  pm.sendRequest({",
+              "    url: baseUrl + \"/identity/auth/login\", method: \"POST\",",
+              "    header: [{ key: \"Content-Type\", value: \"application/json\" }],",
+              "    body: { mode: \"raw\", raw: JSON.stringify({ email: email, password: pm.environment.get(\"cfgStaffPassword\") || \"Staff@123456\" }) }",
+              "  }, function (err, res) {",
+              "    if (err) { errors.push(t.label + \": \" + err); step(); return; }",
+              "    if (res.code !== 200) { errors.push(t.label + \" (\" + email + \"): HTTP \" + res.code + \" \" + res.text()); step(); return; }",
+              "    const sc = res.headers.get(\"Set-Cookie\") || \"\";",
+              "    const cm = sc.match(/refresh_token=([^;]+)/);",
+              "    pm.environment.set(t.accessKey, res.json().accessToken);",
+              "    pm.environment.set(t.refreshKey, cm ? cm[1] : \"\");",
+              "    step();",
+              "  });",
+              "}",
+              "function finish() {",
+              "  pm.test(\"all staff logins succeeded (errors: \" + errors.join(\"; \") + \")\", () => pm.expect(errors).to.eql([]));",
+              "  [\"managerAccessToken\", \"housingAccessToken\", \"supervisorAccessToken\"].forEach((k) => {",
+              "    pm.test(k + \" stored\", () => pm.expect(pm.environment.get(k).length).to.be.greaterThan(50));",
+              "  });",
+              "}",
+              "step();"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "26 \u00b7 Bulk register students (loop)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/housing/healthz",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "housing",
+            "healthz"
+          ]
+        },
+        "description": "Carrier request only \u2014 test script self-registers cfgNumStudents students (cfgFemalePct% female, campus rabat) and saves the dataset to e2eStudents."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Bulk loop (carrier request above is only the vehicle): self-register",
+              "// cfgNumStudents students. Exactly cfgFemalePct% are female (first slice",
+              "// of the index range), the rest male. Each created student is appended",
+              "// to the e2eStudents dataset (id/email/password/gender/phone/status).",
+              "// Needs RATE_LIMIT_REGISTER_PER_MIN raised on the test stack; 429s are",
+              "// retried twice per student, then recorded as errors.",
+              "const baseUrl = pm.environment.get(\"baseUrl\");",
+              "const runSuffix = pm.environment.get(\"runSuffix\") || \"run\";",
+              "const password = pm.environment.get(\"cfgStudentPassword\") || \"Student@123456\";",
+              "const N = parseInt(pm.environment.get(\"cfgNumStudents\") || \"30\", 10);",
+              "const femalePct = parseInt(pm.environment.get(\"cfgFemalePct\") || \"50\", 10);",
+              "const femaleCount = Math.round(N * femalePct / 100);",
+              "const phoneBase = 600000000 + ((parseInt(runSuffix.slice(-6), 10) || 0) % 100000) * 100;",
+              "const students = [];",
+              "const errors = [];",
+              "function sleepBusy(ms) { const end = Date.now() + ms; while (Date.now() < end) {} }",
+              "function attempt(spec, tries) {",
+              "  pm.sendRequest({",
+              "    url: baseUrl + \"/identity/auth/register\", method: \"POST\",",
+              "    header: [{ key: \"Content-Type\", value: \"application/json\" }],",
+              "    body: { mode: \"raw\", raw: JSON.stringify(spec.body) }",
+              "  }, function (err, res) {",
+              "    if (err) { errors.push(spec.email + \": \" + err); step(); return; }",
+              "    if (res.code === 429 && tries < 2) { sleepBusy(2000); attempt(spec, tries + 1); return; }",
+              "    if (res.code !== 201) { errors.push(spec.email + \": HTTP \" + res.code + \" \" + res.text()); step(); return; }",
+              "    const v = res.json();",
+              "    students.push({ index: spec.index, id: v.id, email: spec.email, password: password, gender: spec.gender, phone: spec.body.phone, fullName: spec.body.fullName, status: \"pending_verification\" });",
+              "    step();",
+              "  });",
+              "}",
+              "let idx = 0;",
+              "function step() {",
+              "  if (idx >= N) { finish(); return; }",
+              "  const i = idx++;",
+              "  const gender = i < femaleCount ? \"female\" : \"male\";",
+              "  const email = \"student.\" + runSuffix + \"-\" + i + \"@campus.ma\";",
+              "  attempt({",
+              "    index: i, email: email, gender: gender,",
+              "    body: {",
+              "      fullName: \"Student \" + i + \" E2E\",",
+              "      gender: gender,",
+              "      email: email,",
+              "      phone: \"+212\" + String(phoneBase + i),",
+              "      password: password,",
+              "      userType: \"student\",",
+              "      subtypeAttributes: { campus_code: pm.environment.get(\"campusCode\") || \"rabat\" }",
+              "    }",
+              "  }, 0);",
+              "}",
+              "function finish() {",
+              "  pm.environment.set(\"e2eStudents\", JSON.stringify(students));",
+              "  pm.test(\"all students registered with 201 (errors: \" + errors.join(\"; \") + \")\", () => pm.expect(errors).to.eql([]));",
+              "  pm.test(\"dataset size matches cfgNumStudents\", () => pm.expect(students.length).to.eql(N));",
+              "  pm.test(\"female count matches cfgFemalePct\", () => pm.expect(students.filter(s => s.gender === \"female\").length).to.eql(femaleCount));",
+              "  pm.test(\"all students pending_verification before bulk verify\", () => pm.expect(students.every(s => s.status === \"pending_verification\")).to.eql(true));",
+              "}",
+              "step();"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "27 \u00b7 Bulk verify students via Mailpit (loop)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{mailpitApiBaseUrl}}/messages",
+          "host": [
+            "{{mailpitApiBaseUrl}}"
+          ],
+          "path": [
+            "messages"
+          ]
+        },
+        "description": "Carrier request only \u2014 test script verifies every e2eStudents student via their Mailpit token; dataset updated to active.",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Bulk loop (carrier request above is only the vehicle): for every",
+              "// student in e2eStudents, find their Mailpit verification email by",
+              "// recipient, extract token=..., and POST verify-email. Mailpit caps a",
+              "// page at 500 (newest first), so the inbox is fetched paginated ONCE",
+              "// and cached across students. Students marked active in the dataset.",
+              "// Needs RATE_LIMIT_VERIFY_PER_MIN raised on the test stack.",
+              "const baseUrl = pm.environment.get(\"baseUrl\");",
+              "const mailpitBase = pm.environment.get(\"mailpitApiBaseUrl\");",
+              "const maxPolls = parseInt(pm.environment.get(\"cfgMailpitPollAttempts\") || \"30\", 10);",
+              "const students = JSON.parse(pm.environment.get(\"e2eStudents\") || \"[]\");",
+              "const errors = [];",
+              "function sleepBusy(ms) { const end = Date.now() + ms; while (Date.now() < end) {} }",
+              "let cachedMessages = null;",
+              "function fetchPage(startAt, acc, done) {",
+              "  pm.sendRequest({ url: mailpitBase + \"/messages?start=\" + startAt + \"&limit=500\", method: \"GET\", header: [{ key: \"Accept\", value: \"application/json\" }] }, function (err, res) {",
+              "    if (err) { done(err, null); return; }",
+              "    const j = res.json() || {};",
+              "    const msgs = j.messages || [];",
+              "    const all = acc.concat(msgs);",
+              "    const total = j.total || all.length;",
+              "    if (msgs.length === 0 || all.length >= total) { done(null, all); return; }",
+              "    fetchPage(startAt + msgs.length, all, done);",
+              "  });",
+              "}",
+              "function findFor(student, list) {",
+              "  const email = student.email.toLowerCase();",
+              "  return list.find(m => (m.To || []).some(t => (((t.Email || t.Address) || '').toLowerCase() === email)));",
+              "}",
+              "function verifyWith(match, student, done) {",
+              "  pm.sendRequest({ url: mailpitBase + \"/message/\" + match.ID, method: \"GET\", header: [{ key: \"Accept\", value: \"application/json\" }] }, function (err2, res2) {",
+              "    if (err2) { errors.push(student.email + \": mailpit fetch error \" + err2); done(); return; }",
+              "    const body = (res2.json().HTML || res2.json().Text || '');",
+              "    const m = body.match(/[#&?]token=([A-Za-z0-9_\\-]+)/);",
+              "    if (!m) { errors.push(student.email + \": no token= in verification email\"); done(); return; }",
+              "    pm.sendRequest({",
+              "      url: baseUrl + \"/identity/auth/verify-email\", method: \"POST\",",
+              "      header: [{ key: \"Content-Type\", value: \"application/json\" }],",
+              "      body: { mode: \"raw\", raw: JSON.stringify({ token: m[1], password: student.password }) }",
+              "    }, function (err3, res3) {",
+              "      if (err3) { errors.push(student.email + \": verify error \" + err3); done(); return; }",
+              "      if (res3.code !== 204) { errors.push(student.email + \": verify HTTP \" + res3.code + \" \" + res3.text()); done(); return; }",
+              "      student.status = \"active\";",
+              "      done();",
+              "    });",
+              "  });",
+              "}",
+              "function pollFor(student, attemptNo, done) {",
+              "  const hit = cachedMessages ? findFor(student, cachedMessages) : null;",
+              "  if (hit) { verifyWith(hit, student, done); return; }",
+              "  fetchPage(0, [], function (err, list) {",
+              "    if (err) { errors.push(student.email + \": mailpit list error \" + err); done(); return; }",
+              "    cachedMessages = list;",
+              "    const match = findFor(student, list);",
+              "    if (!match) {",
+              "      if (attemptNo < maxPolls) { sleepBusy(1000); cachedMessages = null; pollFor(student, attemptNo + 1, done); return; }",
+              "      errors.push(student.email + \": no Mailpit message after \" + maxPolls + \" polls\");",
+              "      done(); return;",
+              "    }",
+              "    verifyWith(match, student, done);",
+              "  });",
+              "}",
+              "let idx = students.length - 1;",
+              "function step() {",
+              "  if (idx < 0) { finish(); return; }",
+              "  const student = students[idx--];",
+              "  pollFor(student, 0, step);",
+              "}",
+              "function finish() {",
+              "  pm.environment.set(\"e2eStudents\", JSON.stringify(students));",
+              "  pm.test(\"all students verified with 204 (errors: \" + errors.join(\"; \") + \")\", () => pm.expect(errors).to.eql([]));",
+              "  pm.test(\"all students active in dataset\", () => pm.expect(students.every(s => s.status === \"active\")).to.eql(true));",
+              "}",
+              "step();"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "28 \u00b7 Refresh admin token",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/identity/auth/refresh",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "auth",
+            "refresh"
+          ]
+        },
+        "description": "Admin token may have expired during long bulk loops (10-min access TTL); rotate before the sanity list.",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cookie",
+            "value": "refresh_token={{adminRefreshToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refreshToken\": \"{{adminRefreshToken}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const sc = pm.response.headers.get('Set-Cookie') || '';",
+              "const cm = sc.match(/refresh_token=([^;]+)/);",
+              "const refreshToken = cm ? cm[1] : '';",
+              "pm.test(\"status 200 (if 429, raise RATE_LIMIT_LOGIN_PER_MIN on the test stack)\", () => pm.response.to.have.status(200));",
+              "pm.test(\"refresh token issued via HttpOnly cookie, never in JSON body\", () => {",
+              "  pm.expect(refreshToken.length).to.be.greaterThan(20);",
+              "  pm.expect(pm.response.json()).to.not.have.property(\"refreshToken\");",
+              "});",
+              "",
+              "if (pm.response.code === 200) {",
+              "  pm.environment.set(\"adminAccessToken\", pm.response.json().accessToken);",
+              "  pm.environment.set(\"adminRefreshToken\", refreshToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "29 \u00b7 Admin sanity: list active students",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/identity/users?role=student&status=active&campus={{campusCode}}&page=1&pageSize=1",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "users"
+          ],
+          "query": [
+            {
+              "key": "role",
+              "value": "student"
+            },
+            {
+              "key": "status",
+              "value": "active"
+            },
+            {
+              "key": "campus",
+              "value": "{{campusCode}}"
+            },
+            {
+              "key": "page",
+              "value": "1"
+            },
+            {
+              "key": "pageSize",
+              "value": "1"
+            }
+          ]
+        },
+        "description": "Asserts the admin user list sees at least cfgNumStudents active students (+ throwaway).",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{adminAccessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "const j = pm.response.json();",
+              "const total = (j.meta && j.meta.total) || 0;",
+              "pm.test(\"active student total >= cfgNumStudents + 1 throwaway\", () => pm.expect(total).to.be.at.least(parseInt(pm.environment.get(\"cfgNumStudents\") || \"30\", 10) + 1));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
