@@ -29,10 +29,6 @@ export default function AuthHeader({
   const headerVariant = variant ?? (pathname === "/" ? "overlay" : "solid");
   const auth = useAuth();
 
-  const isHousingManager =
-  auth.user?.role === "worker" &&
-  auth.user?.workerRole === "housing_manager";
-
   const isAuthenticated = auth.isAuthenticated;
   const isLoading = auth.isLoading;
   const logout = auth.logout;
@@ -50,16 +46,42 @@ export default function AuthHeader({
 
   function handleAccountClick() 
   {
-    if (!isAuthenticated) 
-    {
-      router.push("/login");
-      return;
-    } 
-    if (isHousingManager) {
-      router.push("/housingmanager");
-      return;
-    }
-    router.push("/profile");
+      if (!isAuthenticated) 
+      {
+        router.push("/login");
+        return;
+      } 
+      const user = auth.user;
+
+      if (!user) {
+        router.push("/login");
+        return;
+      }
+      if (user.role === "admin") {
+        router.push("/admin");
+        return;
+      }
+      if (user.role === "worker" && user.workerRole === "housing_manager") {
+        router.push("/housingmanager");
+        return;
+      }
+      if (user.role === "worker" && user.workerRole === "housekeeper_supervisor") {
+        router.push("/housekeeper");
+        return;
+      }
+      if (user.role === "worker" && user.workerRole === "housekeeper_operator") {
+        router.push("/housekeeper");
+        return;
+      }
+      if (user.role === "worker" && user.workerRole === "housing_operator") {
+        router.push("/housingoperator");
+        return;
+      }
+      if (user.role === "student") {
+        router.push("/profile");
+        return;
+      }
+      router.push("/profile");
   }
 
   let authButton;
