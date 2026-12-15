@@ -90,9 +90,9 @@ func run() error {
 	cleaningService := service.NewCleaningService(cleaningRepo, identityClient, loc,
 		service.WithBookingWindow(cfg.BookingStartMinutes, cfg.BookingEndMinutes))
 
+	schedulerJob := schedulerjob.New(cleaningRepo, identityClient, loc, cfg.BookingStartMinutes)
 	schedulerDone := make(chan struct{})
 	if cfg.SchedulerEnabled {
-		schedulerJob := schedulerjob.New(cleaningRepo, identityClient, loc, cfg.BookingStartMinutes)
 		go func() {
 			defer close(schedulerDone)
 			defer func() {
@@ -143,6 +143,15 @@ func run() error {
 		Middlewares:  nil,
 		ErrorHandler: handler.CustomErrorHandler,
 	})
+
+	// Dev-only scheduler trigger: runs the daily plan on demand (same code
+	// path as the 07:00 loop) so Postman flows can complete a booking without
+	// waiting for the cutoff. Registered only in ENV=dev; 404 everywhere else.
+	// The handler verifies the bearer token and supervisor/manager role itself.
+	if cfg.Env == "dev" {
+		router.POST("/housing/dev/run-scheduler", handler.DevRunSchedulerHandler(schedulerJob, publicKey, identityClient, loc))
+		log.Printf("dev scheduler endpoint enabled: POST /housing/dev/run-scheduler")
+	}
 
 	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: router, ReadHeaderTimeout: 5 * time.Second}
 	serverErr := make(chan error, 1)

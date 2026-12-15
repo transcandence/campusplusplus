@@ -151,27 +151,66 @@ func (r *Runner) listCampusesWithRetry(ctx context.Context) ([]repository.Campus
 	return nil, lastErr
 }
 
-func (r *Runner) runAllCampuses(ctx context.Context, date time.Time) {
+// CampusPlanResult is the outcome of planning one campus for a date.
+type CampusPlanResult struct {
+	CampusID int64
+	Code     string
+	Summary  repository.WriteSummary
+	Err      error
+}
+
+// PlanAllCampuses plans every campus for date, in campus-id order, and
+// returns one result per campus. It is the same code path the daily loop
+// uses; the dev trigger endpoint calls it directly. A per-campus error
+// (including ErrPlanAlreadyExists) is reported in that campus's result,
+// not returned — only listing the campuses can fail the whole call.
+func (r *Runner) PlanAllCampuses(ctx context.Context, date time.Time) ([]CampusPlanResult, error) {
+	return r.PlanAllCampusesWithBudget(ctx, date, 0)
+}
+
+// PlanAllCampusesWithBudget is PlanAllCampuses with an operator-budget
+// override: nmaxOverride > 0 replaces the Identity operator count as the
+// plan budget for every campus. Dev-endpoint only — it exists so a local
+// stack with a handful of real operator accounts can still plan the full
+// inventory; the daily loop always passes 0 (real Identity count).
+func (r *Runner) PlanAllCampusesWithBudget(ctx context.Context, date time.Time, nmaxOverride int) ([]CampusPlanResult, error) {
 	campuses, err := r.listCampusesWithRetry(ctx)
+	if err != nil {
+		return nil, err
+	}
+	results := make([]CampusPlanResult, 0, len(campuses))
+	for _, c := range campuses {
+		summary, err := r.planCampusWithRetry(ctx, c.ID, date, nmaxOverride)
+		results = append(results, CampusPlanResult{
+			CampusID: c.ID,
+			Code:     c.Code,
+			Summary:  summary,
+			Err:      err,
+		})
+	}
+	return results, nil
+}
+
+func (r *Runner) runAllCampuses(ctx context.Context, date time.Time) {
+	results, err := r.PlanAllCampuses(ctx, date)
 	if err != nil {
 		log.Printf("schedulerjob: list campuses for %s failed after %d attempts: %v",
 			date.Format("2006-01-02"), runAttempts, err)
 		return
 	}
-	for _, c := range campuses {
-		summary, err := r.planCampusWithRetry(ctx, c.ID, date)
-		if err != nil {
-			if errors.Is(err, repository.ErrPlanAlreadyExists) {
+	for _, res := range results {
+		if res.Err != nil {
+			if errors.Is(res.Err, repository.ErrPlanAlreadyExists) {
 				log.Printf("schedulerjob: campus %s (%d) plan for %s already exists, skipping",
-					c.Code, c.ID, date.Format("2006-01-02"))
+					res.Code, res.CampusID, date.Format("2006-01-02"))
 			} else {
 				log.Printf("schedulerjob: campus %s (%d) plan for %s failed after %d attempts: %v",
-					c.Code, c.ID, date.Format("2006-01-02"), runAttempts, err)
+					res.Code, res.CampusID, date.Format("2006-01-02"), runAttempts, res.Err)
 			}
 			continue
 		}
 		log.Printf("schedulerjob: campus %s %s → %d half-day shifts, %d tasks, %d scheduled, %d rejected",
-			c.Code, date.Format("2006-01-02"), summary.Shifts, summary.Tasks, summary.Scheduled, summary.Rejected)
+			res.Code, date.Format("2006-01-02"), res.Summary.Shifts, res.Summary.Tasks, res.Summary.Scheduled, res.Summary.Rejected)
 	}
 }
 
@@ -179,12 +218,23 @@ func (r *Runner) runAllCampuses(ctx context.Context, date time.Time) {
 // created unassigned; the supervisor stamp is the lowest-ID active
 // supervisor Identity returned for the campus.
 func (r *Runner) PlanCampus(ctx context.Context, campusID int64, date time.Time) (repository.WriteSummary, error) {
-	count, err := r.identity.CountHousekeeperOperators(ctx, campusID)
-	if err != nil {
-		return repository.WriteSummary{}, fmt.Errorf("count housekeeper operators: %w", err)
-	}
+	return r.planCampus(ctx, campusID, date, 0)
+}
+
+// planCampus is PlanCampus with an optional budget override: when
+// nmaxOverride > 0 it replaces the Identity operator count (dev endpoint
+// only, see PlanAllCampusesWithBudget).
+func (r *Runner) planCampus(ctx context.Context, campusID int64, date time.Time, nmaxOverride int) (repository.WriteSummary, error) {
+	count := nmaxOverride
 	if count <= 0 {
-		return repository.WriteSummary{}, fmt.Errorf("%w on campus %d", errNoActiveOperators, campusID)
+		var err error
+		count, err = r.identity.CountHousekeeperOperators(ctx, campusID)
+		if err != nil {
+			return repository.WriteSummary{}, fmt.Errorf("count housekeeper operators: %w", err)
+		}
+		if count <= 0 {
+			return repository.WriteSummary{}, fmt.Errorf("%w on campus %d", errNoActiveOperators, campusID)
+		}
 	}
 	supervisors, err := r.identity.ListHousekeeperSupervisors(ctx, campusID)
 	if err != nil {
@@ -203,11 +253,11 @@ func (r *Runner) PlanCampus(ctx context.Context, campusID int64, date time.Time)
 	return r.repo.WritePlan(ctx, date, plan, supervisors[0])
 }
 
-func (r *Runner) planCampusWithRetry(ctx context.Context, campusID int64, date time.Time) (repository.WriteSummary, error) {
+func (r *Runner) planCampusWithRetry(ctx context.Context, campusID int64, date time.Time, nmaxOverride int) (repository.WriteSummary, error) {
 	var lastErr error
 	delay := retryDelay
 	for attempt := 1; attempt <= runAttempts; attempt++ {
-		summary, err := r.PlanCampus(ctx, campusID, date)
+		summary, err := r.planCampus(ctx, campusID, date, nmaxOverride)
 		if err == nil {
 			return summary, nil
 		}
