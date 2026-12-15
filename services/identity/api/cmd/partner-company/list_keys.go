@@ -45,7 +45,7 @@ func runListKeys(ctx context.Context, args []string, stdout, stderr io.Writer) e
 	}
 
 	rows, err := pool.Query(ctx, `
-		SELECT id, label, created_at, last_used_at, revoked_at
+		SELECT id, label, created_at, revoked_at
 		FROM partner_api_keys
 		WHERE company_id = $1
 		ORDER BY id`, companyID)
@@ -55,7 +55,7 @@ func runListKeys(ctx context.Context, args []string, stdout, stderr io.Writer) e
 	defer rows.Close()
 
 	w := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
-	if _, err := fmt.Fprintln(w, "ID\tLABEL\tCREATED\tLAST USED\tREVOKED"); err != nil {
+	if _, err := fmt.Fprintln(w, "ID\tLABEL\tCREATED\tREVOKED"); err != nil {
 		return fmt.Errorf("writing API key list: %w", err)
 	}
 	count := 0
@@ -64,17 +64,15 @@ func runListKeys(ctx context.Context, args []string, stdout, stderr io.Writer) e
 			id        int64
 			label     *string
 			createdAt time.Time
-			lastUsed  *time.Time
 			revokedAt *time.Time
 		)
-		if err := rows.Scan(&id, &label, &createdAt, &lastUsed, &revokedAt); err != nil {
+		if err := rows.Scan(&id, &label, &createdAt, &revokedAt); err != nil {
 			return fmt.Errorf("reading API key list: %w", err)
 		}
-		if _, err := fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\n",
+		if _, err := fmt.Fprintf(w, "%d\t%s\t%s\t%s\n",
 			id,
 			formatOptionalText(label),
 			createdAt.Format(time.RFC3339),
-			formatOptionalTime(lastUsed),
 			formatOptionalTime(revokedAt),
 		); err != nil {
 			return fmt.Errorf("writing API key list: %w", err)

@@ -57,7 +57,7 @@ func WriteBody(c *gin.Context, status int, body any) {
 	if id := c.GetString("requestId"); id != "" {
 		c.Header("X-Request-Id", id)
 	}
-	if status == http.StatusUnauthorized {
+	if status == http.StatusUnauthorized && c.Writer.Header().Get("WWW-Authenticate") == "" {
 		c.Header("WWW-Authenticate", `Bearer realm="campus-api"`)
 	}
 	c.JSON(status, body)
