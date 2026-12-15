@@ -1,0 +1,407 @@
+{
+  "info": {
+    "_postman_id": "33333333-4444-4555-8666-777777777777",
+    "name": "Campus E2E Simulation \u2014 02 Housing Manager",
+    "description": "Step 2 of the E2E simulation: refresh the housing-manager token, discover residences split by gender policy and free living units (apartments packed first, trimmed to need), then create a planned stay per student in e2eStudents (start=today, end=today+cfgStayDays) and record stayId/dormUnitId/residenceId into the dataset. Run 01-auth and 02 in the same Newman invocation (run-e2e.sh 01-auth 02-housing-manager) or in the GUI with the same environment selected.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 \u00b7 Refresh manager token",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/identity/auth/refresh",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "auth",
+            "refresh"
+          ]
+        },
+        "description": "Rotates the housing-manager session from 01-auth (access tokens live 10 minutes; later collections refresh like this). Stores the new managerAccessToken/managerRefreshToken.",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cookie",
+            "value": "refresh_token={{managerRefreshToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refreshToken\": \"{{managerRefreshToken}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const sc = pm.response.headers.get('Set-Cookie') || '';",
+              "const cm = sc.match(/refresh_token=([^;]+)/);",
+              "pm.test(\"status 200 (run 01-auth first in the same invocation)\", () => pm.response.to.have.status(200));",
+              "pm.test(\"refresh cookie present\", () => pm.expect(cm ? cm[1].length : 0).to.be.greaterThan(20));",
+              "if (pm.response.code === 200) {",
+              "  pm.environment.set(\"managerAccessToken\", pm.response.json().accessToken);",
+              "  pm.environment.set(\"managerRefreshToken\", cm[1]);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 \u00b7 List residences",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/housing/residences?campusId={{campusId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "housing",
+            "residences"
+          ],
+          "query": [
+            {
+              "key": "campusId",
+              "value": "{{campusId}}"
+            }
+          ]
+        },
+        "description": "Manager/supervisor inventory discovery. Splits residences into maleResidenceIds / femaleResidenceIds by genderPolicy.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{managerAccessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "function handle(res) {",
+              "  pm.test(\"status 200\", () => pm.expect(res.code).to.eql(200));",
+              "  const residences = res.json();",
+              "  pm.test(\"residences is a non-empty array\", () => {",
+              "    pm.expect(residences).to.be.an(\"array\");",
+              "    pm.expect(residences.length).to.be.above(0);",
+              "  });",
+              "  if (!Array.isArray(residences)) return;",
+              "  const male = residences.filter(r => r.genderPolicy === \"male_only\").map(r => r.id);",
+              "  const female = residences.filter(r => r.genderPolicy === \"female_only\").map(r => r.id);",
+              "  pm.test(\"both gender pools exist\", () => {",
+              "    pm.expect(male.length).to.be.above(0);",
+              "    pm.expect(female.length).to.be.above(0);",
+              "  });",
+              "  pm.environment.set(\"maleResidenceIds\", JSON.stringify(male));",
+              "  pm.environment.set(\"femaleResidenceIds\", JSON.stringify(female));",
+              "}",
+              "if (pm.response.code === 503) {",
+              "  // Transient identity_unavailable (live Identity lookup raced the",
+              "  // housing gRPC timeout on a cold/slow first call): retry same GET.",
+              "  let tries = 0;",
+              "  const attempt = function () {",
+              "    tries++;",
+              "    pm.sendRequest({",
+              "      url: pm.environment.get(\"baseUrl\") + \"/housing/residences?campusId=\" + pm.environment.get(\"campusId\"),",
+              "      method: \"GET\",",
+              "      header: [{ key: \"Authorization\", value: \"Bearer \" + pm.environment.get(\"managerAccessToken\") }]",
+              "    }, function (err, res) {",
+              "      if (!err && res.code === 503 && tries < 5) { const w = Date.now() + 1000; while (Date.now() < w) {} attempt(); return; }",
+              "      if (err) { pm.test(\"residences eventually 200\", () => pm.expect(err).to.eql(null)); return; }",
+              "      handle(res);",
+              "    });",
+              "  };",
+              "  attempt();",
+              "} else {",
+              "  handle(pm.response);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 \u00b7 Discover free units per residence (loop)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/housing/residences?campusId={{campusId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "housing",
+            "residences"
+          ],
+          "query": [
+            {
+              "key": "campusId",
+              "value": "{{campusId}}"
+            }
+          ]
+        },
+        "description": "Carrier request only \u2014 test script loops GET /housing/dorm-units?residenceId={id}&occupancy=free for every residence, keeps living units (capacity>0) apartments-first, trimmed to dataset need, into freeMaleUnits/freeFemaleUnits.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{managerAccessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Bulk loop (carrier request above is only the vehicle): for every",
+              "// residence from the previous request, fetch free units and keep living",
+              "// units (capacity > 0), apartments first (packing), only as many as the",
+              "// dataset needs per gender. Pools are saved to freeMaleUnits /",
+              "// freeFemaleUnits with the residenceId attached (DormUnit has none).",
+              "const baseUrl = pm.environment.get(\"baseUrl\");",
+              "const token = pm.environment.get(\"managerAccessToken\");",
+              "const students = JSON.parse(pm.environment.get(\"e2eStudents\") || \"[]\");",
+              "const needByGender = {",
+              "  male: students.filter(s => s.gender === \"male\").length,",
+              "  female: students.filter(s => s.gender === \"female\").length",
+              "};",
+              "const pools = { male_only: [], female_only: [] };",
+              "const errors = [];",
+              "const residences = [",
+              "  ...(JSON.parse(pm.environment.get(\"maleResidenceIds\") || \"[]\")).map(id => ({ id: id, genderPolicy: \"male_only\" })),",
+              "  ...(JSON.parse(pm.environment.get(\"femaleResidenceIds\") || \"[]\")).map(id => ({ id: id, genderPolicy: \"female_only\" }))",
+              "];",
+              "let idx = 0;",
+              "function finish() {",
+              "  const finalize = (list) => {",
+              "    list.sort((a, b) => (b.capacity - a.capacity) || String(a.code).localeCompare(String(b.code)));",
+              "    const need = list.length && list[0].genderPolicy === \"female_only\" ? needByGender.female : needByGender.male;",
+              "    let capacity = 0;",
+              "    const kept = [];",
+              "    for (const u of list) {",
+              "      if (capacity >= need) break;",
+              "      kept.push(u);",
+              "      capacity += u.capacity;",
+              "    }",
+              "    return { kept: kept, capacity: capacity };",
+              "  };",
+              "  const male = finalize(pools.male_only);",
+              "  const female = finalize(pools.female_only);",
+              "  pm.environment.set(\"freeMaleUnits\", JSON.stringify(male.kept));",
+              "  pm.environment.set(\"freeFemaleUnits\", JSON.stringify(female.kept));",
+              "  pm.test(\"discovery loop errors: \" + errors.join(\"; \"), () => pm.expect(errors).to.eql([]));",
+              "  pm.test(\"male pool capacity covers male students (\" + male.capacity + \" >= \" + needByGender.male + \")\", () => pm.expect(male.capacity).to.be.at.least(needByGender.male));",
+              "  pm.test(\"female pool capacity covers female students (\" + female.capacity + \" >= \" + needByGender.female + \")\", () => pm.expect(female.capacity).to.be.at.least(needByGender.female));",
+              "}",
+              "function step() {",
+              "  if (idx >= residences.length) { finish(); return; }",
+              "  const res = residences[idx++];",
+              "  pm.sendRequest({",
+              "    url: baseUrl + \"/housing/dorm-units?residenceId=\" + res.id + \"&occupancy=free\",",
+              "    method: \"GET\",",
+              "    header: [{ key: \"Authorization\", value: \"Bearer \" + token }]",
+              "  }, function (err, resp) {",
+              "    if (err) { errors.push(\"residence \" + res.id + \": \" + err); step(); return; }",
+              "    if (resp.code !== 200) { errors.push(\"residence \" + res.id + \": HTTP \" + resp.code + \" \" + resp.text()); step(); return; }",
+              "    const units = resp.json().filter(u => u.capacity > 0);",
+              "    units.forEach(u => pools[res.genderPolicy].push({",
+              "      id: u.id, code: u.code, unitType: u.unitType, capacity: u.capacity,",
+              "      residenceId: res.id, genderPolicy: res.genderPolicy",
+              "    }));",
+              "    step();",
+              "  });",
+              "}",
+              "step();"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 \u00b7 Create stays for all students (loop)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/housing/stays?status=planned",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "housing",
+            "stays"
+          ],
+          "query": [
+            {
+              "key": "status",
+              "value": "planned"
+            }
+          ]
+        },
+        "description": "Carrier request only \u2014 test script loops POST /housing/stays per student (gender-matched unit, apartments packed to capacity, start=today end=today+cfgStayDays). Writes stayId/dormUnitId/residenceId back into e2eStudents and e2eStayIds.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{managerAccessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Bulk loop (carrier request above is only the vehicle): create one",
+              "// planned stay per student in e2eStudents. Gender routing is by the",
+              "// freeMaleUnits/freeFemaleUnits pools from discovery; apartments are",
+              "// packed up to their capacity before moving to the next unit.",
+              "// Dates: start=today (Africa/Casablanca approx, UTC+1 trick), end=start+cfgStayDays.",
+              "const baseUrl = pm.environment.get(\"baseUrl\");",
+              "const token = pm.environment.get(\"managerAccessToken\");",
+              "const students = JSON.parse(pm.environment.get(\"e2eStudents\") || \"[]\");",
+              "const pools = {",
+              "  male: JSON.parse(pm.environment.get(\"freeMaleUnits\") || \"[]\"),",
+              "  female: JSON.parse(pm.environment.get(\"freeFemaleUnits\") || \"[]\")",
+              "};",
+              "const pointers = { male: { unit: 0, used: 0 }, female: { unit: 0, used: 0 } };",
+              "const errors = [];",
+              "const stayIds = [];",
+              "const now = new Date();",
+              "const localShift = now.getUTCHours() >= 23 ? 1 : 0;",
+              "const base = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + localShift));",
+              "const isoDate = (d) => d.getUTCFullYear() + \"-\" + String(d.getUTCMonth() + 1).padStart(2, \"0\") + \"-\" + String(d.getUTCDate()).padStart(2, \"0\");",
+              "const startDate = isoDate(base);",
+              "const endBase = new Date(base.getTime());",
+              "endBase.setUTCDate(endBase.getUTCDate() + parseInt(pm.environment.get(\"cfgStayDays\") || \"180\", 10));",
+              "const endDate = isoDate(endBase);",
+              "pm.environment.set(\"today\", startDate);",
+              "function nextUnit(gender) {",
+              "  const p = pointers[gender];",
+              "  const pool = pools[gender];",
+              "  while (p.unit < pool.length && p.used >= pool[p.unit].capacity) { p.unit++; p.used = 0; }",
+              "  if (p.unit >= pool.length) return null;",
+              "  return pool[p.unit];",
+              "}",
+              "let idx = 0;",
+              "function step() {",
+              "  if (idx >= students.length) { finish(); return; }",
+              "  const student = students[idx++];",
+              "  const unit = nextUnit(student.gender);",
+              "  if (!unit) { errors.push(student.email + \": no free \" + student.gender + \" unit left\"); step(); return; }",
+              "  pm.sendRequest({",
+              "    url: baseUrl + \"/housing/stays\", method: \"POST\",",
+              "    header: [{ key: \"Content-Type\", value: \"application/json\" }, { key: \"Authorization\", value: \"Bearer \" + token }],",
+              "    body: { mode: \"raw\", raw: JSON.stringify({ studentId: student.id, dormUnitId: unit.id, startDate: startDate, endDate: endDate }) }",
+              "  }, function (err, res) {",
+              "    if (err) { errors.push(student.email + \": \" + err); step(); return; }",
+              "    if (res.code !== 201) { errors.push(student.email + \" -> unit \" + unit.id + \" (\" + unit.code + \"): HTTP \" + res.code + \" \" + res.text()); step(); return; }",
+              "    const stay = res.json();",
+              "    student.stayId = stay.id;",
+              "    student.dormUnitId = unit.id;",
+              "    student.residenceId = unit.residenceId;",
+              "    stayIds.push(stay.id);",
+              "    pointers[student.gender].used++;",
+              "    step();",
+              "  });",
+              "}",
+              "function finish() {",
+              "  pm.environment.set(\"e2eStudents\", JSON.stringify(students));",
+              "  pm.environment.set(\"e2eStayIds\", JSON.stringify(stayIds));",
+              "  pm.test(\"dataset is non-empty (run 01-auth first in the same Newman invocation)\", () => pm.expect(students.length).to.be.above(0));",
+              "  pm.test(\"all stays created with 201 planned (errors: \" + errors.join(\"; \") + \")\", () => {",
+              "    pm.expect(errors).to.eql([]);",
+              "    pm.expect(stayIds.length).to.eql(students.length);",
+              "  });",
+              "  pm.test(\"every student has stayId/dormUnitId recorded\", () => pm.expect(students.every(s => s.stayId && s.dormUnitId)).to.eql(true));",
+              "}",
+              "step();"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 \u00b7 Sanity: planned stays list",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/housing/stays?status=planned&campusId={{campusId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "housing",
+            "stays"
+          ],
+          "query": [
+            {
+              "key": "status",
+              "value": "planned"
+            },
+            {
+              "key": "campusId",
+              "value": "{{campusId}}"
+            }
+          ]
+        },
+        "description": "Occupancy board sanity: at least cfgNumStudents planned stays exist on this campus.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{managerAccessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "const stays = pm.response.json();",
+              "pm.test(\"planned stays >= cfgNumStudents\", () => pm.expect(stays.length).to.be.at.least(parseInt(pm.environment.get(\"cfgNumStudents\") || \"30\", 10)));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

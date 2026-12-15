@@ -2,9 +2,6 @@ package scheduler
 
 import "sort"
 
-// placeForMerge inserts task into a non-empty shift of the plan, excluding the
-// shift it came from. Living tasks stay in their block; common tasks may move
-// to any block. Returns the target shift and true on success.
 func placeForMerge(shifts []*Shift, task *Task, exclude *Shift) (*Shift, bool) {
 	var best *Shift
 	bestTravel := 0
@@ -35,15 +32,6 @@ func placeForMerge(shifts []*Shift, task *Task, exclude *Shift) (*Shift, bool) {
 	return best, true
 }
 
-// EnforceValidDays consolidates each residence's shifts so that:
-//   - every non-empty shift fits in ShiftCapacity and reaches MinShiftFill
-//     whenever the workload allows it;
-//   - morning and afternoon shift counts differ by at most one when living
-//     tasks do not force an imbalance, so shifts pair into full operator-days;
-//   - living tasks stay in their block; common tasks may move anywhere.
-//
-// Living tasks that cannot be kept are returned as rejected; common tasks are
-// never rejected.
 func EnforceValidDays(plan []*Shift) ([]*Shift, []*Task) {
 	byResidence := make(map[int64][]*Shift)
 	order := make([]int64, 0)
@@ -67,11 +55,6 @@ func EnforceValidDays(plan []*Shift) ([]*Shift, []*Task) {
 	return result, rejected
 }
 
-// consolidateResidence merges under-filled shifts, repairs the fill of what is
-// left, then balances the morning/afternoon shift counts without ever exceeding
-// the block budget the packer was given: a residence must not turn an afternoon
-// half-day into an extra morning one, or the plan would need more operators than
-// the campus has.
 func consolidateResidence(shifts []*Shift) ([]*Shift, []*Task) {
 	maxMorning, maxAfternoon := 0, 0
 	for _, s := range shifts {
@@ -88,9 +71,6 @@ func consolidateResidence(shifts []*Shift) ([]*Shift, []*Task) {
 	return merged, rejected
 }
 
-// mergeUnderfilled moves every task out of a shift whose effective fill is
-// below MinShiftFill into another shift. Living tasks stay within their block;
-// common tasks may go anywhere. Living tasks that cannot be moved are rejected.
 func mergeUnderfilled(shifts []*Shift) ([]*Shift, []*Task) {
 	morning := make([]*Shift, 0, len(shifts))
 	afternoon := make([]*Shift, 0, len(shifts))
@@ -145,9 +125,6 @@ func mergeUnderfilled(shifts []*Shift) ([]*Shift, []*Task) {
 	return out, rejected
 }
 
-// repairFill tops up shifts that are still below MinShiftFill by moving tasks
-// from fuller shifts into them. Living tasks only move within their block.
-// This is best-effort: a shift that cannot reach the minimum is left as is.
 func repairFill(shifts []*Shift) []*Shift {
 	for {
 		low := lowestUnderfilled(shifts)
@@ -170,8 +147,6 @@ func repairFill(shifts []*Shift) []*Shift {
 	return out
 }
 
-// lowestUnderfilled returns the least-filled non-empty shift below
-// MinShiftFill, or nil when every non-empty shift is valid.
 func lowestUnderfilled(shifts []*Shift) *Shift {
 	var low *Shift
 	for _, s := range shifts {
@@ -185,9 +160,6 @@ func lowestUnderfilled(shifts []*Shift) *Shift {
 	return low
 }
 
-// moveTaskInto moves the task that improves low the most, without leaving the
-// donor under-filled (unless the donor becomes empty). Returns false when no
-// move can improve low.
 func moveTaskInto(low *Shift, shifts []*Shift) bool {
 	bestGain := 0
 	var bestDonor *Shift
@@ -221,8 +193,6 @@ func moveTaskInto(low *Shift, shifts []*Shift) bool {
 	return true
 }
 
-// gainIfAdded returns how much effective time low gains by taking task, or -1
-// when the task does not fit.
 func gainIfAdded(s *Shift, task *Task) int {
 	if _, ok := sortedFit(s, task); !ok {
 		return -1
@@ -232,7 +202,6 @@ func gainIfAdded(s *Shift, task *Task) int {
 	return fillOf(trial) + travelOf(trial) - s.Effective()
 }
 
-// effectiveWithout returns the effective fill of s after removing target.
 func effectiveWithout(s *Shift, target *Task) int {
 	trial := make([]*Task, 0, len(s.Tasks))
 	for _, task := range s.Tasks {
@@ -244,12 +213,6 @@ func effectiveWithout(s *Shift, target *Task) int {
 	return fillOf(trial) + travelOf(trial)
 }
 
-// balanceBlocks labels the shifts that hold no living task so that morning and
-// afternoon counts differ by at most one (or as little as the per-block budget
-// and the living tasks allow). maxMorning and maxAfternoon are the number of
-// half-days the packer was allowed to use per block before consolidation; the
-// relabelling never exceeds them, which keeps max(morning, afternoon) <= N
-// across the whole plan. It then renumbers operator slots per block.
 func balanceBlocks(shifts []*Shift, maxMorning, maxAfternoon int) {
 	total := len(shifts)
 	if total == 0 {
@@ -271,9 +234,6 @@ func balanceBlocks(shifts []*Shift, maxMorning, maxAfternoon int) {
 		free = append(free, s)
 	}
 
-	// Feasible morning count: at least the shifts forced to morning, at most
-	// everything that is not forced to afternoon, and never more than the
-	// morning half-days the packer was given (same for the afternoon side).
 	lo := fixedMorning
 	hi := total - fixedAfternoon
 	if maxMorning < hi {
@@ -320,7 +280,6 @@ func balanceBlocks(shifts []*Shift, maxMorning, maxAfternoon int) {
 	}
 }
 
-// livingBlock reports the block of the living tasks carried by a shift, if any.
 func livingBlock(s *Shift) (Block, bool) {
 	for _, task := range s.Tasks {
 		if task.RequestID != nil {

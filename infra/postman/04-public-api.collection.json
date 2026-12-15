@@ -1,0 +1,142 @@
+{
+  "info": {
+    "_postman_id": "55555555-6666-4777-8888-999999999999",
+    "name": "Campus E2E Simulation \u2014 04 Public API",
+    "description": "Step 4 of the E2E simulation: create cfgNumPartnerOperators housekeeper_operator accounts on the partner company's roster via the public API (X-API-Key, gateway-authenticated). Create-only by design; ids/emails/passwords saved to e2ePartnerOperators for the supervisor-assignment and partner-shifts steps. Requires partnerApiKey in the environment (Newman --env-var) for a company on the simulation campus.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 \u00b7 Create partner operators (loop)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/partner/operators",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "partner",
+            "operators"
+          ]
+        },
+        "description": "Carrier request only \u2014 test script loops POST /partner/operators cfgNumPartnerOperators times with X-API-Key (company from the key; gateway injects tenant headers). Generated pattern op{runSuffix}-{i}@{{cfgPartnerEmailDomain}}, password {{cfgPartnerOperatorPassword}}. Saves e2ePartnerOperators [{id,email,password,...}]. Create-only by design.",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{partnerApiKey}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Bulk loop (carrier request above is only the vehicle): create",
+              "// cfgNumPartnerOperators housekeeper_operators on the API key's company",
+              "// roster via the public partner API. Payload is exactly",
+              "// {firstName,lastName,email,password,phone} \u2014 unknown fields are 422.",
+              "// The gateway injects X-Partner-* from the key; never send them yourself.",
+              "// Partner limit is 60/min/key (raise locally or expect 429 retries).",
+              "const baseUrl = pm.environment.get(\"baseUrl\");",
+              "const apiKey = pm.environment.get(\"partnerApiKey\");",
+              "const runSuffix = pm.environment.get(\"runSuffix\") || \"run\";",
+              "const domain = pm.environment.get(\"cfgPartnerEmailDomain\") || \"cleanco.ma\";",
+              "const password = pm.environment.get(\"cfgPartnerOperatorPassword\") || \"Operator@123456\";",
+              "const N = parseInt(pm.environment.get(\"cfgNumPartnerOperators\") || \"20\", 10);",
+              "const phoneBase = 760000000 + ((parseInt(runSuffix.slice(-6), 10) || 0) % 100000) * 100;",
+              "const operators = [];",
+              "const errors = [];",
+              "function sleepBusy(ms) { const end = Date.now() + ms; while (Date.now() < end) {} }",
+              "function attempt(spec, tries) {",
+              "  pm.sendRequest({",
+              "    url: baseUrl + \"/partner/operators\", method: \"POST\",",
+              "    header: [{ key: \"Content-Type\", value: \"application/json\" }, { key: \"X-API-Key\", value: apiKey }],",
+              "    body: { mode: \"raw\", raw: JSON.stringify(spec.body) }",
+              "  }, function (err, res) {",
+              "    if (err) { errors.push(spec.email + \": \" + err); step(); return; }",
+              "    if (res.code === 429 && tries < 2) { sleepBusy(2000); attempt(spec, tries + 1); return; }",
+              "    if (res.code !== 201) { errors.push(spec.email + \": HTTP \" + res.code + \" \" + res.text()); step(); return; }",
+              "    const v = res.json();",
+              "    if (v.password !== undefined) { errors.push(spec.email + \": response leaked password\"); step(); return; }",
+              "    if (v.status !== \"active\") { errors.push(spec.email + \": status=\" + v.status); step(); return; }",
+              "    operators.push({ id: v.id, email: spec.email, password: password, firstName: spec.body.firstName, lastName: spec.body.lastName, phone: spec.body.phone, index: spec.index });",
+              "    step();",
+              "  });",
+              "}",
+              "let idx = 0;",
+              "function step() {",
+              "  if (idx >= N) { finish(); return; }",
+              "  const i = idx++;",
+              "  const email = \"op\" + runSuffix + \"-\" + i + \"@\" + domain;",
+              "  attempt({",
+              "    index: i, email: email,",
+              "    body: {",
+              "      firstName: \"Op\" + i,",
+              "      lastName: \"Partner\" + runSuffix,",
+              "      email: email,",
+              "      password: password,",
+              "      phone: \"+212\" + String(phoneBase + i)",
+              "    }",
+              "  }, 0);",
+              "}",
+              "function finish() {",
+              "  pm.environment.set(\"e2ePartnerOperators\", JSON.stringify(operators));",
+              "  pm.test(\"partnerApiKey is set (pass --env-var partnerApiKey=...)\", () => pm.expect(apiKey).to.be.a(\"string\").and.not.eql(\"\"));",
+              "  pm.test(\"all partner operators created with 201 (errors: \" + errors.join(\"; \") + \")\", () => {",
+              "    pm.expect(errors).to.eql([]);",
+              "    pm.expect(operators.length).to.eql(N);",
+              "  });",
+              "}",
+              "step();"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 \u00b7 List partner roster sanity",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/partner/operators",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "partner",
+            "operators"
+          ]
+        },
+        "description": "Roster for THIS company only: every just-created operator id must be present, active, and password-free.",
+        "header": [
+          {
+            "key": "X-API-Key",
+            "value": "{{partnerApiKey}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "const roster = pm.response.json();",
+              "pm.test(\"roster is an array\", () => pm.expect(roster).to.be.an(\"array\"));",
+              "pm.test(\"no password leaked in roster\", () => roster.forEach(op => pm.expect(op).to.not.have.property(\"password\")));",
+              "const created = JSON.parse(pm.environment.get(\"e2ePartnerOperators\") || \"[]\");",
+              "pm.test(\"all just-created operator ids are on the roster\", () => {",
+              "  const ids = roster.map(op => op.id);",
+              "  created.forEach(op => pm.expect(ids).to.include(op.id));",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

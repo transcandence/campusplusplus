@@ -64,18 +64,7 @@ DOCS_TITLE            ?= Campus++ API Reference
 DOCS_INCLUDE_INTERNAL ?= 1
 DOCS_BUILDER          ?= tools/docs/build-docs.sh
 
-CAMPUS          ?= rabat
-SUPERVISOR_ID   ?= 0
-SCHEDULER_TZ    ?= Africa/Casablanca
-NMAX            ?= 0
-
-# -- Demo data --
-DEMO_COMPOSE_FILE ?= infra/compose/docker-compose.demo.yml
 DEV_COMPOSE_FILE ?= infra/compose/docker-compose.dev.yml
-DEMO_CAMPUS       ?= rabat
-N                 ?= 0
-DISTRIBUTION      ?= spread
-SLOT_RATIO        ?= 50/50
 
 # Identity's DSN, needed by the housing seeds to resolve partner ids (they read
 # partner_companies/users from the identity database, exactly as compose wires
@@ -110,15 +99,15 @@ BUF            ?= buf
         docs \
         migrate seed seed-docker \
         db \
-        scheduler e2e-housing \
-        demo demo-reset demo-up demo-student demo-schedule test-7day \
+        e2e-housing \
+        test-7day \
         dev-up dev-down
 
 
 ##@ Getting started
 help: ## Show commands and recipes (topic=<target|all>)
 	@SERVICES="$(SERVICES)" PROFILE="$(profile)" SVC="$(svc)" ACTION="$(action)" STEP="$(step)" TARGET="$(target)" MODE="$(mode)" \
-	CAMPUS="$(CAMPUS)" NMAX="$(NMAX)" DOCS_PORT="$(DOCS_PORT)" JWT_BITS="$(JWT_BITS)" SCHEDULER_TZ="$(SCHEDULER_TZ)" \
+	DOCS_PORT="$(DOCS_PORT)" JWT_BITS="$(JWT_BITS)" \
 	GEN_SERVICES="$(GEN_SERVICES)" AUDIT_ARGS="$(AUDIT_ARGS)" TOPIC="$(topic)" \
 		bash tools/make-help.sh $(firstword $(MAKEFILE_LIST))
 
@@ -136,7 +125,9 @@ env-check: env ## Fail if a required .env value is missing or empty
 		v=$$(sed -n "s/^$${k}=//p" "$$f" | head -n1); \
 		[ -n "$$v" ] || { echo "$$f: $$k is missing or empty"; missing=1; }; \
 	done; }; \
-	need infra/compose/.env POSTGRES_USER POSTGRES_PASSWORD POSTGRES_PORT; \
+	need infra/compose/.env POSTGRES_USER POSTGRES_PASSWORD POSTGRES_PORT \
+		POSTGRES_IDENTITY_USER POSTGRES_IDENTITY_PASSWORD \
+		POSTGRES_HOUSING_USER POSTGRES_HOUSING_PASSWORD; \
 	need api-gateway/.env IDENTITY_URL HOUSING_URL JWT_PUBLIC_KEY_PATH; \
 	need $(SERVICES_DIR)/identity/api/.env DATABASE_URL JWT_PRIVATE_KEY_PATH JWT_PUBLIC_KEY_PATH; \
 	need $(SERVICES_DIR)/housing/api/.env DATABASE_URL; \
@@ -255,21 +246,6 @@ test: ## Run tests (target=all|go|ts|gateway|platform|identity|housing)
 
 e2e-housing: ## Run the real HTTP cleaning flow against the running stack
 	@bash tools/e2e/cleaning.sh
-
-demo: ## Seed N live cleaning requests for today and write the plan (N=0 -> all units)
-	@N=$(N) CAMPUS=$(DEMO_CAMPUS) DISTRIBUTION=$(DISTRIBUTION) SLOT_RATIO=$(SLOT_RATIO) bash tools/demo/demo.sh seed
-
-demo-reset: ## Remove the demo requests/stays and today's demo plan
-	@N=$(N) CAMPUS=$(DEMO_CAMPUS) DISTRIBUTION=$(DISTRIBUTION) SLOT_RATIO=$(SLOT_RATIO) bash tools/demo/demo.sh reset
-
-demo-student: ## Prepare student1@campus.ma for the clickable student flow
-	@N=$(N) CAMPUS=$(DEMO_CAMPUS) DISTRIBUTION=$(DISTRIBUTION) SLOT_RATIO=$(SLOT_RATIO) bash tools/demo/demo.sh student
-
-demo-schedule: ## Rebuild today's plan from the current pending requests
-	@N=$(N) CAMPUS=$(DEMO_CAMPUS) DISTRIBUTION=$(DISTRIBUTION) SLOT_RATIO=$(SLOT_RATIO) bash tools/demo/demo.sh schedule
-
-demo-up: ## Restart housing with demo calendar rules (book today, allow Sunday)
-	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) -f $(DEMO_COMPOSE_FILE) --profile all up -d --no-deps housing
 
 dev-up: env-check secrets secrets-check ## Start stack with local Mailpit instead of Mailtrap (build=0|1)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) -f $(DEV_COMPOSE_FILE) --profile all --profile dev up -d $(if $(filter 1,$(build)),--build,)
@@ -404,26 +380,26 @@ db: ## Postgres shell/queries (service=identity|housing action=shell|dbs|tables|
 	case "$$action" in \
 	  shell) \
 	    test -n "$$db" || { echo "service is required (identity|housing)"; exit 1; }; \
-	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'psql -U "$$POSTGRES_USER" -d "$$1"' sh "$$db" ;; \
+	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'case "$$1" in identity) u="$$POSTGRES_IDENTITY_USER" ;; housing) u="$$POSTGRES_HOUSING_USER" ;; esac; psql -U "$$u" -d "$$2"' sh "$$svc" "$$db" ;; \
 	  dbs) \
 	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'psql -U "$$POSTGRES_USER" -l' ;; \
 	  tables) \
 	    test -n "$$db" || { echo "service is required (identity|housing)"; exit 1; }; \
-	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'psql -U "$$POSTGRES_USER" -d "$$1" -c "\dt"' sh "$$db" ;; \
+	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'case "$$1" in identity) u="$$POSTGRES_IDENTITY_USER" ;; housing) u="$$POSTGRES_HOUSING_USER" ;; esac; psql -U "$$u" -d "$$2" -c "\dt"' sh "$$svc" "$$db" ;; \
 	  describe) \
 	    test -n "$$db" || { echo "service is required (identity|housing)"; exit 1; }; \
 	    test -n "$(table)" || { echo "table is required (e.g. table=users)"; exit 1; }; \
-	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'psql -U "$$POSTGRES_USER" -d "$$1" -c "\d $$2"' sh "$$db" "$(table)" ;; \
+	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'case "$$1" in identity) u="$$POSTGRES_IDENTITY_USER" ;; housing) u="$$POSTGRES_HOUSING_USER" ;; esac; psql -U "$$u" -d "$$2" -c "\d $$3"' sh "$$svc" "$$db" "$(table)" ;; \
 	  query) \
 	    test -n "$$db" || { echo "service is required (identity|housing)"; exit 1; }; \
 	    test -n "$(strip $(query))" || { echo "query is required (e.g. query=\"SELECT 1\")"; exit 1; }; \
-	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'psql -U "$$POSTGRES_USER" -d "$$1" -c "$$2"' sh "$$db" "$(strip $(query))" ;; \
+	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'case "$$1" in identity) u="$$POSTGRES_IDENTITY_USER" ;; housing) u="$$POSTGRES_HOUSING_USER" ;; esac; psql -U "$$u" -d "$$2" -c "$$3"' sh "$$svc" "$$db" "$(strip $(query))" ;; \
 	  *) echo "unknown action='$$action'. allowed: shell dbs tables describe query"; exit 1 ;; \
 	esac
 
 
 ##@ Seeding
-seed: secrets ## Seed local DB (service=identity|housing|assignments)
+seed: secrets ## Seed local DB (service=identity|housing)
 	@set -eu; \
 	case "$(SERVICE)" in \
 	  identity|housing) \
@@ -433,12 +409,7 @@ seed: secrets ## Seed local DB (service=identity|housing|assignments)
 	      INTERNAL_API_TOKEN_PATH=$(abspath $(INTERNAL_API_TOKEN)) \
 	      IDENTITY_DATABASE_URL="$(IDENTITY_DATABASE_URL)" \
 	      $(GO) run ./cmd/seed ;; \
-	  assignments) \
-	    echo "==> seed housing assignments"; \
-	    cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && \
-	      IDENTITY_DATABASE_URL="$(IDENTITY_DATABASE_URL)" \
-	      $(GO) run ./cmd/seed-assignments ;; \
-	  *) echo "unknown service='$(SERVICE)'. allowed: identity housing assignments"; exit 1 ;; \
+	  *) echo "unknown service='$(SERVICE)'. allowed: identity housing"; exit 1 ;; \
 	esac
 
 seed-docker: ## Seed via one-shot container (service=identity|housing)
@@ -452,22 +423,5 @@ seed-docker: ## Seed via one-shot container (service=identity|housing)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(SERVICE) --profile seed run --rm $(SERVICE)-seed
 
 
-##@ Scheduler
-scheduler: secrets ## Run housing scheduler (mode=dry|write|daemon CAMPUS=... NMAX=... SUPERVISOR_ID=...)
-	@set -eu; \
-	flags="--campus $(CAMPUS) --nmax $(NMAX) --tz $(SCHEDULER_TZ)"; \
-	case "$(mode)" in \
-	  dry) ;; \
-	  write) \
-	    test "$(SUPERVISOR_ID)" != "0" || { echo "SUPERVISOR_ID is required"; exit 1; }; \
-	    flags="$$flags --write --supervisor $(SUPERVISOR_ID)" ;; \
-	  daemon) \
-	    test "$(SUPERVISOR_ID)" != "0" || { echo "SUPERVISOR_ID is required"; exit 1; }; \
-	    flags="$$flags --daemon --write --supervisor $(SUPERVISOR_ID)" ;; \
-	  *) echo "unknown mode='$(mode)'. allowed: dry write daemon"; exit 1 ;; \
-	esac; \
-	echo "==> scheduler $(mode) (campus=$(CAMPUS))"; \
-	cd $(SERVICES_DIR)/housing/api && set -a && . ./.env && set +a && \
-		INTERNAL_TOKEN_PATH=$(abspath $(INTERNAL_TOKEN)) \
-		$(GO) run ./cmd/scheduler $$flags
+
 

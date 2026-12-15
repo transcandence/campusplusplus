@@ -19,8 +19,10 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	InternalIdentityService_GetUser_FullMethodName           = "/identity.v1.InternalIdentityService/GetUser"
-	InternalIdentityService_LookupUserByEmail_FullMethodName = "/identity.v1.InternalIdentityService/LookupUserByEmail"
+	InternalIdentityService_GetUser_FullMethodName                          = "/identity.v1.InternalIdentityService/GetUser"
+	InternalIdentityService_LookupUserByEmail_FullMethodName                = "/identity.v1.InternalIdentityService/LookupUserByEmail"
+	InternalIdentityService_CountActiveHousekeeperOperators_FullMethodName  = "/identity.v1.InternalIdentityService/CountActiveHousekeeperOperators"
+	InternalIdentityService_ListActiveHousekeeperSupervisors_FullMethodName = "/identity.v1.InternalIdentityService/ListActiveHousekeeperSupervisors"
 )
 
 // InternalIdentityServiceClient is the client API for InternalIdentityService service.
@@ -29,6 +31,8 @@ const (
 type InternalIdentityServiceClient interface {
 	GetUser(ctx context.Context, in *GetUserRequest, opts ...grpc.CallOption) (*GetUserResponse, error)
 	LookupUserByEmail(ctx context.Context, in *LookupUserByEmailRequest, opts ...grpc.CallOption) (*LookupUserByEmailResponse, error)
+	CountActiveHousekeeperOperators(ctx context.Context, in *CountActiveHousekeeperOperatorsRequest, opts ...grpc.CallOption) (*CountActiveHousekeeperOperatorsResponse, error)
+	ListActiveHousekeeperSupervisors(ctx context.Context, in *ListActiveHousekeeperSupervisorsRequest, opts ...grpc.CallOption) (*ListActiveHousekeeperSupervisorsResponse, error)
 }
 
 type internalIdentityServiceClient struct {
@@ -59,12 +63,34 @@ func (c *internalIdentityServiceClient) LookupUserByEmail(ctx context.Context, i
 	return out, nil
 }
 
+func (c *internalIdentityServiceClient) CountActiveHousekeeperOperators(ctx context.Context, in *CountActiveHousekeeperOperatorsRequest, opts ...grpc.CallOption) (*CountActiveHousekeeperOperatorsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CountActiveHousekeeperOperatorsResponse)
+	err := c.cc.Invoke(ctx, InternalIdentityService_CountActiveHousekeeperOperators_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *internalIdentityServiceClient) ListActiveHousekeeperSupervisors(ctx context.Context, in *ListActiveHousekeeperSupervisorsRequest, opts ...grpc.CallOption) (*ListActiveHousekeeperSupervisorsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListActiveHousekeeperSupervisorsResponse)
+	err := c.cc.Invoke(ctx, InternalIdentityService_ListActiveHousekeeperSupervisors_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // InternalIdentityServiceServer is the server API for InternalIdentityService service.
 // All implementations must embed UnimplementedInternalIdentityServiceServer
 // for forward compatibility.
 type InternalIdentityServiceServer interface {
 	GetUser(context.Context, *GetUserRequest) (*GetUserResponse, error)
 	LookupUserByEmail(context.Context, *LookupUserByEmailRequest) (*LookupUserByEmailResponse, error)
+	CountActiveHousekeeperOperators(context.Context, *CountActiveHousekeeperOperatorsRequest) (*CountActiveHousekeeperOperatorsResponse, error)
+	ListActiveHousekeeperSupervisors(context.Context, *ListActiveHousekeeperSupervisorsRequest) (*ListActiveHousekeeperSupervisorsResponse, error)
 	mustEmbedUnimplementedInternalIdentityServiceServer()
 }
 
@@ -80,6 +106,12 @@ func (UnimplementedInternalIdentityServiceServer) GetUser(context.Context, *GetU
 }
 func (UnimplementedInternalIdentityServiceServer) LookupUserByEmail(context.Context, *LookupUserByEmailRequest) (*LookupUserByEmailResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method LookupUserByEmail not implemented")
+}
+func (UnimplementedInternalIdentityServiceServer) CountActiveHousekeeperOperators(context.Context, *CountActiveHousekeeperOperatorsRequest) (*CountActiveHousekeeperOperatorsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CountActiveHousekeeperOperators not implemented")
+}
+func (UnimplementedInternalIdentityServiceServer) ListActiveHousekeeperSupervisors(context.Context, *ListActiveHousekeeperSupervisorsRequest) (*ListActiveHousekeeperSupervisorsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListActiveHousekeeperSupervisors not implemented")
 }
 func (UnimplementedInternalIdentityServiceServer) mustEmbedUnimplementedInternalIdentityServiceServer() {
 }
@@ -139,6 +171,42 @@ func _InternalIdentityService_LookupUserByEmail_Handler(srv interface{}, ctx con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _InternalIdentityService_CountActiveHousekeeperOperators_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CountActiveHousekeeperOperatorsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(InternalIdentityServiceServer).CountActiveHousekeeperOperators(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: InternalIdentityService_CountActiveHousekeeperOperators_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(InternalIdentityServiceServer).CountActiveHousekeeperOperators(ctx, req.(*CountActiveHousekeeperOperatorsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _InternalIdentityService_ListActiveHousekeeperSupervisors_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListActiveHousekeeperSupervisorsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(InternalIdentityServiceServer).ListActiveHousekeeperSupervisors(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: InternalIdentityService_ListActiveHousekeeperSupervisors_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(InternalIdentityServiceServer).ListActiveHousekeeperSupervisors(ctx, req.(*ListActiveHousekeeperSupervisorsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // InternalIdentityService_ServiceDesc is the grpc.ServiceDesc for InternalIdentityService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -153,6 +221,14 @@ var InternalIdentityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "LookupUserByEmail",
 			Handler:    _InternalIdentityService_LookupUserByEmail_Handler,
+		},
+		{
+			MethodName: "CountActiveHousekeeperOperators",
+			Handler:    _InternalIdentityService_CountActiveHousekeeperOperators_Handler,
+		},
+		{
+			MethodName: "ListActiveHousekeeperSupervisors",
+			Handler:    _InternalIdentityService_ListActiveHousekeeperSupervisors_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
