@@ -154,7 +154,7 @@ func run() error {
 		},
 		{
 			FirstName: "Admin", LastName: "System",
-			Email: "admin@campus.ma", Phone: "+212600000003",
+			Email: "admin@campus.ma", Phone: "+212600000099",
 			Affiliation: "um6p", Role: "admin", Gender: "male",
 			Password: "Admin@123456",
 		},

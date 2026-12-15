@@ -143,7 +143,7 @@ section "Targets (all, with examples)"
 while IFS= read -r line; do
 	case "$line" in
 		"##@"*)
-			name="${line###@ }"
+			name="${line##\#\#@ }"
 			[ "$name" = "Getting started" ] && continue
 			printf "\n    %b%s%b\n" "${B}${M}" "$name" "$R"
 			;;

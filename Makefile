@@ -65,6 +65,10 @@ DOCS_INCLUDE_INTERNAL ?= 1
 DOCS_BUILDER          ?= tools/docs/build-docs.sh
 
 DEV_COMPOSE_FILE ?= infra/compose/docker-compose.dev.yml
+# Dev-only seed services (identity-seed, housing-seed). Never load in prod:
+# the seed binaries also refuse ENV=prod. Separate from the dev override so
+# seeds stay usable without activating the dev (Mailpit) profile.
+SEED_COMPOSE_FILE ?= infra/compose/docker-compose.seed.yml
 
 # Identity's DSN, needed by the housing seeds to resolve partner ids (they read
 # partner_companies/users from the identity database, exactly as compose wires
@@ -100,7 +104,6 @@ BUF            ?= buf
         migrate seed seed-docker \
         db \
         e2e-housing \
-        test-7day \
         dev-up dev-down
 
 
@@ -186,10 +189,10 @@ secrets-clean: ## Delete dev keys and the internal tokens (invalidates issued to
 
 
 ##@ Lifecycle
-build: env-check secrets secrets-check ## Build images (profile=all|identity|housing|infra|seed)
+build: env-check secrets secrets-check ## Build images (profile=all|identity|housing|infra)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) build
 
-up: env-check secrets secrets-check ## Start stack (profile=all|identity|housing|infra|seed build=0|1)
+up: env-check secrets secrets-check ## Start stack (profile=all|identity|housing|infra build=0|1)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) up -d $(if $(filter 1,$(build)),--build,)
 
 down: ## Stop/remove containers (profile=... volumes=0|1 images=0|1)
@@ -198,7 +201,7 @@ down: ## Stop/remove containers (profile=... volumes=0|1 images=0|1)
 logs: ## Follow logs (profile=<profile> s=<service> tail=100)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) logs -f --tail=$(tail) $(s)
 
-ps: ## Show container status (profile=all|identity|housing|infra|seed)
+ps: ## Show container status (profile=all|identity|housing|infra)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) ps
 
 shell: ## Open shell in running container (s=<compose-service> [profile=...] [cmd=sh])
@@ -252,9 +255,6 @@ dev-up: env-check secrets secrets-check ## Start stack with local Mailpit instea
 
 dev-down: ## Stop/remove containers started by dev-up, including Mailpit (volumes=0|1 images=0|1)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) -f $(DEV_COMPOSE_FILE) --profile all --profile dev down --remove-orphans $(if $(filter 1,$(volumes)),-v,) $(if $(filter 1,$(images)),--rmi local,)
-
-test-7day: ## Prove the rolling 7-day rule with the repository integration test
-	cd $(SERVICES_DIR)/housing/api && TEST_DATABASE_URL="$$(sed -n 's/^DATABASE_URL=//p' .env)" $(GO) test ./internal/repository -run TestCompleteTaskClosesCleaningAndStampsUnit -v
 
 
 ##@ Code generation
@@ -399,7 +399,7 @@ db: ## Postgres shell/queries (service=identity|housing action=shell|dbs|tables|
 
 
 ##@ Seeding
-seed: secrets ## Seed local DB (service=identity|housing)
+seed: secrets ## Seed local dev DB (service=identity|housing; refused when ENV=prod)
 	@set -eu; \
 	case "$(SERVICE)" in \
 	  identity|housing) \
@@ -412,15 +412,15 @@ seed: secrets ## Seed local DB (service=identity|housing)
 	  *) echo "unknown service='$(SERVICE)'. allowed: identity housing"; exit 1 ;; \
 	esac
 
-seed-docker: ## Seed via one-shot container (service=identity|housing)
+seed-docker: ## Seed via one-shot container (service=identity|housing; dev-only: loads docker-compose.seed.yml, refused when ENV=prod)
 	@set -eu; \
 	case "$(SERVICE)" in \
 	  identity|housing) ;; \
 	  *) echo "unknown service='$(SERVICE)'. allowed: identity housing"; exit 1 ;; \
 	esac; \
-	echo "==> seed-docker $(SERVICE)"; \
-	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(SERVICE) build $(SERVICE); \
-	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(SERVICE) --profile seed run --rm $(SERVICE)-seed
+	echo "==> seed-docker $(SERVICE) (dev seed override: $(SEED_COMPOSE_FILE))"; \
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) -f $(SEED_COMPOSE_FILE) --profile $(SERVICE) build $(SERVICE); \
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) -f $(SEED_COMPOSE_FILE) --profile $(SERVICE) --profile seed run --rm $(SERVICE)-seed
 
 
 
