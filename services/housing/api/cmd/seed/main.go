@@ -1,4 +1,6 @@
 // Command seed creates the housing inventory used by the campus.
+// Refused when ENV=prod: seeds are dev-only; the production inventory comes
+// from migration 0015_seed_layout_inventory.
 //
 // It is idempotent: residences, buildings, floors and units are upserted by
 // their natural keys, so running it again updates the existing rows instead of
@@ -111,6 +113,10 @@ func run() error {
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("loading config: %w", err)
+	}
+
+	if cfg.Env == "prod" {
+		return fmt.Errorf("seed is refused when ENV=prod (seeds are dev-only)")
 	}
 
 	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
