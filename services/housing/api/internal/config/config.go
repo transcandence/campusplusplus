@@ -40,6 +40,11 @@ type Config struct {
 	BookingStartMinutes  int
 	BookingEndMinutes    int
 	BookingWindowWarning string
+
+	// BookingDateOffsetDays shifts the booking target date relative to
+	// today (local TIMEZONE): 1 = production (bookings are for tomorrow),
+	// 0 = demo same-day booking. Same-day booking is refused in prod.
+	BookingDateOffsetDays int
 }
 
 func Load() (*Config, error) {
@@ -86,6 +91,15 @@ func Load() (*Config, error) {
 	c.BookingStartMinutes = startMinutes
 	c.BookingEndMinutes = endMinutes
 
+	offset, offsetErr := parseBookingDateOffset()
+	if offsetErr != nil {
+		return nil, offsetErr
+	}
+	if c.Env == "prod" && offset == 0 {
+		return nil, fmt.Errorf("BOOKING_DATE_OFFSET_DAYS=0 (demo same-day booking) is refused when ENV=prod")
+	}
+	c.BookingDateOffsetDays = offset
+
 	var err error
 	if c.IdentityTimeout, err = platformconfig.GetenvDuration("IDENTITY_GRPC_TIMEOUT", 2*time.Second); err != nil {
 		return nil, fmt.Errorf("IDENTITY_GRPC_TIMEOUT: %w", err)
@@ -94,6 +108,21 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 	return c, nil
+}
+
+// parseBookingDateOffset reads BOOKING_DATE_OFFSET_DAYS: the offset in
+// days from today (local) of the booking target date. Default 1
+// (tomorrow, production); 0 is the demo same-day mode. Range 0..7.
+func parseBookingDateOffset() (int, error) {
+	raw := strings.TrimSpace(os.Getenv("BOOKING_DATE_OFFSET_DAYS"))
+	if raw == "" {
+		return 1, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 || n > 7 {
+		return 0, fmt.Errorf("BOOKING_DATE_OFFSET_DAYS=%q: must be an integer between 0 and 7", raw)
+	}
+	return n, nil
 }
 
 func parseBookingWindow(start, end string) (startMinutes, endMinutes int, err error) {

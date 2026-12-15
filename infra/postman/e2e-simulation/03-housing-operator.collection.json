@@ -1,0 +1,262 @@
+{
+  "info": {
+    "_postman_id": "44444444-5555-4666-8777-888888888888",
+    "name": "Campus E2E Simulation \u2014 03 Housing Operator",
+    "description": "Step 3 of the E2E simulation: refresh the housing-operator token, check in every stay from 02-housing-manager except the last cfgCheckInEdgePerGender male and female students (left planned as edge cases), and record active/planned-edge stay ids in the environment. Run after 01+02 in the same Newman invocation.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 \u00b7 Refresh housing-operator token",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/identity/auth/refresh",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "auth",
+            "refresh"
+          ]
+        },
+        "description": "Rotates the housing-operator session from 01-auth (10-minute access TTL). Stores new housingAccessToken/housingRefreshToken.",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cookie",
+            "value": "refresh_token={{housingRefreshToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refreshToken\": \"{{housingRefreshToken}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const sc = pm.response.headers.get('Set-Cookie') || '';",
+              "const cm = sc.match(/refresh_token=([^;]+)/);",
+              "pm.test(\"status 200 (run 01-auth first in the same invocation)\", () => pm.response.to.have.status(200));",
+              "pm.test(\"refresh cookie present\", () => pm.expect(cm ? cm[1].length : 0).to.be.greaterThan(20));",
+              "if (pm.response.code === 200) {",
+              "  pm.environment.set(\"housingAccessToken\", pm.response.json().accessToken);",
+              "  pm.environment.set(\"housingRefreshToken\", cm[1]);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 \u00b7 Check in stays (loop, all but edge cases)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/housing/stays?status=planned",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "housing",
+            "stays"
+          ],
+          "query": [
+            {
+              "key": "status",
+              "value": "planned"
+            }
+          ]
+        },
+        "description": "Carrier request only \u2014 test script loops POST /housing/stays/{stayId}/check-in with the housing-operator token for every student except the last cfgCheckInEdgePerGender male+female (left planned). Writes checkInStatus into e2eStudents plus e2eActiveStayIds/e2ePlannedEdgeStayIds.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{housingAccessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Bulk loop (carrier request above is only the vehicle): check in every",
+              "// student's stay with the housing-operator token, EXCEPT the last",
+              "// cfgCheckInEdgePerGender male and female students in dataset order \u2014",
+              "// those stay `planned` as edge cases for later collections.",
+              "// Writes checkInStatus per student plus e2eActiveStayIds /",
+              "// e2ePlannedEdgeStayIds back to the environment.",
+              "const baseUrl = pm.environment.get(\"baseUrl\");",
+              "const token = pm.environment.get(\"housingAccessToken\");",
+              "const students = JSON.parse(pm.environment.get(\"e2eStudents\") || \"[]\");",
+              "const edgePerGender = parseInt(pm.environment.get(\"cfgCheckInEdgePerGender\") || \"1\", 10);",
+              "const edgeIds = new Set();",
+              "[\"male\", \"female\"].forEach((g) => {",
+              "  students.filter(s => s.gender === g).slice(-edgePerGender).forEach(s => { if (s.stayId) edgeIds.add(s.stayId); });",
+              "});",
+              "const targets = students.filter(s => s.stayId && !edgeIds.has(s.stayId));",
+              "const edges = students.filter(s => s.stayId && edgeIds.has(s.stayId));",
+              "const errors = [];",
+              "const activeIds = [];",
+              "let idx = 0;",
+              "function step() {",
+              "  if (idx >= targets.length) { finish(); return; }",
+              "  const student = targets[idx++];",
+              "  pm.sendRequest({",
+              "    url: baseUrl + \"/housing/stays/\" + student.stayId + \"/check-in\",",
+              "    method: \"POST\",",
+              "    header: [{ key: \"Authorization\", value: \"Bearer \" + token }]",
+              "  }, function (err, res) {",
+              "    if (err) { errors.push(student.email + \" stay \" + student.stayId + \": \" + err); step(); return; }",
+              "    if (res.code !== 200) { errors.push(student.email + \" stay \" + student.stayId + \": HTTP \" + res.code + \" \" + res.text()); step(); return; }",
+              "    const stay = res.json();",
+              "    if (stay.status !== \"active\") { errors.push(student.email + \": check-in returned status \" + stay.status); step(); return; }",
+              "    student.checkInStatus = \"active\";",
+              "    activeIds.push(student.stayId);",
+              "    step();",
+              "  });",
+              "}",
+              "function finish() {",
+              "  edges.forEach(s => { s.checkInStatus = \"planned\"; });",
+              "  pm.environment.set(\"e2eStudents\", JSON.stringify(students));",
+              "  pm.environment.set(\"e2eActiveStayIds\", JSON.stringify(activeIds));",
+              "  pm.environment.set(\"e2ePlannedEdgeStayIds\", JSON.stringify(edges.map(s => s.stayId)));",
+              "  pm.test(\"dataset students all have stayId (run 02-housing-manager first)\", () => pm.expect(students.every(s => s.stayId)).to.eql(true));",
+              "  pm.test(\"all check-ins returned 200 active (errors: \" + errors.join(\"; \") + \")\", () => {",
+              "    pm.expect(errors).to.eql([]);",
+              "    pm.expect(activeIds.length).to.eql(targets.length);",
+              "  });",
+              "  pm.test(\"edge stays left planned: \" + edges.length + \" (expected \" + edges.length + \")\", () => pm.expect(edges.every(s => s.checkInStatus === \"planned\")).to.eql(true));",
+              "}",
+              "step();"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 \u00b7 Sanity: active stays list",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/housing/stays?status=active&campusId={{campusId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "housing",
+            "stays"
+          ],
+          "query": [
+            {
+              "key": "status",
+              "value": "active"
+            },
+            {
+              "key": "campusId",
+              "value": "{{campusId}}"
+            }
+          ]
+        },
+        "description": "Occupancy board sanity: at least the just-activated stays are listed active.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{housingAccessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "const stays = pm.response.json();",
+              "const expected = (JSON.parse(pm.environment.get(\"e2eActiveStayIds\") || \"[]\")).length;",
+              "pm.test(\"active stays >= checked-in count\", () => pm.expect(stays.length).to.be.at.least(expected));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 \u00b7 Sanity: planned edge stays list",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/housing/stays?status=planned&campusId={{campusId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "housing",
+            "stays"
+          ],
+          "query": [
+            {
+              "key": "status",
+              "value": "planned"
+            },
+            {
+              "key": "campusId",
+              "value": "{{campusId}}"
+            }
+          ]
+        },
+        "description": "Sanity: at least the edge-case stays remain planned.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{housingAccessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "const stays = pm.response.json();",
+              "const expected = (JSON.parse(pm.environment.get(\"e2ePlannedEdgeStayIds\") || \"[]\")).length;",
+              "pm.test(\"planned stays >= edge-case count\", () => pm.expect(stays.length).to.be.at.least(expected));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

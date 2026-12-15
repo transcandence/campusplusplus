@@ -46,10 +46,10 @@ func run() error {
 	if cfg.BookingWindowWarning != "" {
 		log.Printf("WARNING: %s", cfg.BookingWindowWarning)
 	}
-	log.Printf("housing booking window %02d:%02d-%02d:%02d (%s), scheduler enabled=%t",
+	log.Printf("housing booking window %02d:%02d-%02d:%02d (%s), date offset=%dd, scheduler enabled=%t",
 		cfg.BookingStartMinutes/60, cfg.BookingStartMinutes%60,
 		cfg.BookingEndMinutes/60, cfg.BookingEndMinutes%60,
-		cfg.Timezone, cfg.SchedulerEnabled)
+		cfg.Timezone, cfg.BookingDateOffsetDays, cfg.SchedulerEnabled)
 
 	poolCfg, err := pgxpool.ParseConfig(cfg.DatabaseURL)
 	if err != nil {
@@ -88,7 +88,8 @@ func run() error {
 	stayService := service.NewStays(stayRepo, inventoryRepo, identityClient, loc)
 	inventoryService := service.NewInventory(inventoryRepo)
 	cleaningService := service.NewCleaningService(cleaningRepo, identityClient, loc,
-		service.WithBookingWindow(cfg.BookingStartMinutes, cfg.BookingEndMinutes))
+		service.WithBookingWindow(cfg.BookingStartMinutes, cfg.BookingEndMinutes),
+		service.WithBookingDateOffsetDays(cfg.BookingDateOffsetDays))
 
 	schedulerJob := schedulerjob.New(cleaningRepo, identityClient, loc, cfg.BookingStartMinutes)
 	schedulerDone := make(chan struct{})
@@ -136,18 +137,12 @@ func run() error {
 	router.NoRoute(httpmw.NoRouteHandler())
 	router.NoMethod(httpmw.NoMethodHandler(router))
 
-	// Public partner surface: the gateway authenticates the partner key and
-	// injects X-Partner-* headers, so no bearer middleware here.
 	partner.RegisterHandlersWithOptions(router, handler.NewPartnerShiftsHandler(cleaningService), partner.GinServerOptions{
 		BaseURL:      "",
 		Middlewares:  nil,
 		ErrorHandler: handler.CustomErrorHandler,
 	})
 
-	// Dev-only scheduler trigger: runs the daily plan on demand (same code
-	// path as the 07:00 loop) so Postman flows can complete a booking without
-	// waiting for the cutoff. Registered only in ENV=dev; 404 everywhere else.
-	// The handler verifies the bearer token and supervisor/manager role itself.
 	if cfg.Env == "dev" {
 		router.POST("/housing/dev/run-scheduler", handler.DevRunSchedulerHandler(schedulerJob, publicKey, identityClient, loc))
 		log.Printf("dev scheduler endpoint enabled: POST /housing/dev/run-scheduler")

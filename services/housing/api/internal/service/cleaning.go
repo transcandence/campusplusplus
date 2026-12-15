@@ -16,13 +16,7 @@ type IdentityDirectory interface {
 }
 
 type CleaningRepository interface {
-	CreateFromActiveStay(
-		ctx context.Context,
-		studentID int64,
-		scheduledDate time.Time,
-		slot model.CleaningSlot,
-		isoYear, isoWeek int,
-	) (*model.CleaningRequest, error)
+	CreateFromActiveStay(ctx context.Context, studentID int64, scheduledDate time.Time, slot model.CleaningSlot, isoYear, isoWeek int) (*model.CleaningRequest, error)
 	ListRequestsByStudent(ctx context.Context, studentID int64) ([]model.CleaningRequest, error)
 	ListShiftsByOperator(ctx context.Context, operatorID int64, shiftDate time.Time) ([]model.CleaningShift, error)
 	ListShiftsForCampus(ctx context.Context, campusID int64, filter model.CleaningShiftFilter) ([]model.CleaningShift, error)
@@ -38,12 +32,13 @@ type CleaningRepository interface {
 }
 
 type CleaningService struct {
-	repo            CleaningRepository
-	directory       IdentityDirectory
-	loc             *time.Location
-	now             func() time.Time
-	bookingStartMin int
-	bookingEndMin   int
+	repo                  CleaningRepository
+	directory             IdentityDirectory
+	loc                   *time.Location
+	now                   func() time.Time
+	bookingStartMin       int
+	bookingEndMin         int
+	bookingDateOffsetDays int
 }
 
 type CleaningOption func(*CleaningService)
@@ -55,17 +50,24 @@ func WithBookingWindow(startMin, endMin int) CleaningOption {
 	}
 }
 
+func WithBookingDateOffsetDays(days int) CleaningOption {
+	return func(s *CleaningService) {
+		s.bookingDateOffsetDays = days
+	}
+}
+
 func NewCleaningService(repo CleaningRepository, directory IdentityDirectory, loc *time.Location, opts ...CleaningOption) *CleaningService {
 	if loc == nil {
 		loc = time.UTC
 	}
 	s := &CleaningService{
-		repo:            repo,
-		directory:       directory,
-		loc:             loc,
-		now:             time.Now,
-		bookingStartMin: 20 * 60,
-		bookingEndMin:   23*60 + 59,
+		repo:                  repo,
+		directory:             directory,
+		loc:                   loc,
+		now:                   time.Now,
+		bookingStartMin:       20 * 60,
+		bookingEndMin:         23*60 + 59,
+		bookingDateOffsetDays: 1,
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -104,15 +106,15 @@ func (s *CleaningService) resolveScheduledDate(input *time.Time) (time.Time, err
 	}
 
 	ty, tm, td := now.Date()
-	tomorrow := time.Date(ty, tm, td+1, 0, 0, 0, 0, time.UTC)
+	target := time.Date(ty, tm, td+s.bookingDateOffsetDays, 0, 0, 0, 0, time.UTC)
 
 	if input == nil {
-		return tomorrow, nil
+		return target, nil
 	}
 
 	y, m, d := input.UTC().Date()
 	requested := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
-	if !requested.Equal(tomorrow) {
+	if !requested.Equal(target) {
 		return time.Time{}, model.ErrNotTomorrow
 	}
 	return requested, nil

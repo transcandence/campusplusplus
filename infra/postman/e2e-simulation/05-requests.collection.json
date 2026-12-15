@@ -1,0 +1,262 @@
+{
+  "info": {
+    "_postman_id": "66666666-7777-4888-8999-000000000000",
+    "name": "Campus E2E Simulation \u2014 05 Requests",
+    "description": "Step 5 of the E2E simulation: compute e2ePlanDate (today + cfgBookingDateOffsetDays, Africa/Casablanca; Sunday and booking-window guards fail fast), then for each unit's first tenant with an active stay: just-in-time login and book a cleaning request for planDate with slot by deterministic cfgMorningPct split. Run after 01-03 in the same Newman invocation (04-public-api may run any time before 06-scheduler).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "planIsSunday",
+      "value": ""
+    },
+    {
+      "key": "insideBookingWindow",
+      "value": ""
+    },
+    {
+      "key": "localMinutes",
+      "value": ""
+    },
+    {
+      "key": "windowText",
+      "value": ""
+    },
+    {
+      "key": "firstBookerAccessToken",
+      "value": ""
+    },
+    {
+      "key": "firstBookerEmail",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "00 \u00b7 Setup: planDate + booking guards",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/housing/healthz",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "housing",
+            "healthz"
+          ]
+        },
+        "description": "Pre-request computes e2ePlanDate (Casablanca today + cfgBookingDateOffsetDays; 0=demo today) and guard flags. Test asserts planDate is not Sunday and now is inside cfgBookingWindowStart/End (must mirror housing server env)."
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Compute e2ePlanDate = Casablanca today + cfgBookingDateOffsetDays",
+              "// (0 = demo same-day, 1 = production tomorrow; UTC+1 approximation like",
+              "// 01-auth, planDateOverride env wins) and the guard flags the booking",
+              "// loop checks before sending anything: planDate not Sunday, and the",
+              "// current Casablanca time inside cfgBookingWindowStart..End (which must",
+              "// mirror the housing server BOOKING_WINDOW_* env).",
+              "const now = new Date();",
+              "const localMinutes = (now.getUTCHours() * 60 + now.getUTCMinutes() + 60) % 1440; // UTC+1 approx",
+              "const localShift = now.getUTCHours() >= 23 ? 1 : 0;",
+              "const base = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + localShift));",
+              "const isoDate = (d) => d.getUTCFullYear() + \"-\" + String(d.getUTCMonth() + 1).padStart(2, \"0\") + \"-\" + String(d.getUTCDate()).padStart(2, \"0\");",
+              "const offset = parseInt(pm.environment.get(\"cfgBookingDateOffsetDays\") || \"1\", 10);",
+              "const plan = new Date(base.getTime());",
+              "plan.setUTCDate(plan.getUTCDate() + offset);",
+              "const planDate = pm.environment.get(\"planDateOverride\") || isoDate(plan);",
+              "const planWeekday = plan.getUTCDay(); // 0 = Sunday, of the computed date",
+              "function parseHHMM(s, fallback) {",
+              "  const m = String(s || fallback).match(/^(\\d{1,2}):(\\d{2})$/);",
+              "  return m ? Number(m[1]) * 60 + Number(m[2]) : fallback;",
+              "}",
+              "const windowStart = parseHHMM(pm.environment.get(\"cfgBookingWindowStart\"), 0);",
+              "const windowEnd = parseHHMM(pm.environment.get(\"cfgBookingWindowEnd\"), 23 * 60 + 59);",
+              "pm.environment.set(\"e2ePlanDate\", planDate);",
+              "pm.collectionVariables.set(\"planIsSunday\", planWeekday === 0 ? \"true\" : \"false\");",
+              "pm.collectionVariables.set(\"insideBookingWindow\", (localMinutes >= windowStart && localMinutes <= windowEnd) ? \"true\" : \"false\");",
+              "pm.collectionVariables.set(\"localMinutes\", String(localMinutes));",
+              "pm.collectionVariables.set(\"windowText\", pm.environment.get(\"cfgBookingWindowStart\") + \"-\" + pm.environment.get(\"cfgBookingWindowEnd\"));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"e2ePlanDate is an ISO date\", () => pm.expect(pm.environment.get(\"e2ePlanDate\")).to.match(/^\\d{4}-\\d{2}-\\d{2}$/));",
+              "pm.test(\"planDate is not Sunday (Sunday = common-only, living bookings rejected)\", () => {",
+              "  pm.expect(pm.collectionVariables.get(\"planIsSunday\"), \"planDate=\" + pm.environment.get(\"e2ePlanDate\")).to.eql(\"false\");",
+              "});",
+              "pm.test(\"now is inside cfg booking window (mirror it in housing BOOKING_WINDOW_* env)\", () => {",
+              "  pm.expect(pm.collectionVariables.get(\"insideBookingWindow\"), \"localMinutes=\" + pm.collectionVariables.get(\"localMinutes\") + \" window=\" + pm.collectionVariables.get(\"windowText\")).to.eql(\"true\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 \u00b7 Book requests (JIT login loop)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/housing/healthz",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "housing",
+            "healthz"
+          ]
+        },
+        "description": "Carrier request only \u2014 test script loops bookers (first tenant per unit with active stay): JIT login per student, then POST /housing/cleaning-requests {slot, scheduledDate: e2ePlanDate}. Slot deterministic by cfgMorningPct. Saves bookingId per student, e2eBookedUnitIds, bookingStats. Aborts on guard failure."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Bulk loop (carrier request above is only the vehicle): for each",
+              "// booker \u2014 first tenant (dataset order) of each unit among students",
+              "// with checkInStatus=active \u2014 JIT-login that student, then book",
+              "// {slot, scheduledDate: e2ePlanDate}. Slot assignment is deterministic:",
+              "// the first round(cfgMorningPct% of bookers) are morning, rest afternoon.",
+              "// Aborts before any booking if the 00 guards failed.",
+              "const baseUrl = pm.environment.get(\"baseUrl\");",
+              "const planDate = pm.environment.get(\"e2ePlanDate\");",
+              "const guardError =",
+              "  pm.collectionVariables.get(\"planIsSunday\") === \"true\" ? \"planDate \" + planDate + \" is Sunday\" :",
+              "  pm.collectionVariables.get(\"insideBookingWindow\") !== \"true\" ? \"outside cfg booking window \" + pm.collectionVariables.get(\"windowText\") + \" (localMinutes=\" + pm.collectionVariables.get(\"localMinutes\") + \")\" :",
+              "  null;",
+              "const students = JSON.parse(pm.environment.get(\"e2eStudents\") || \"[]\");",
+              "const seenUnits = new Set();",
+              "const bookers = [];",
+              "let skippedCoTenant = 0, skippedNotActive = 0;",
+              "students.forEach((s) => {",
+              "  if (s.checkInStatus !== \"active\") { skippedNotActive++; s.bookingSkipped = \"not_active\"; return; }",
+              "  if (seenUnits.has(s.dormUnitId)) { skippedCoTenant++; s.bookingSkipped = \"co_tenant\"; return; }",
+              "  seenUnits.add(s.dormUnitId);",
+              "  bookers.push(s);",
+              "});",
+              "const morningPct = parseInt(pm.environment.get(\"cfgMorningPct\") || \"70\", 10);",
+              "const morningTarget = Math.round(bookers.length * morningPct / 100);",
+              "bookers.forEach((s, i) => { s.assignedSlot = i < morningTarget ? \"morning\" : \"afternoon\"; });",
+              "const errors = [];",
+              "const bookedUnitIds = [];",
+              "let morningCount = 0, afternoonCount = 0;",
+              "function finish() {",
+              "  pm.environment.set(\"e2eStudents\", JSON.stringify(students));",
+              "  pm.environment.set(\"e2eBookedUnitIds\", JSON.stringify(bookedUnitIds));",
+              "  pm.environment.set(\"bookingStats\", JSON.stringify({",
+              "    planDate: planDate, attempted: bookers.length,",
+              "    morning: morningCount, afternoon: afternoonCount,",
+              "    skippedCoTenant: skippedCoTenant, skippedNotActive: skippedNotActive, errors: errors",
+              "  }));",
+              "  if (guardError) {",
+              "    pm.test(\"booking guards passed (\" + guardError + \")\", () => pm.expect(guardError).to.eql(null));",
+              "    return;",
+              "  }",
+              "  pm.test(\"all bookers booked 201 pending on planDate (errors: \" + errors.join(\"; \") + \")\", () => {",
+              "    pm.expect(errors).to.eql([]);",
+              "    pm.expect(bookedUnitIds.length).to.eql(bookers.length);",
+              "  });",
+              "  pm.test(\"morning count matches cfgMorningPct deterministic split\", () => pm.expect(morningCount).to.eql(morningTarget));",
+              "  pm.test(\"afternoon count is the remainder\", () => pm.expect(afternoonCount).to.eql(bookers.length - morningTarget));",
+              "}",
+              "let idx = 0;",
+              "function step() {",
+              "  if (guardError) { finish(); return; }",
+              "  if (idx >= bookers.length) { finish(); return; }",
+              "  const student = bookers[idx++];",
+              "  pm.sendRequest({",
+              "    url: baseUrl + \"/identity/auth/login\", method: \"POST\",",
+              "    header: [{ key: \"Content-Type\", value: \"application/json\" }],",
+              "    body: { mode: \"raw\", raw: JSON.stringify({ email: student.email, password: student.password }) }",
+              "  }, function (err, res) {",
+              "    if (err) { errors.push(student.email + \": login error \" + err); step(); return; }",
+              "    if (res.code !== 200) { errors.push(student.email + \": login HTTP \" + res.code + \" \" + res.text()); step(); return; }",
+              "    const token = res.json().accessToken;",
+              "    if (idx === 1) {",
+              "      pm.collectionVariables.set(\"firstBookerAccessToken\", token);",
+              "      pm.collectionVariables.set(\"firstBookerEmail\", student.email);",
+              "    }",
+              "    pm.sendRequest({",
+              "      url: baseUrl + \"/housing/cleaning-requests\", method: \"POST\",",
+              "      header: [{ key: \"Content-Type\", value: \"application/json\" }, { key: \"Authorization\", value: \"Bearer \" + token }],",
+              "      body: { mode: \"raw\", raw: JSON.stringify({ slot: student.assignedSlot, scheduledDate: planDate }) }",
+              "    }, function (err2, res2) {",
+              "      if (err2) { errors.push(student.email + \": booking error \" + err2); step(); return; }",
+              "      if (res2.code !== 201) { errors.push(student.email + \": booking HTTP \" + res2.code + \" \" + res2.text()); step(); return; }",
+              "      const booking = res2.json();",
+              "      if (booking.scheduledDate !== planDate || booking.slot !== student.assignedSlot || booking.status !== \"pending\") {",
+              "        errors.push(student.email + \": unexpected booking \" + res2.text());",
+              "        step(); return;",
+              "      }",
+              "      student.bookingId = booking.id;",
+              "      student.bookingSlot = booking.slot;",
+              "      bookedUnitIds.push(student.dormUnitId);",
+              "      if (booking.slot === \"morning\") morningCount++; else afternoonCount++;",
+              "      step();",
+              "    });",
+              "  });",
+              "}",
+              "step();"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 \u00b7 First booker: list my cleaning requests",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/housing/me/cleaning-requests",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "housing",
+            "me",
+            "cleaning-requests"
+          ]
+        },
+        "description": "Independent sanity read with the first booker's just-minted token (collection variable from the loop): must contain a pending request on e2ePlanDate.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{firstBookerAccessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "const mine = pm.response.json();",
+              "const planDate = pm.environment.get(\"e2ePlanDate\");",
+              "pm.test(\"first booker (\" + pm.collectionVariables.get(\"firstBookerEmail\") + \") has a pending request on planDate\", () => {",
+              "  pm.expect(mine.some(r => r.scheduledDate === planDate && r.status === \"pending\")).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

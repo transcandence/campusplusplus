@@ -1,0 +1,224 @@
+{
+  "info": {
+    "_postman_id": "88888888-9999-4aaa-8bbb-cccccccccccc",
+    "name": "Campus E2E Simulation \u2014 07 Housekeeper Supervisor",
+    "description": "Step 7 of the E2E simulation: refresh the supervisor token and assign planned unassigned shifts (from 06-scheduler) to the partner operators created in 04-public-api, round-robin separately per morning/afternoon block (distinct operator per shift per block). After this collection the runner executes bridge-partner-assignments.py (SQL bridge for housekeeper_assignments.partner_company_id, which no HTTP endpoint sets) so 08-get-shifts can see them. Run after 04+06 in the same Newman invocation.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 \u00b7 Refresh supervisor token",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/identity/auth/refresh",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "identity",
+            "auth",
+            "refresh"
+          ]
+        },
+        "description": "Rotates the housekeeper-supervisor session (assign/unassign are supervisor-only).",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Cookie",
+            "value": "refresh_token={{supervisorRefreshToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refreshToken\": \"{{supervisorRefreshToken}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const sc = pm.response.headers.get('Set-Cookie') || '';",
+              "const cm = sc.match(/refresh_token=([^;]+)/);",
+              "pm.test(\"status 200 (run 01-auth first in the same invocation)\", () => pm.response.to.have.status(200));",
+              "pm.test(\"refresh cookie present\", () => pm.expect(cm ? cm[1].length : 0).to.be.greaterThan(20));",
+              "if (pm.response.code === 200) {",
+              "  pm.environment.set(\"supervisorAccessToken\", pm.response.json().accessToken);",
+              "  pm.environment.set(\"supervisorRefreshToken\", cm[1]);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 \u00b7 Assign partner operators to planned shifts (loop)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/housing/shifts?date={{e2ePlanDate}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "housing",
+            "shifts"
+          ],
+          "query": [
+            {
+              "key": "date",
+              "value": "{{e2ePlanDate}}"
+            }
+          ]
+        },
+        "description": "Carrier response is the supervisor shift list. Test script assigns planned-unassigned shifts round-robin per block (distinct operator per shift per block, up to operator count per block) via POST /housing/shifts/{id}/assign. Saves assignedShiftIds/unassignedShiftIds/e2eAssignments.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{supervisorAccessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Uses the carrier response (supervisor shift list for e2ePlanDate).",
+              "// Strategy cfgAssignStrategy=round-robin, separately per block: the",
+              "// first min(unassignedInBlock, operators) planned shifts of each block",
+              "// are assigned, one distinct operator per shift (an operator can hold",
+              "// one morning + one afternoon shift, never two in the same block).",
+              "// Remaining shifts stay unassigned when operators < shifts per block.",
+              "// Saves assignedShiftIds / unassignedShiftIds / e2eAssignments.",
+              "const token = pm.environment.get(\"supervisorAccessToken\");",
+              "const baseUrl = pm.environment.get(\"baseUrl\");",
+              "const planDate = pm.environment.get(\"e2ePlanDate\");",
+              "const operators = JSON.parse(pm.environment.get(\"e2ePartnerOperators\") || \"[]\");",
+              "const shifts = pm.response.json();",
+              "const planned = (Array.isArray(shifts) ? shifts : []).filter(s => s.status === \"planned\" && !s.operatorId);",
+              "const targets = [];",
+              "[\"morning\", \"afternoon\"].forEach((block) => {",
+              "  const inBlock = planned.filter(s => s.block === block);",
+              "  const n = Math.min(inBlock.length, operators.length);",
+              "  for (let i = 0; i < n; i++) {",
+              "    targets.push({ shift: inBlock[i], operatorId: operators[i].id, block: block });",
+              "  }",
+              "});",
+              "const assignedIds = [];",
+              "const assignments = [];",
+              "const errors = [];",
+              "let idx = 0;",
+              "function step() {",
+              "  if (idx >= targets.length) { finish(); return; }",
+              "  const t = targets[idx++];",
+              "  pm.sendRequest({",
+              "    url: baseUrl + \"/housing/shifts/\" + t.shift.id + \"/assign\", method: \"POST\",",
+              "    header: [{ key: \"Content-Type\", value: \"application/json\" }, { key: \"Authorization\", value: \"Bearer \" + token }],",
+              "    body: { mode: \"raw\", raw: JSON.stringify({ operatorId: t.operatorId }) }",
+              "  }, function (err, res) {",
+              "    if (err) { errors.push(\"shift \" + t.shift.id + \": \" + err); step(); return; }",
+              "    if (res.code !== 200) { errors.push(\"shift \" + t.shift.id + \" -> op \" + t.operatorId + \": HTTP \" + res.code + \" \" + res.text()); step(); return; }",
+              "    assignedIds.push(t.shift.id);",
+              "    assignments.push({ shiftId: t.shift.id, operatorId: t.operatorId, block: t.block, residenceId: t.shift.residenceId });",
+              "    step();",
+              "  });",
+              "}",
+              "function finish() {",
+              "  const assignedSet = new Set(assignedIds);",
+              "  const remaining = planned.filter(s => !assignedSet.has(s.id)).map(s => s.id);",
+              "  pm.environment.set(\"assignedShiftIds\", JSON.stringify(assignedIds));",
+              "  pm.environment.set(\"unassignedShiftIds\", JSON.stringify(remaining));",
+              "  pm.environment.set(\"e2eAssignments\", JSON.stringify(assignments));",
+              "  pm.test(\"partner operators present (run 04-public-api first in the same invocation)\", () => pm.expect(operators.length).to.be.above(0));",
+              "  pm.test(\"unassigned planned shifts existed for planDate \" + planDate, () => pm.expect(planned.length).to.be.above(0));",
+              "  pm.test(\"all targeted assigns returned 200 (errors: \" + errors.join(\"; \") + \")\", () => {",
+              "    pm.expect(errors).to.eql([]);",
+              "    pm.expect(assignedIds.length).to.eql(targets.length);",
+              "  });",
+              "  pm.test(\"no operator assigned twice in the same block\", () => {",
+              "    const seen = new Set();",
+              "    let ok = true;",
+              "    assignments.forEach(a => { const k = a.block + \":\" + a.operatorId; if (seen.has(k)) ok = false; seen.add(k); });",
+              "    pm.expect(ok).to.eql(true);",
+              "  });",
+              "}",
+              "step();"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 \u00b7 Sanity: assigned shifts persisted",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/housing/shifts?date={{e2ePlanDate}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "housing",
+            "shifts"
+          ],
+          "query": [
+            {
+              "key": "date",
+              "value": "{{e2ePlanDate}}"
+            }
+          ]
+        },
+        "description": "Re-lists shifts: exactly the just-assigned ids carry operatorId, the rest of the planned shifts remain unassigned.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{supervisorAccessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+              "const shifts = pm.response.json();",
+              "const assignedIds = JSON.parse(pm.environment.get(\"assignedShiftIds\") || \"[]\");",
+              "const byId = {};",
+              "shifts.forEach(s => { byId[s.id] = s; });",
+              "pm.test(\"all just-assigned shifts now carry an operatorId\", () => pm.expect(assignedIds.every(id => byId[id] && byId[id].operatorId)).to.eql(true));",
+              "pm.test(\"assigned operators are partner operators from 04\", () => {",
+              "  const opIds = new Set(JSON.parse(pm.environment.get(\"e2ePartnerOperators\") || \"[]\").map(o => o.id));",
+              "  pm.expect(assignedIds.every(id => opIds.has(byId[id].operatorId))).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
