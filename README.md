@@ -568,6 +568,8 @@ The environment configuration is split across the infrastructure and backend ser
 | `services/identity/api/.env` | `DATABASE_URL`, `JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH` |
 | `services/housing/api/.env` | `DATABASE_URL` |
 
+PostgreSQL runs with one bootstrap admin role (`POSTGRES_USER`, used by compose volume setup, backup and restore) and one dedicated owner/role per service database: `POSTGRES_IDENTITY_USER` owns `campus_identity`, and `POSTGRES_HOUSING_USER` owns `campus_housing`. The service `DATABASE_URL`s use those per-database roles.
+
 Make sure all required values and referenced secret files are available before starting the services.
 
 ### 3. Generate Development Secrets

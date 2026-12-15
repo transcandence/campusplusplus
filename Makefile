@@ -125,7 +125,9 @@ env-check: env ## Fail if a required .env value is missing or empty
 		v=$$(sed -n "s/^$${k}=//p" "$$f" | head -n1); \
 		[ -n "$$v" ] || { echo "$$f: $$k is missing or empty"; missing=1; }; \
 	done; }; \
-	need infra/compose/.env POSTGRES_USER POSTGRES_PASSWORD POSTGRES_PORT; \
+	need infra/compose/.env POSTGRES_USER POSTGRES_PASSWORD POSTGRES_PORT \
+		POSTGRES_IDENTITY_USER POSTGRES_IDENTITY_PASSWORD \
+		POSTGRES_HOUSING_USER POSTGRES_HOUSING_PASSWORD; \
 	need api-gateway/.env IDENTITY_URL HOUSING_URL JWT_PUBLIC_KEY_PATH; \
 	need $(SERVICES_DIR)/identity/api/.env DATABASE_URL JWT_PRIVATE_KEY_PATH JWT_PUBLIC_KEY_PATH; \
 	need $(SERVICES_DIR)/housing/api/.env DATABASE_URL; \
@@ -378,20 +380,20 @@ db: ## Postgres shell/queries (service=identity|housing action=shell|dbs|tables|
 	case "$$action" in \
 	  shell) \
 	    test -n "$$db" || { echo "service is required (identity|housing)"; exit 1; }; \
-	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'psql -U "$$POSTGRES_USER" -d "$$1"' sh "$$db" ;; \
+	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'case "$$1" in identity) u="$$POSTGRES_IDENTITY_USER" ;; housing) u="$$POSTGRES_HOUSING_USER" ;; esac; psql -U "$$u" -d "$$2"' sh "$$svc" "$$db" ;; \
 	  dbs) \
 	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'psql -U "$$POSTGRES_USER" -l' ;; \
 	  tables) \
 	    test -n "$$db" || { echo "service is required (identity|housing)"; exit 1; }; \
-	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'psql -U "$$POSTGRES_USER" -d "$$1" -c "\dt"' sh "$$db" ;; \
+	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'case "$$1" in identity) u="$$POSTGRES_IDENTITY_USER" ;; housing) u="$$POSTGRES_HOUSING_USER" ;; esac; psql -U "$$u" -d "$$2" -c "\dt"' sh "$$svc" "$$db" ;; \
 	  describe) \
 	    test -n "$$db" || { echo "service is required (identity|housing)"; exit 1; }; \
 	    test -n "$(table)" || { echo "table is required (e.g. table=users)"; exit 1; }; \
-	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'psql -U "$$POSTGRES_USER" -d "$$1" -c "\d $$2"' sh "$$db" "$(table)" ;; \
+	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'case "$$1" in identity) u="$$POSTGRES_IDENTITY_USER" ;; housing) u="$$POSTGRES_HOUSING_USER" ;; esac; psql -U "$$u" -d "$$2" -c "\d $$3"' sh "$$svc" "$$db" "$(table)" ;; \
 	  query) \
 	    test -n "$$db" || { echo "service is required (identity|housing)"; exit 1; }; \
 	    test -n "$(strip $(query))" || { echo "query is required (e.g. query=\"SELECT 1\")"; exit 1; }; \
-	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'psql -U "$$POSTGRES_USER" -d "$$1" -c "$$2"' sh "$$db" "$(strip $(query))" ;; \
+	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'case "$$1" in identity) u="$$POSTGRES_IDENTITY_USER" ;; housing) u="$$POSTGRES_HOUSING_USER" ;; esac; psql -U "$$u" -d "$$2" -c "$$3"' sh "$$svc" "$$db" "$(strip $(query))" ;; \
 	  *) echo "unknown action='$$action'. allowed: shell dbs tables describe query"; exit 1 ;; \
 	esac
 
