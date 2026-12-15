@@ -9,6 +9,7 @@ import LightDarkMode from "../light-dark-mode";
 import { useAuth } from "../../../providers/auth-provider";
 import styles from "./auth-header.module.css";
 import Logo from "@/components/ui/logo/logo";
+import { getApiErrorMessage } from "@/lib/utils/problem-details";
 
 
 export default function AuthHeader({
@@ -37,14 +38,14 @@ export default function AuthHeader({
   const logout = auth.logout;
 
   async function handleLogout() {
+
     try {
       await logout();
       router.replace("/login");
     } 
-    catch (error) 
-    {
-      console.error("Logout failed:", error);
-    }
+    catch (error) {
+    console.error( "Logout failed:", getApiErrorMessage(error, "Unable to log out. Please try again."),);
+  }
   }
 
   function handleAccountClick() 

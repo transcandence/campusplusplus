@@ -93,6 +93,12 @@
   height: var(--size-icon-md);
 }
 
+.logoutError {
+  color: var(--color-status-error-text);
+  font-size: var(--typography-font-size-xs);
+  max-width: 220px;
+}
+
 @media (max-width: 480px) {
   .header {
     padding-inline: var(--spacing-3);

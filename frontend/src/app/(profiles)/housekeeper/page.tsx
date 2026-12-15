@@ -10,6 +10,7 @@ import { housingApi } from "@/lib/auth/api";
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 import { getApiErrorMessage } from "@/lib/utils/problem-details";
 import styles from "./page.module.css";
+import AccessDenied from "@/components/auth/access-denied/access-denied";
 
 type TaskBlock = "morning" | "afternoon";
 
@@ -33,14 +34,15 @@ export default function HousekeeperPage() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState("");
 
-  const { shouldWait } = useAuthRedirect({
+  const { shouldWait, isUnauthorized } = useAuthRedirect({
     whenUnauthenticated: "/login?returnTo=%2Fhousekeeper",
     requiredWorkerRole: "housekeeper_operator",
-    whenUnauthorized: "/",
   });
 
   useEffect(() => {
     if (shouldWait) return;
+    
+    let cancelled = false;
 
     async function loadTasks() {
       try {
@@ -48,13 +50,14 @@ export default function HousekeeperPage() {
         setError("");
 
         const shifts = await housingApi.listMyShifts();
+        if (cancelled) 
+          return;
 
         const activeShifts = shifts.filter(
           (shift) =>
             shift.status !== "completed" && shift.status !== "cancelled",
         );
 
-        // Count all tasks for progress, but only queue actionable tasks.
         const perShift = await Promise.all(
           activeShifts.map(async (shift) => {
             const shiftTasks = await housingApi.listCleaningTasks({
@@ -80,6 +83,9 @@ export default function HousekeeperPage() {
             };
           }),
         );
+
+        if (cancelled) 
+          return;
 
         const combinedTasks: HousekeeperTask[] = [];
         const counts: Record<TaskBlock, number> = {
@@ -117,13 +123,22 @@ export default function HousekeeperPage() {
               : "morning",
         );
       } catch (err) {
-        setError(getApiErrorMessage(err, "Unable to load your tasks."));
+         if (!cancelled) {
+          setError(getApiErrorMessage(err, "Unable to load your tasks."));
+        } 
       } finally {
-        setIsLoading(false);
-      }
+        if(!cancelled)
+        {
+          setIsLoading(false);
+        }
     }
+  }
 
     loadTasks();
+
+    return () => {
+      cancelled = true;
+    };
   }, [shouldWait]);
 
   const morningTasks = tasks.filter(
@@ -151,7 +166,6 @@ export default function HousekeeperPage() {
       const task = currentTask.task;
 
       if (task.status === "pending") {
-        // First click: start the task.
         await housingApi.startCleaningTask(task.id);
 
         setTasks((previous) =>
@@ -172,10 +186,7 @@ export default function HousekeeperPage() {
       }
 
       if (task.status === "in_progress") {
-        // Second click: complete the task.
         await housingApi.completeCleaningTask(task.id);
-
-        // Remove the completed task and display the next one.
         setTasks((previous) =>
           previous.filter((item) => item.task.id !== task.id),
         );
@@ -223,6 +234,9 @@ export default function HousekeeperPage() {
         <AuthFooter />
       </>
     );
+  }
+  if (isUnauthorized) {
+    return <AccessDenied />;
   }
 
   if (isLoading) {

@@ -22,7 +22,7 @@ import { getApiErrorMessage } from "@/lib/utils/problem-details";
 
 
 export default function SessionsPage() {
-  useAuthRedirect({
+  const { shouldWait } = useAuthRedirect({
     whenUnauthenticated: "/login",
   });
 
@@ -54,8 +54,10 @@ export default function SessionsPage() {
   }
 
   useEffect(() => {
+    if (shouldWait) 
+        return;
     loadSessions();
-  }, []);
+  }, [shouldWait]);
 
   async function handleRefresh() {
     setIsRefreshing(true);
@@ -114,6 +116,14 @@ export default function SessionsPage() {
     }
   }
 
+  if (shouldWait) {
+    return (
+        <main className={styles.page}>
+            <p className={styles.loading}>Checking authentication...</p>
+        </main>
+    );
+    }
+
   if (isLoading) {
     return (
       <main className={styles.page}>
@@ -154,11 +164,11 @@ export default function SessionsPage() {
       <section className={styles.section}>
         <h2 className={styles.sectionTitle}>Your devices</h2>
 
-        {sessions.length === 0 ? (
+        {sessions.length === 0 && !error ?  (
           <p className={styles.emptyState}>
             No active sessions found.
           </p>
-        ) : (
+        ) : sessions.length > 0 ? (
           <div className={styles.sessionList}>
             {sessions.map((session) => (
               <article
@@ -225,7 +235,7 @@ export default function SessionsPage() {
               </article>
             ))}
           </div>
-        )}
+        ) : null}
       </section>
 
       <section className={styles.dangerSection}>

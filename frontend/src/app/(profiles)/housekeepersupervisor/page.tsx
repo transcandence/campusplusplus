@@ -6,14 +6,14 @@ import { housingApi } from "@/lib/auth/api";
 import type { HousingUserLookup, Residence,  CleaningShift } from "@platform/api-client";
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 import { getApiErrorMessage } from "@/lib/utils/problem-details";
+import AccessDenied from "@/components/auth/access-denied/access-denied";
 
 import styles from "./page.module.css";
 
 export default function HousekeeperSupervisorPage() {
-  const { shouldWait } = useAuthRedirect({
+  const { shouldWait , isUnauthorized} = useAuthRedirect({
     whenUnauthenticated: "/login?returnTo=%2Fhousekeepersupervisor",
     requiredWorkerRole: "housekeeper_supervisor",
-    whenUnauthorized: "/",
   });
 
   const [loading, setLoading] = useState(false);
@@ -37,6 +37,10 @@ export default function HousekeeperSupervisorPage() {
 
   if (shouldWait) {
     return <p>Checking access permission...</p>;
+  }
+
+  if (isUnauthorized) {
+    return <AccessDenied />;
   }
 
   async function findHousekeeper() {

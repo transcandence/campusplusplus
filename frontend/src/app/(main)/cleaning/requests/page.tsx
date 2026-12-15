@@ -12,6 +12,8 @@ import { useAuth } from "@/providers/auth-provider";
 import { useRouter } from "next/navigation";
 import StatusBadge from "@/components/ui/status-badge/status-badge";
 import { getApiErrorMessage } from "@/lib/utils/problem-details";
+import AccessDenied from "@/components/auth/access-denied/access-denied";
+
 
 
 import styles from "./page.module.css";
@@ -79,43 +81,12 @@ export default function CleaningRequestsPage() {
     }
 
     if (user.role !== "student") {
-    return (
-        <main className={styles.container}>
-        <section className={styles.emptyState}>
-            <h1>Access Denied</h1>
-            <p>Only students can view their cleaning requests.</p>
-            <button
-            type="button"
-            className={styles.emptyButton}
-            onClick={() => {
-                if (user.role === "worker") {
-                switch (user.workerRole) {
-                    case "housing_manager":
-                    router.push("/housingmanager");
-                    break;
-                    case "housing_operator":
-                    router.push("/housingoperator");
-                    break;
-                    case "housekeeper_supervisor":
-                    router.push("/housekeepersupervisor");
-                    break;
-                    case "housekeeper_operator":
-                    router.push("/housekeeper");
-                    break;
-                    default:
-                    router.push("/login");
-                }
-                } else {
-                router.push("/login");
-                }
-            }}
-            >
-            <ArrowRight size={30} />
-             <span>Back to Your Dashboard</span>
-            </button>
-        </section>
-        </main>
-    );
+        return <AccessDenied />;
+    }
+        
+
+    if (loading) {
+        return <p className={styles.message}>Loading cleaning requests...</p>;
     }
 
   return (

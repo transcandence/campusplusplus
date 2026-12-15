@@ -7,14 +7,14 @@
     import { useAuthRedirect } from "@/hooks/use-auth-redirect";
     import styles from "./page.module.css";
     import { getApiErrorMessage } from "@/lib/utils/problem-details";
+    import AccessDenied from "@/components/auth/access-denied/access-denied";
 
     export default function HousingManagerPage()
     {
         
-    const { shouldWait } = useAuthRedirect({
+    const { shouldWait ,  isUnauthorized } = useAuthRedirect({
         whenUnauthenticated: "/login?returnTo=%2Fhousingmanager",
         requiredWorkerRole: "housing_manager",
-        whenUnauthorized: "/",
     });
 
     const [loading, setLoading] = useState(false);
@@ -42,22 +42,35 @@
 
         if (shouldWait) 
             return;
+        let cancelled = false;
         async function loadAllResidences() {
         try {
             const data = await housingApi.listResidences();
-            setAllResidences(data);
+            if (!cancelled) {
+                setAllResidences(data);
+            } 
         }  
         catch (error) {
-            setError(getApiErrorMessage(error, "Failed to load residences."),);
+            if (!cancelled) {
+                setError(getApiErrorMessage(error, "Failed to load residences."));
+            }
         }
         }
         loadAllResidences();
+
+     return () => {
+        cancelled = true;
+    };
     }, [shouldWait]);
 
     const residencesToDisplay = student ? filteredResidences : allResidences;
 
     if (shouldWait) {
         return <p>Checking access permission...</p>;
+    }
+
+    if (isUnauthorized) {
+        return <AccessDenied />;
     }
 
     async function findStudent() {
