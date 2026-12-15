@@ -770,6 +770,238 @@ Validate the generated secret files:
 make secrets-check
 ```
 
+<<<<<<< HEAD
+The following modules describe implementations that may correspond to the ft_transcendence subject's modules of choice. Final module names, eligibility and points must be checked against the official subject version.
+
+### Major Module Candidates
+
+#### Cleaning Scheduling and Optimization Algorithm
+
+**Proposed points:** 2
+
+**Contributor:** `abousfih`
+
+Campus++ implements an automated cleaning scheduling algorithm in the Housing Service.
+
+The scheduler organizes cleaning requests into operational shifts while considering available resources and operational constraints.
+
+Its implementation includes:
+
+- Allocation of cleaning requests to morning and afternoon shifts.
+- Capacity constraints for each shift.
+- Cleaning duration and travel-time calculations.
+- Handling of common-area cleaning tasks.
+- Rebalancing attempts when capacity constraints prevent an initial allocation.
+- Validation of generated schedules.
+
+The scheduler includes automated tests covering allocation, capacity and scheduling scenarios.
+
+#### Public API
+
+**Points:** To verify
+
+**Contributor:** `slaissam`
+
+Campus++ includes a Public API implementation that exposes backend functionality to external consumers.
+
+The API is part of the backend service architecture.
+
+<!-- TODO: Document the public endpoints, authentication requirements, API documentation and compliance with the official module criteria. -->
+
+### Minor Module Candidates
+
+#### Custom Design System
+
+**Proposed points:** 1
+
+**Contributor:** `kbouarfa`
+
+Campus++ uses a custom design system with centralized design tokens, theme variables and reusable UI components.
+
+The frontend includes reusable components such as:
+
+- Avatar.
+- Form fields.
+- Logo.
+- Password input.
+- Select components.
+- Status badges.
+- Other shared interface primitives.
+
+The design system also includes typography, colors, spacing, border radii and light/dark theme variables.
+
+#### Frontend Framework
+
+**Proposed points:** 1
+
+**Contributor:** `kbouarfa`
+
+The frontend is developed using Next.js, React and TypeScript.
+
+Next.js provides the application framework and routing, while React is used to build reusable interface components and interactive pages.
+
+#### Backend Framework
+
+**Proposed points:** 1
+
+**Contributors:** `abousfih`, `ehamza`
+
+The backend services use Go and Gin to implement HTTP APIs.
+
+The backend is separated into Identity and Housing services, with an API Gateway handling request routing and authentication-related gateway responsibilities.
+
+<!-- TODO: Verify the exact module criteria and points against the official subject. -->
+
+## Individual Contributions
+
+### abousfih
+
+- Backend service development.
+- Cleaning scheduling algorithm implementation.
+
+### ehamza
+
+- Backend service development.
+- Housing database migrations.
+
+### abafahmi
+
+- Identity database migrations.
+- API Gateway implementation.
+- Nginx configuration.
+- Prometheus monitoring and metrics collection.
+- Grafana monitoring dashboards.
+
+### slaissam
+
+- Application containerization.
+- Microservices infrastructure and integration.
+- Public API implementation.
+
+### kbouarfa
+
+- Frontend application development.
+- Application pages and reusable UI components.
+- Shared TypeScript API client implementation.
+- Frontend integration with backend APIs.
+- Responsive design and user experience.
+
+## Project Structure
+
+The repository is organized into frontend, backend services, shared platform packages, infrastructure and documentation.
+
+```text
+campus++/
+├── api-gateway/
+│   ├── cmd/
+│   ├── config/
+│   └── internal/
+│
+├── frontend/
+│   ├── public/
+│   └── src/
+│
+├── services/
+│   ├── identity/
+│   │   └── api/
+│   └── housing/
+│       ├── api/
+│       └── contracts/
+│
+├── platform/
+│   ├── go/
+│   └── ts/
+│
+├── infra/
+│   ├── backup/
+│   ├── compose/
+│   └── postman/
+│
+├── docs/
+│   ├── adr/
+│   ├── dbml/
+│   ├── design/
+│   ├── frontend/
+│   ├── nginxAndApiGateway/
+│   ├── promuthuseAndGrafana/
+│   ├── proposals/
+│   └── svg/
+│
+├── tools/
+│   ├── demo/
+│   ├── docs/
+│   └── e2e/
+│
+├── go.work
+├── package.json
+└── pnpm-workspace.yaml
+```
+
+## Instructions
+
+### Prerequisites
+
+Before running Campus++, install:
+
+- Docker.
+- Docker Compose.
+- GNU Make.
+- OpenSSL.
+
+For development directly on the host machine, you will also need:
+
+- Node.js 24.
+- pnpm 11.
+- Go 1.26.
+
+### 1. Clone the Repository
+
+```bash
+git clone <repository-url>
+cd campus++
+```
+
+### 2. Prepare Environment Files
+
+Create missing environment files from the provided templates:
+
+```bash
+make env
+```
+
+This command creates missing `.env` files without overwriting existing ones.
+
+Validate the required environment variables:
+
+```bash
+make env-check
+```
+
+The environment configuration is split across the infrastructure and backend services.
+
+| Environment file | Required variables |
+|---|---|
+| `infra/compose/.env` | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT` |
+| `api-gateway/.env` | `IDENTITY_URL`, `HOUSING_URL`, `JWT_PUBLIC_KEY_PATH` |
+| `services/identity/api/.env` | `DATABASE_URL`, `JWT_PRIVATE_KEY_PATH`, `JWT_PUBLIC_KEY_PATH` |
+| `services/housing/api/.env` | `DATABASE_URL` |
+
+Make sure all required values and referenced secret files are available before starting the services.
+
+### 3. Generate Development Secrets
+
+Generate development JWT keys, internal tokens and Nginx certificates:
+
+```bash
+make secrets
+```
+
+Validate the generated secret files:
+
+```bash
+make secrets-check
+```
+
 These commands prepare local development secrets. Do not use development secrets in a production environment.
 
 ### 4. Build and Start the Application
@@ -810,6 +1042,48 @@ Stop the development environment:
 make dev-down
 ```
 
+=======
+These commands prepare local development secrets. Do not use development secrets in a production environment.
+
+### 4. Build and Start the Application
+
+Build and start the development environment:
+
+```bash
+make dev-up build=1
+```
+
+Check running services:
+
+```bash
+make ps profile=all
+```
+
+### 5. Access the Application
+
+| Service | URL |
+|---|---|
+| Campus++ Frontend | `https://localhost` |
+| Grafana | `http://localhost:3001` |
+| Prometheus | `http://localhost:9090` |
+| Gatus | `http://localhost:3002` |
+| Mailpit Web UI | `http://localhost:8025` |
+
+The frontend is served through Nginx. Port 80 redirects to HTTPS on port 443.
+
+The local HTTPS certificate is self-signed, so your browser may ask you to accept the certificate.
+
+Mailpit is used in the development environment to inspect emails generated by the application.
+
+### 6. Stop the Application
+
+Stop the development environment:
+
+```bash
+make dev-down
+```
+
+>>>>>>> origin/dev
 To remove persistent Docker volumes as well:
 
 ```bash
@@ -970,6 +1244,8 @@ The following documentation was useful during development:
 - [Prometheus Documentation](https://prometheus.io/docs/)
 - [Grafana Documentation](https://grafana.com/docs/)
 
+<<<<<<< HEAD
+=======
 ### AI Usage
 
 Artificial Intelligence tools were used during the project as development assistants for:
@@ -983,6 +1259,7 @@ AI-generated output was reviewed, adapted, tested and understood by the team bef
 
 **Tools used:** LLM-based AI coding assistants.
 
+>>>>>>> origin/dev
 ## Limitations and Future Improvements
 
 Potential areas for future development include:
@@ -996,7 +1273,11 @@ Potential areas for future development include:
 
 ## License
 
+<<<<<<< HEAD
+<!-- TODO: Add the project's license or state that it is currently unlicensed, according to the team's decision. -->
+=======
 This project is licensed under the MIT License — see [LICENSE](LICENSE).
+>>>>>>> origin/dev
 
 ## Credits
 
