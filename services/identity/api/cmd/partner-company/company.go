@@ -12,9 +12,9 @@ type companyQuerier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
 
-// resolveCompanyID returns the single company with the exact name. Partner
-// company names are not unique in the schema, so ambiguous names are rejected
-// instead of silently acting on the wrong tenant.
+// resolveCompanyID returns the single company with the exact name. Names are
+// unique (partner_companies_name_key) and compared case-sensitively; the
+// ambiguity guard remains for rows created before the constraint existed.
 func resolveCompanyID(ctx context.Context, q companyQuerier, name string, forUpdate bool) (int64, error) {
 	query := `SELECT id FROM partner_companies WHERE name = $1`
 	if forUpdate {

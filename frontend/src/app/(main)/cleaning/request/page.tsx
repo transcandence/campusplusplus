@@ -11,6 +11,7 @@ import { housingApi } from "@/lib/auth/api";
 import { ApiError } from "@platform/api-client";
 import { useAuth } from "@/providers/auth-provider";
 import { getApiErrorMessage } from "@/lib/utils/problem-details";
+import AccessDenied from "@/components/auth/access-denied/access-denied";
 
 
 import styles from "./page.module.css";
@@ -33,8 +34,9 @@ export default function CleaningRequestPage() {
     });
 
   async function handleSubmit() {
-    if (isSubmitting) 
-        return
+    if (isSubmitting){   
+      return;
+    }
     setIsSubmitting(true);
     setError("");
 
@@ -114,47 +116,9 @@ export default function CleaningRequestPage() {
             return null;
     }
 
-    if (user.role !== "student") {
-    return (
-        <main className={styles.container}>
-        <section className={styles.card}>
-            <h1>Access Denied</h1>
-            <p>Only students can submit cleaning requests.</p>
-
-            <button
-            type="button"
-            className={styles.submitButton}
-            onClick={() => {
-                if (user.role === "worker") {
-                switch (user.workerRole) {
-                    case "housing_manager":
-                        router.push("/housingmanager");
-                    break;
-                    case "housing_operator":
-                        router.push("/housingoperator");
-                    break;
-                    case "housekeeper_supervisor":
-                        router.push("/housekeepersupervisor");
-                    break;
-                    case "housekeeper_operator":
-                        router.push("/housekeeper");
-                    break;
-                    default:
-                    router.push("/login");
-                }
-                } else {
-                router.push("/login");
-                }
-            }}
-            >
-             <ArrowRight size={30} />
-             <span>Back to Your Dashboard</span>
-            </button>
-        </section>
-        </main>
-    );
-    }
-
+    if (user.role !== "student") { 
+      return <AccessDenied />;
+  }
   return (
     <>
       <main className={styles.container}>

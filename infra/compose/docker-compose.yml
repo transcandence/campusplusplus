@@ -18,7 +18,11 @@ services:
         condition: service_healthy
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/livez >/dev/null || exit 1"]
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:8080/livez >/dev/null || exit 1",
+        ]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -112,6 +116,7 @@ services:
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
       IDENTITY_GRPC_ADDR: identity:9090
       INTERNAL_TOKEN_PATH: /run/secrets/internal_token
+      SCHEDULER_ENABLED: "true"
     secrets:
       - jwt_public_key
       - internal_token
@@ -126,7 +131,11 @@ services:
         condition: service_healthy
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/livez >/dev/null || exit 1"]
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:8080/livez >/dev/null || exit 1",
+        ]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -164,49 +173,6 @@ services:
     command: ["./seed"]
     restart: "no"
     profiles: [seed]
-    networks: [app_net]
-
-  housing-seed-assignments:
-    image: campus_housing:local
-    env_file:
-      - ../../services/housing/api/.env.docker
-    environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_housing?sslmode=disable
-      IDENTITY_DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_identity?sslmode=disable
-    depends_on:
-      housing-seed:
-        condition: service_completed_successfully
-      identity-seed:
-        condition: service_completed_successfully
-    command: ["./seed-assignments"]
-    restart: "no"
-    profiles: [seed]
-    networks: [app_net]
-
-  housing-scheduler:
-    image: campus_housing:local
-    env_file:
-      - ../../services/housing/api/.env.docker
-    environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_housing?sslmode=disable
-      SCHEDULER_CAMPUS: ${SCHEDULER_CAMPUS:-rabat}
-      SCHEDULER_TZ: ${SCHEDULER_TZ:-Africa/Casablanca}
-      SCHEDULER_SUPERVISOR_ID: ${SCHEDULER_SUPERVISOR_ID:-0}
-    depends_on:
-      housing-migrate:
-        condition: service_completed_successfully
-    command:
-      - "./scheduler"
-      - "--daemon"
-      - "--write"
-      - "--campus"
-      - "${SCHEDULER_CAMPUS:-rabat}"
-      - "--tz"
-      - "${SCHEDULER_TZ:-Africa/Casablanca}"
-      - "--supervisor"
-      - "${SCHEDULER_SUPERVISOR_ID:-0}"
-    restart: unless-stopped
-    profiles: [scheduler]
     networks: [app_net]
 
   postgres:
@@ -287,7 +253,8 @@ services:
       - all
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null || exit 1"]
+      test:
+        ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5

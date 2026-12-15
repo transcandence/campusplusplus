@@ -5,16 +5,8 @@ import (
 	"time"
 )
 
-// maxHalfDayMoves bounds the allocation local search, like the Python
-// optimize_allocation harness (40 half-day transfers per day).
 const maxHalfDayMoves = 40
 
-// BuildPlan computes one day's cleaning plan.
-//
-// It allocates operator-days across residences with the alpha rule, packs each
-// residence (living first, common in the holes), balances the two blocks across
-// the whole plan, then moves unused operator-days from residences that do not
-// need them to residences that had to reject requests for lack of capacity.
 func BuildPlan(input PlanInput) Plan {
 	if input.NMax <= 0 || len(input.Residences) == 0 {
 		requests := campusRequests(input)
@@ -62,8 +54,6 @@ func BuildPlan(input PlanInput) Plan {
 	final := c.buildHalfDays(morning, afternoon)
 	if len(final.NoCapacity) > noCapacityBefore ||
 		len(final.OverBudget) > len(plan.OverBudget) {
-		// The local evaluations are optimistic; never ship a plan that is
-		// worse than the one we started from.
 		plan.NoCapacityBefore = noCapacityBefore
 		return plan
 	}
@@ -73,7 +63,6 @@ func BuildPlan(input PlanInput) Plan {
 	return final
 }
 
-// planContext holds the input indices reused by every packing attempt.
 type planContext struct {
 	input               PlanInput
 	resIDs              []int64
@@ -81,12 +70,9 @@ type planContext struct {
 	unitResidence       map[int64]int64
 	unitsByResidence    map[int64][]UnitInput
 	requestsByResidence map[int64][]RequestInput
-	// requests holds every request whose unit belongs to the plan's
-	// residences, in input order. Requests for another campus are dropped so a
-	// plan can never reject them.
-	requests      []RequestInput
-	dueMinutes    map[int64]int
-	commonMinutes map[int64]int
+	requests            []RequestInput
+	dueMinutes          map[int64]int
+	commonMinutes       map[int64]int
 
 	livingTasksByResidence map[int64][]*Task
 	commonTasksByResidence map[int64][]*Task
@@ -94,16 +80,12 @@ type planContext struct {
 	evalCache              map[residenceEvalKey]residenceEval
 }
 
-// residenceEvalKey identifies one packing state of one residence.
 type residenceEvalKey struct {
 	residence int64
 	morning   int
 	afternoon int
 }
 
-// residenceEval is the allocation-search score of one residence. A residence
-// that cannot fit its common areas in its half-day budget is marked infeasible
-// and must not be chosen by the local search.
 type residenceEval struct {
 	accepted     int
 	commonPlaced int
@@ -127,7 +109,7 @@ func newPlanContext(input PlanInput) *planContext {
 		evalCache:              make(map[residenceEvalKey]residenceEval),
 	}
 
-	sunday := input.Date.Weekday() == time.Sunday && !input.AllowSunday
+	sunday := input.Date.Weekday() == time.Sunday
 	for _, res := range input.Residences {
 		c.resIDs = append(c.resIDs, res.ID)
 		for _, u := range res.Units {
@@ -137,8 +119,6 @@ func newPlanContext(input PlanInput) *planContext {
 			if u.Type.IsCommon() {
 				c.commonMinutes[res.ID] += DurationFor(u.Type)
 			} else if u.Due && !sunday {
-				// Sunday is common-only: living backlog does not drive the
-				// operator allocation.
 				c.dueMinutes[res.ID] += DurationFor(u.Type)
 			}
 		}
@@ -147,19 +127,13 @@ func newPlanContext(input PlanInput) *planContext {
 
 	for _, req := range input.Requests {
 		if _, ok := c.unitsByID[req.UnitID]; !ok {
-			// The request targets a unit outside this plan (another campus):
-			// it must be left untouched, never rejected by this run.
 			continue
 		}
 		c.requests = append(c.requests, req)
 		if req.RejectReason != "" {
-			// Invalid before packing (ended stay, expired date, ...).
 			continue
 		}
 		if sunday {
-			// Defensive: request creation already refuses Sunday living
-			// bookings, but a pending row from before the rule must not be
-			// packed either.
 			continue
 		}
 		res := c.unitResidence[req.UnitID]
@@ -208,9 +182,6 @@ func newPlanContext(input PlanInput) *planContext {
 	return c
 }
 
-// commonHalfDaysNeeded is the number of half-day shifts a residence needs to
-// fit its mandatory common areas, travel included. Packing the common tasks
-// alone is a safe lower bound for the allocation search.
 func (c *planContext) commonHalfDaysNeeded(resID int64) int {
 	if c.commonCount[resID] == 0 {
 		return 0
@@ -219,9 +190,6 @@ func (c *planContext) commonHalfDaysNeeded(resID int64) int {
 	return len(shifts)
 }
 
-// initialHalfDayAlloc starts from the alpha operator-day distribution and uses
-// it for both halves, then repairs residences whose common areas need more
-// half-days. Morning and afternoon each sum to nMax.
 func (c *planContext) initialHalfDayAlloc(nMax int) (morning, afternoon map[int64]int) {
 	morning = AllocateAlpha(c.dueMinutes, c.commonMinutes, nMax)
 	afternoon = make(map[int64]int, len(morning))
@@ -232,8 +200,6 @@ func (c *planContext) initialHalfDayAlloc(nMax int) (morning, afternoon map[int6
 	return morning, afternoon
 }
 
-// ensureCommonHalfDays moves half-days from residences with a surplus to
-// residences that cannot cover their common areas. Sums are preserved.
 func (c *planContext) ensureCommonHalfDays(morning, afternoon map[int64]int) {
 	minDays := make(map[int64]int, len(c.resIDs))
 	for _, id := range c.resIDs {
@@ -266,7 +232,6 @@ func (c *planContext) ensureCommonHalfDays(morning, afternoon map[int64]int) {
 			return
 		}
 
-		// Move from the donor's fuller half to the receiver's same half.
 		if morning[donor] >= afternoon[donor] && morning[donor] > 0 {
 			morning[donor]--
 			morning[receiver]++
@@ -286,9 +251,6 @@ func (c *planContext) ensureCommonHalfDays(morning, afternoon map[int64]int) {
 	}
 }
 
-// evaluateResidence packs one residence for one (morning, afternoon) budget
-// and returns its allocation score. Results are cached because the local search
-// evaluates the same states repeatedly.
 func (c *planContext) evaluateResidence(resID int64, morning, afternoon int) residenceEval {
 	key := residenceEvalKey{residence: resID, morning: morning, afternoon: afternoon}
 	if eval, ok := c.evalCache[key]; ok {
@@ -320,15 +282,12 @@ func (c *planContext) evaluateResidence(resID int64, morning, afternoon int) res
 		}
 	}
 	if eval.overBudget {
-		// Keep the delta arithmetic consistent: an infeasible residence must
-		// never look attractive to the local search.
 		eval.accepted -= 1_000_000
 	}
 	c.evalCache[key] = eval
 	return eval
 }
 
-// allocationScore sums the per-residence scores.
 func (c *planContext) allocationScore(morning, afternoon map[int64]int) (accepted, underfilled int) {
 	for _, id := range c.resIDs {
 		eval := c.evaluateResidence(id, morning[id], afternoon[id])
@@ -338,10 +297,6 @@ func (c *planContext) allocationScore(morning, afternoon map[int64]int) (accepte
 	return accepted, underfilled
 }
 
-// optimizeHalfDays is the half-day allocation local search. A move transfers
-// one morning or one afternoon shift from a donor residence to a receiver,
-// keeping each half's total at N. It maximizes accepted living tasks, then
-// minimizes under-filled shifts, exactly like the Python reference search.
 func (c *planContext) optimizeHalfDays(morning, afternoon map[int64]int, maxMoves int) {
 	minDays := make(map[int64]int, len(c.resIDs))
 	for _, id := range c.resIDs {
@@ -425,8 +380,6 @@ func (c *planContext) optimizeHalfDays(morning, afternoon map[int64]int, maxMove
 	}
 }
 
-// buildHalfDays packs every residence with explicit morning/afternoon budgets,
-// balances blocks globally and computes the request outcome.
 func (c *planContext) buildHalfDays(morning, afternoon map[int64]int) Plan {
 	plan := Plan{
 		Shifts:        make([]*Shift, 0),
@@ -505,7 +458,6 @@ func (c *planContext) buildHalfDays(morning, afternoon map[int64]int) Plan {
 	return plan
 }
 
-// requestIDs returns the request ids of the input, sorted.
 func requestIDs(requests []RequestInput) []int64 {
 	ids := make([]int64, 0, len(requests))
 	for _, r := range requests {
@@ -515,10 +467,6 @@ func requestIDs(requests []RequestInput) []int64 {
 	return ids
 }
 
-// campusRequests keeps only the requests whose unit belongs to the plan's
-// residences. The repository filters pending requests by campus; this guard
-// keeps the scheduler safe even if a caller passes a wider request set: a run
-// must never reject another campus' pending requests.
 func campusRequests(input PlanInput) []RequestInput {
 	known := make(map[int64]struct{})
 	for _, res := range input.Residences {

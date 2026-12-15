@@ -67,5 +67,5 @@ export function useAuthRedirect({
     (Boolean(whenUnauthenticated) && !isAuthenticated) ||
     (Boolean(whenAuthenticated) && isAuthenticated && !isUnauthorized)||
     (isUnauthorized && Boolean(whenUnauthorized));
-  return { isLoading, isAuthenticated, shouldWait };
+  return { isLoading, isAuthenticated, shouldWait , isUnauthorized };
 }

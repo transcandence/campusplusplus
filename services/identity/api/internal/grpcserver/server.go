@@ -17,6 +17,8 @@ import (
 type StudentReader interface {
 	FindByID(ctx context.Context, id int64) (*model.User, error)
 	FindByEmailForLookup(ctx context.Context, email string) (*model.User, error)
+	CountActiveHousekeeperOperators(ctx context.Context, campusID int64) (int64, error)
+	ListActiveHousekeeperSupervisors(ctx context.Context, campusID int64) ([]int64, error)
 }
 
 type Server struct {
@@ -89,6 +91,30 @@ func (s *Server) LookupUserByEmail(ctx context.Context, req *identityv1.LookupUs
 		Gender:     deref(u.Gender),
 		WorkerRole: workerRole(u),
 	}, nil
+}
+
+func (s *Server) CountActiveHousekeeperOperators(ctx context.Context, req *identityv1.CountActiveHousekeeperOperatorsRequest) (*identityv1.CountActiveHousekeeperOperatorsResponse, error) {
+	if req.GetCampusId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "campus_id is required")
+	}
+	count, err := s.students.CountActiveHousekeeperOperators(ctx, req.GetCampusId())
+	if err != nil {
+		s.log.Error("grpc count housekeeper operators", "campus_id", req.GetCampusId(), "error", err)
+		return nil, status.Error(codes.Internal, "count failed")
+	}
+	return &identityv1.CountActiveHousekeeperOperatorsResponse{Count: count}, nil
+}
+
+func (s *Server) ListActiveHousekeeperSupervisors(ctx context.Context, req *identityv1.ListActiveHousekeeperSupervisorsRequest) (*identityv1.ListActiveHousekeeperSupervisorsResponse, error) {
+	if req.GetCampusId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "campus_id is required")
+	}
+	ids, err := s.students.ListActiveHousekeeperSupervisors(ctx, req.GetCampusId())
+	if err != nil {
+		s.log.Error("grpc list housekeeper supervisors", "campus_id", req.GetCampusId(), "error", err)
+		return nil, status.Error(codes.Internal, "list failed")
+	}
+	return &identityv1.ListActiveHousekeeperSupervisorsResponse{UserIds: ids}, nil
 }
 
 func workerRole(u *model.User) string {

@@ -49,9 +49,13 @@ func partnerTenantFrom(c *gin.Context) (companyID, campusID int64, ok bool) {
 	return company, campus, true
 }
 
+// partnerAuthChallenge is the challenge the public partner contract documents.
+const partnerAuthChallenge = `ApiKey realm="campus-partner"`
+
 func (h *PartnerShiftsHandler) ListPartnerShifts(c *gin.Context, params partner.ListPartnerShiftsParams) {
 	companyID, _, ok := partnerTenantFrom(c)
 	if !ok {
+		c.Header("WWW-Authenticate", partnerAuthChallenge)
 		RespondProblem(c, http.StatusUnauthorized, "unauthorized", "Missing partner tenant.")
 		return
 	}
