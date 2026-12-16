@@ -44,6 +44,13 @@ type Config struct {
 	InternalToken    string
 	JWTPublicKeyPath string
 
+	// CORS
+	// Browser origins allowed to call this API cross-origin. Empty means
+	// no cross-origin browser access (fail closed); same-origin traffic is
+	// unaffected. Dev sets the Next.js dev server origin; prod must set
+	// the frontend's real origin(s) if they differ from the API origin.
+	CORSAllowedOrigins []string
+
 	// Scheduler
 	// Turns the background scheduler on or off.
 	SchedulerEnabled bool
@@ -89,6 +96,13 @@ func Load() (*Config, error) {
 		// Identity service
 		IdentityGRPCAddr: platformconfig.Getenv("IDENTITY_GRPC_ADDR", ":9090"),
 		JWTPublicKeyPath: platformconfig.Getenv("JWT_PUBLIC_KEY_PATH", "public.pem"),
+	}
+
+	// CORS_ALLOWED_ORIGINS
+	for _, o := range strings.Split(platformconfig.Getenv("CORS_ALLOWED_ORIGINS", ""), ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			c.CORSAllowedOrigins = append(c.CORSAllowedOrigins, o)
+		}
 	}
 
 	var err error
