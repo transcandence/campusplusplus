@@ -8,7 +8,7 @@ export type AvatarProps = {
 
 export default function Avatar({ iconSize = 32 }: AvatarProps) {
   return (
-    <div className={styles.avatar} aria-hidden="true">
+    <div className={styles.avatar}>
       <UserRound size={iconSize} strokeWidth={1.8} />
     </div>
   );
