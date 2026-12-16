@@ -378,7 +378,7 @@ Backups are stored in local persistent storage; off-site backup storage is not p
 
 ## Modules
 
-Campus++ claims a total of **19 points** across the following Major and Minor modules. Each module is listed with its category, type, points, contributors, implementation details and justification.
+Campus++ claims a total of **18 points** across the following Major and Minor modules. Each module is listed with its category, type, points, contributors, implementation details and justification.
 
 | Category | Module | Type | Points | Contributors |
 |---|---|---|---|---|
@@ -392,9 +392,8 @@ Campus++ claims a total of **19 points** across the following Major and Minor mo
 | DevOps | Health check, status page, automated backups and disaster recovery | Minor | 1 | `slaissam` |
 | Modules of choice | Cleaning scheduling and optimization algorithm | Major | 2 | `abousfih`, `ehamza` |
 | Modules of choice | API Gateway (circuit breaker, rate limiting, routing and partner-key synchronization) | Major | 2 | `abafahmi`, `slaissam` |
-| Modules of choice | Secure session and token lifecycle management | Minor | 1 | `abousfih`, `abafahmi` |
 | Modules of choice | Internal gRPC service communication (protobuf contracts, code generation, interceptors) | Minor | 1 | `ehamza` |
-| **Total** | | | **19** | |
+| **Total** | | | **18** | |
 
 ### Web
 
@@ -553,26 +552,6 @@ The scheduler includes:
 - **Added value:** The gateway prevents cascading failures, enforces security and rate limits at the edge, avoids per-request key lookups in backend services, and provides centralized observability for all traffic.
 - **Why Major:** It is not a simple reverse proxy: it combines routing, resilience, distributed key synchronization, edge security and observability in an interconnected subsystem requiring real distributed-systems design.
 
-#### Secure session and token lifecycle management — Minor (1 point)
-
-**Contributors:** `abousfih`, `abafahmi`
-
-**Implementation:**
-
-- Short-lived JWT access tokens and refresh tokens stored in HttpOnly cookies with rotation.
-- Refresh-token family tracking with reuse detection: reuse of a rotated token triggers revocation of the whole token family; revocation failures are surfaced instead of silently ignored.
-- Session records include IP address, user agent, expiration and `last_used_at`.
-- Configurable maximum number of sessions per user; a periodic worker cleans expired and revoked sessions.
-- Users can list active sessions, revoke individual sessions and log out from all sessions.
-- Registration requires email verification before activation; passwords are hashed with bcrypt.
-
-**Justification (module of choice, Minor):**
-
-- **Why chosen:** Secure authentication is mandatory, but a complete session lifecycle gives users control over their active sessions and limits the impact of stolen or reused refresh tokens.
-- **Technical challenges:** Detecting refresh-token reuse reliably, propagating token-family revocation transactionally, enforcing session limits and cleaning up expired sessions without breaking active sessions.
-- **Added value:** Better account security and transparency, reduced risk of session hijacking and clearer device/session management.
-- **Why Minor:** It is a focused security extension of the Identity service rather than a standalone large subsystem.
-
 #### Internal gRPC service communication (protobuf contracts, code generation, interceptors) — Minor (1 point)
 
 **Contributor:** `ehamza`
@@ -596,13 +575,11 @@ The scheduler includes:
 
 ### abousfih — Project Manager / Scrum Master (PM), Developer
 
-- **Contributions:** Backend service development, cleaning scheduling and optimization algorithm, secure session and token lifecycle management, project coordination and progress tracking.
-- **Modules:** Cleaning scheduling and optimization algorithm (Major custom), Secure session and token lifecycle management (Minor custom), Backend as microservices, Advanced permissions system, framework modules.
+- **Contributions:** Backend service development, cleaning scheduling and optimization algorithm, project coordination and progress tracking.
+- **Modules:** Cleaning scheduling and optimization algorithm (Major custom), Backend as microservices, Advanced permissions system, framework modules.
 - **Challenges and solutions:**
   - **Challenge:** Designing a feasible cleaning schedule under shift capacity limits, task durations, travel time between buildings, fairness across residences and a rolling 7-day rule.
     **Solution:** Implemented alpha-share allocation, half-day local search, travel-aware packing, consolidation and global morning/afternoon balancing, with explicit rejection reasons and automated scheduler tests.
-  - **Challenge:** Making refresh-token reuse detection reliable and keeping session management usable when tokens are stolen or sessions accumulate.
-    **Solution:** Propagated token-family revocation errors instead of masking them, added periodic cleanup of expired/revoked sessions, configurable session limits, and session listing/revocation/logout-all endpoints.
   - **Challenge:** Coordinating a five-person team and keeping the work aligned with the subject requirements and deadlines.
     **Solution:** Used Jira task tracking, regular in-person meetings, and clear ownership per module and feature.
 
