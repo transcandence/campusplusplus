@@ -70,6 +70,9 @@ type Problem struct {
 // ShiftStatus defines model for ShiftStatus.
 type ShiftStatus string
 
+// BadRequest defines model for BadRequest.
+type BadRequest = Problem
+
 // TooManyRequests defines model for TooManyRequests.
 type TooManyRequests = Problem
 
