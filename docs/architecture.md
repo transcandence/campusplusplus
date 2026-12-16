@@ -3,9 +3,6 @@
 # System design: Campus++ housing platform
 
 One Docker Compose deployment on one private network (`app_net`). Only Nginx is reachable from outside.
-
-> [!info] Checked against the code. Picture errors are noted at the end of each part.
-
 ## Programs
 
 ### Nginx
