@@ -28,6 +28,13 @@ type Config struct {
 	// Network trust
 	TrustedProxies []string
 
+	// CORS
+	// Browser origins allowed to call this API cross-origin. Empty means
+	// no cross-origin browser access (fail closed); same-origin traffic is
+	// unaffected. Dev sets the Next.js dev server origin; prod must set
+	// the frontend's real origin(s) if they differ from the API origin.
+	CORSAllowedOrigins []string
+
 	// Database
 	DatabaseURL string
 	DBMaxConns  int
@@ -134,6 +141,13 @@ func load(requireEmailVerification bool) (*Config, error) {
 	for _, p := range strings.Split(platformconfig.Getenv("TRUSTED_PROXIES", ""), ",") {
 		if p = strings.TrimSpace(p); p != "" {
 			c.TrustedProxies = append(c.TrustedProxies, p)
+		}
+	}
+
+	// CORS_ALLOWED_ORIGINS
+	for _, o := range strings.Split(platformconfig.Getenv("CORS_ALLOWED_ORIGINS", ""), ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			c.CORSAllowedOrigins = append(c.CORSAllowedOrigins, o)
 		}
 	}
 

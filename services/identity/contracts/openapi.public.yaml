@@ -204,7 +204,8 @@ paths:
       description: |
         Removes an operator from the calling company's roster:
 
-        - the account is set to `inactive` (it is not deleted, for audit), and
+        - the account status is stored as `suspended` and returned as wire
+          status `inactive` (it is not deleted, for audit), and
         - all of the operator's active sessions are revoked.
 
         The Housing residence assignment is Housing staff data and is not
@@ -295,14 +296,15 @@ components:
       description: |
         Well-formed JSON that violates a business or format rule. Unknown
         properties — for example `residenceId` on an operator — are rejected
-        here with the offending field named.
+        here with the offending field named in `detail`. The body is a flat
+        `Problem` (no `errors` array).
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
       content:
         application/problem+json:
           schema:
-            $ref: '#/components/schemas/ValidationProblem'
+            $ref: '#/components/schemas/Problem'
     TooManyRequests:
       description: Rate limit exceeded. Wait `Retry-After` seconds.
       headers:
@@ -335,32 +337,14 @@ components:
           type: string
           format: uuid
 
-    ValidationProblem:
-      allOf:
-        - $ref: '#/components/schemas/Problem'
-        - type: object
-          required: [errors]
-          properties:
-            errors:
-              type: array
-              items:
-                type: object
-                required: [field, code]
-                properties:
-                  field:
-                    type: string
-                  code:
-                    type: string
-                  message:
-                    type: string
-
     OperatorStatus:
       type: string
       enum: [active, inactive]
       description: |
         Account state. `inactive` accounts cannot log in. Operators removed
-        with `DELETE` are offboarded and no longer listed; `inactive` here
-        means the account was suspended while still on the roster.
+        with `DELETE` are offboarded and no longer listed. Storage keeps this
+        state as `suspended`; the API maps any non-active account status to
+        wire status `inactive`.
 
     Operator:
       type: object
