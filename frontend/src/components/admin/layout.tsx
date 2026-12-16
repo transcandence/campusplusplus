@@ -24,7 +24,7 @@ export const Layout = (props: CoreLayoutProps) => {
   };
   return (
       <>
-      <main className="flex h-svh w-full flex-col">
+      <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-c4">
         <header className="flex h-16 md:h-12 shrink-0 items-center gap-2 px-4">
           <div className="flex-1 flex items-center"/>
           <ThemeModeToggle />
