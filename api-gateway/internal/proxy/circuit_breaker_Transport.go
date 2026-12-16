@@ -1,4 +1,3 @@
-
 package proxy
 
 import (
@@ -38,7 +37,7 @@ func upstreamKey(target *url.URL) string {
 	return target.Scheme + "://" + target.Host
 }
 
-func NewCircuitBreakerTransport(next http.RoundTripper, routes []route,) *CircuitBreakerTransport {
+func NewCircuitBreakerTransport(next http.RoundTripper, routes []route) *CircuitBreakerTransport {
 	if next == nil {
 		next = http.DefaultTransport
 	}
@@ -70,7 +69,7 @@ func isUpstreamFailure(statusCode int) bool {
 		statusCode == http.StatusServiceUnavailable
 }
 
-func (cbt *CircuitBreakerTransport) RoundTrip(req *http.Request,) (*http.Response, error) {
+func (cbt *CircuitBreakerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	key := upstreamKey(req.URL)
 
 	breaker, exists := cbt.breakers[key]

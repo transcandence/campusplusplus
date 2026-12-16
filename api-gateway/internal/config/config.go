@@ -19,13 +19,14 @@ const (
 )
 
 type Config struct {
-	Port             string
-	JWTPublicKeyPath string
-	Routes           []RouteConfig
-	Proutes          []PublicRoute
-	IdentityURL      string
-	InternalApiToken string
-
+	Port                      string
+	JWTPublicKeyPath          string
+	Routes                    []RouteConfig
+	Proutes                   []PublicRoute
+	IdentityURL               string
+	InternalApiToken          string
+	DefaultCapacity           string
+	DefaultRefillRate         string
 	PartnerRateLimitPerMin    int
 	PartnerKeyMaxLen          int
 	PartnerKeysetRefresh      time.Duration
@@ -40,9 +41,11 @@ func Load() (*Config, error) {
 
 func LoadFromEnv() (*Config, error) {
 	cfg := &Config{
-		Port:             getEnv("PORT", ":8080"),
-		IdentityURL:      os.Getenv("IDENTITY_URL"),
-		JWTPublicKeyPath: os.Getenv("JWT_PUBLIC_KEY_PATH"),
+		Port:              getEnv("PORT", ":8080"),
+		IdentityURL:       os.Getenv("IDENTITY_URL"),
+		JWTPublicKeyPath:  os.Getenv("JWT_PUBLIC_KEY_PATH"),
+		DefaultCapacity:   os.Getenv("DEFAULT_CAPACITY"),
+		DefaultRefillRate: os.Getenv("DEFAULT_REFILL_RATE"),
 	}
 
 	if !strings.HasPrefix(cfg.Port, ":") {
@@ -54,7 +57,12 @@ func LoadFromEnv() (*Config, error) {
 	if cfg.JWTPublicKeyPath == "" {
 		return nil, fmt.Errorf("JWT_PUBLIC_KEY_PATH is required")
 	}
-
+	if cfg.DefaultCapacity == "" {
+		return nil, fmt.Errorf("DEFAULT_CAPACITY is required")
+	}
+	if cfg.DefaultRefillRate == "" {
+		return nil, fmt.Errorf("DEFAULT_REFILL_RATE is required")
+	}
 	routesFile := getEnv("ROUTES_CONFIG_PATH", "/config/routes.yaml")
 	routesConfig, err := LoadRoutes(routesFile)
 	if err != nil {
