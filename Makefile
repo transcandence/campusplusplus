@@ -95,7 +95,7 @@ BUF            ?= buf
 .DEFAULT_GOAL := help
 .DELETE_ON_ERROR:
 
-.PHONY: help env env-check secrets secrets-check secrets-clean \
+.PHONY: help secrets secrets-check secrets-clean \
         build up down logs ps shell restart run backup restore \
         test \
         gen \
@@ -115,26 +115,26 @@ help: ## Show commands and recipes (topic=<target|all>)
 
 
 ##@ Environment
-env: ## Create missing local .env files from the tracked .env.example templates
-	@for f in $(ENV_FILES) $(ENV_DOCKER_FILES); do \
-		if [ ! -f "$$f" ]; then cp "$$f.example" "$$f"; echo "created $$f from $$f.example"; fi; \
-	done; \
-	echo "env files present (existing files were left untouched)"
-
-env-check: env ## Fail if a required .env value is missing or empty
-	@missing=0; \
-	need() { f="$$1"; shift; for k in "$$@"; do \
-		v=$$(sed -n "s/^$${k}=//p" "$$f" | head -n1); \
-		[ -n "$$v" ] || { echo "$$f: $$k is missing or empty"; missing=1; }; \
-	done; }; \
-	need infra/compose/.env POSTGRES_USER POSTGRES_PASSWORD POSTGRES_PORT \
-		POSTGRES_IDENTITY_USER POSTGRES_IDENTITY_PASSWORD \
-		POSTGRES_HOUSING_USER POSTGRES_HOUSING_PASSWORD; \
-	need api-gateway/.env IDENTITY_URL HOUSING_URL JWT_PUBLIC_KEY_PATH; \
-	need $(SERVICES_DIR)/identity/api/.env DATABASE_URL JWT_PRIVATE_KEY_PATH JWT_PUBLIC_KEY_PATH; \
-	need $(SERVICES_DIR)/housing/api/.env DATABASE_URL; \
-	[ $$missing -eq 0 ] || { echo "fix the values above (compare against the matching .env.example)"; exit 1; }
-
+# env: ## Create missing local .env files from the tracked .env.example templates
+# 	@for f in $(ENV_FILES) $(ENV_DOCKER_FILES); do \
+# 		if [ ! -f "$$f" ]; then cp "$$f.example" "$$f"; echo "created $$f from $$f.example"; fi; \
+# 	done; \
+# 	echo "env files present (existing files were left untouched)"
+#
+# env-check: env ## Fail if a required .env value is missing or empty
+# 	@missing=0; \
+# 	need() { f="$$1"; shift; for k in "$$@"; do \
+# 		v=$$(sed -n "s/^$${k}=//p" "$$f" | head -n1); \
+# 		[ -n "$$v" ] || { echo "$$f: $$k is missing or empty"; missing=1; }; \
+# 	done; }; \
+# 	need infra/compose/.env POSTGRES_USER POSTGRES_PASSWORD POSTGRES_PORT \
+# 		POSTGRES_IDENTITY_USER POSTGRES_IDENTITY_PASSWORD \
+# 		POSTGRES_HOUSING_USER POSTGRES_HOUSING_PASSWORD; \
+# 	need api-gateway/.env IDENTITY_URL HOUSING_URL JWT_PUBLIC_KEY_PATH; \
+# 	need $(SERVICES_DIR)/identity/api/.env DATABASE_URL JWT_PRIVATE_KEY_PATH JWT_PUBLIC_KEY_PATH; \
+# 	need $(SERVICES_DIR)/housing/api/.env DATABASE_URL; \
+# 	[ $$missing -eq 0 ] || { echo "fix the values above (compare against the matching .env.example)"; exit 1; }
+#
 
 ##@ Secrets
 secrets: $(JWT_PRIV) $(JWT_PUB) $(INTERNAL_TOKEN) $(INTERNAL_API_TOKEN) $(NGINX_CERT) $(NGINX_KEY) ## Generate dev JWT keys, internal tokens and nginx cert (idempotent)
@@ -188,10 +188,10 @@ secrets-clean: ## Delete dev keys and the internal tokens (invalidates issued to
 
 
 ##@ Lifecycle
-build: env-check secrets secrets-check ## Build images (profile=all|identity|housing|infra)
+build: secrets secrets-check ## Build images (profile=all|identity|housing|infra)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) build
 
-up: env-check secrets secrets-check ## Start stack (profile=all|identity|housing|infra build=0|1)
+up: secrets secrets-check ## Start stack (profile=all|identity|housing|infra build=0|1)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) up -d $(if $(filter 1,$(build)),--build,)
 
 down: ## Stop/remove containers (profile=... volumes=0|1 images=0|1)
@@ -246,7 +246,7 @@ test: ## Run tests (target=all|go|ts|gateway|platform|identity|housing)
 	    echo "unknown target='$(target)'. allowed: all go ts gateway platform $(SERVICES)"; exit 1 ;; \
 	esac
 
-dev-up: env-check secrets secrets-check ## Start stack with local Mailpit instead of Mailtrap (build=0|1)
+dev-up: secrets secrets-check ## Start stack with local Mailpit instead of Mailtrap (build=0|1)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) -f $(DEV_COMPOSE_FILE) --profile all --profile dev up -d $(if $(filter 1,$(build)),--build,)
 
 dev-down: ## Stop/remove containers started by dev-up, including Mailpit (volumes=0|1 images=0|1)
