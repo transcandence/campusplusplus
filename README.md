@@ -434,7 +434,7 @@ Documentation:
 
 **Implementation:** Campus++ includes a custom design system built on Tailwind CSS 4, CSS variables and centralized design tokens generated with Style Dictionary (`frontend/style-dictionary.config.mjs`, `frontend/src/styles/generated/tokens.css`). It defines typography, colors, spacing, border radii and light/dark theme variables.
 
-Reusable components in `frontend/src/components/ui/` include (more than 10): Button, Input, Card, Badge, Avatar, Select, Dialog, DropdownMenu, Tooltip, Sheet, Drawer, Breadcrumb, Pagination, Switch, Checkbox, Textarea, Skeleton, Separator, FormField, PasswordInput and StatusBadge. Icons are provided by Lucide React.
+Reusable components in frontend/src/components/ include: Avatar, FormField, Logo, PasswordInput, StatusBadge, LegalPage, AuthHeader, AuthFooter, AccessDenied, and LightDarkMode. Icons are provided by Lucide React, with shared design tokens for consistent colors, typography, and spacing.
 
 **Justification:** The design system enforces visual consistency, supports theming and provides reusable, accessible UI primitives shared across the application.
 
