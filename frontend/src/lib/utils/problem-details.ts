@@ -75,18 +75,13 @@ type RawProblem = {
   errors?: unknown;
 };
 
-/**
- * Normalizes an error thrown by the API client into a user-facing message
- * plus the machine-readable status/code, and any field-level errors the
- * backend may include.
- */
+
 export function toProblemDetails(error: unknown): ProblemDetails
 {
   if (error instanceof ApiError)
   {
     const raw = error.data;
 
-    // Some error bodies are a plain string rather than a Problem object.
     if (typeof raw === "string" && raw.trim() !== "")
     {
       return { message: raw, status: error.status, code: null, fields: {} };

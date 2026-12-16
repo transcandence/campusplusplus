@@ -33,7 +33,7 @@ export const SimpleForm = ({
   ...rest
 }: SimpleFormProps) => (
   <Form
-    className={cn(`flex flex-col gap-4 w-full max-w-lg`, className)}
+    className={cn(`mx-auto flex w-full max-w-2xl flex-col gap-4`, className)}
     {...rest}
   >
     {children}

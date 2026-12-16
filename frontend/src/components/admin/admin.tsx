@@ -6,12 +6,9 @@ import type {
 import { CoreAdminUI, CoreAdminContext, localStorageStore } from "ra-core";
 import { i18nProvider as defaultI18nProvider } from "@/lib/i18nProvider";
 import { Layout } from "@/components/admin/layout";
-import { LoginPage } from "@/components/admin/login-page";
 import { NotFound } from "@/components/admin/not-found";
 import { AccessDenied } from "@/components/admin/access-denied";
-import { Ready } from "@/components/admin/ready";
 import { ThemeProvider } from "@/components/admin/theme-provider";
-import { AuthCallback } from "@/components/admin/authentication";
 import { useEffect } from "react";
 
 const defaultStore = localStorageStore();
@@ -97,7 +94,6 @@ const AdminUI = (props: CoreAdminUIProps) => {
 export const Admin = (props: CoreAdminProps) => {
   const {
     accessDenied = AccessDenied,
-    authCallbackPage = AuthCallback,
     authenticationError,
     authProvider,
     basename,
@@ -110,9 +106,7 @@ export const Admin = (props: CoreAdminProps) => {
     i18nProvider = defaultI18nProvider,
     layout = Layout,
     loading,
-    loginPage = LoginPage,
     queryClient,
-    ready = Ready,
     requireAuth,
     routerProvider,
     store = defaultStore,
@@ -130,7 +124,6 @@ export const Admin = (props: CoreAdminProps) => {
     >
       <AdminUI
         accessDenied={accessDenied}
-        authCallbackPage={authCallbackPage}
         authenticationError={authenticationError}
         catchAll={catchAll}
         dashboard={dashboard}
@@ -138,8 +131,6 @@ export const Admin = (props: CoreAdminProps) => {
         error={error}
         layout={layout}
         loading={loading}
-        loginPage={loginPage}
-        ready={ready}
         requireAuth={requireAuth}
         title={title}
       >

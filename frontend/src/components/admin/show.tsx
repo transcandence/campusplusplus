@@ -1,19 +1,7 @@
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbPage,
-} from "@/components/admin/breadcrumb";
 import type { ShowBaseProps } from "ra-core";
 import {
-  LinkBase,
   ShowBase,
-  Translate,
-  useCreatePath,
-  useHasDashboard,
   useShowContext,
-  useGetRecordRepresentation,
-  useGetResourceLabel,
-  useResourceContext,
   useResourceDefinition,
 } from "ra-core";
 import type { ReactNode } from "react";
@@ -24,7 +12,7 @@ export interface ShowProps
   extends ShowViewProps, Omit<ShowBaseProps, "children"> {}
 
 /**
- * A complete show page with breadcrumb, title, and default actions.
+ * A complete page with title, and default actions.
  *
  * Combines data fetching and UI layout for displaying record details. Inside, use
  * RecordField to display individual fields with labels.
@@ -55,7 +43,6 @@ export const Show = ({
   children,
   className,
   disableAuthentication,
-  disableBreadcrumb,
   id,
   loading,
   queryOptions,
@@ -75,7 +62,6 @@ export const Show = ({
       title={title}
       actions={actions}
       className={className}
-      disableBreadcrumb={disableBreadcrumb}
     >
       {children}
     </ShowView>
@@ -84,7 +70,6 @@ export const Show = ({
 
 export interface ShowViewProps {
   actions?: ReactNode;
-  disableBreadcrumb?: boolean;
   children: ReactNode;
   className?: string;
   emptyWhileLoading?: boolean;
@@ -94,7 +79,7 @@ export interface ShowViewProps {
 /**
  * The view component for Show pages with layout and UI.
  *
- * Renders breadcrumb, title, and default actions for show pages. Use Show instead unless you need
+ * Renders the title, and default actions for show pages. Use Show instead unless you need
  * custom data fetching logic with ShowBase.
  *
  * @example
@@ -112,56 +97,21 @@ export const ShowView = ({
   actions,
   children,
   className,
-  disableBreadcrumb,
   emptyWhileLoading,
   title,
 }: ShowViewProps) => {
   const context = useShowContext();
-
-  const resource = useResourceContext();
-  if (!resource) {
-    throw new Error(
-      "The ShowView component must be used within a ResourceContextProvider",
-    );
-  }
-  const getResourceLabel = useGetResourceLabel();
-  const listLabel = getResourceLabel(resource, 2);
-  const createPath = useCreatePath();
-  const listLink = createPath({
-    resource,
-    type: "list",
-  });
-
-  const getRecordRepresentation = useGetRecordRepresentation(resource);
-  const recordRepresentation = getRecordRepresentation(context.record);
-
-  const { hasEdit } = useResourceDefinition({ resource });
-  const hasDashboard = useHasDashboard();
-
+  
   if (context.isLoading || !context.record) {
     return null;
   }
   if (!context.record && emptyWhileLoading) {
     return null;
   }
+  const { hasEdit } = useResourceDefinition();
 
   return (
     <>
-      {!disableBreadcrumb && (
-        <Breadcrumb>
-          {hasDashboard && (
-            <BreadcrumbItem>
-              <LinkBase to="/">
-                <Translate i18nKey="ra.page.dashboard">Home</Translate>
-              </LinkBase>
-            </BreadcrumbItem>
-          )}
-          <BreadcrumbItem>
-            <LinkBase to={listLink}>{listLabel}</LinkBase>
-          </BreadcrumbItem>
-          <BreadcrumbPage>{recordRepresentation}</BreadcrumbPage>
-        </Breadcrumb>
-      )}
       <div
         className={cn(
           "flex justify-between items-start flex-wrap gap-2 my-2",
