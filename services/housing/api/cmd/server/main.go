@@ -122,7 +122,7 @@ func run() error {
 		httpmw.RecoveryMiddleware(),
 		gin.Logger(),
 		handler.RequestIDMiddleware(),
-		handler.CORSMiddleware(),
+		handler.CORSMiddleware(cfg.CORSAllowedOrigins...),
 	)
 	router.Use(handler.Metrics())
 	registerHealthRoutes(router, dbPool)

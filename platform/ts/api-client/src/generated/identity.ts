@@ -85,9 +85,10 @@ export interface paths {
          * Exchange a refresh token for new tokens
          * @description Rotates the refresh token and issues a new access token.
          *
-         *     The refresh token is read from an HTTP-only cookie and rotated on
-         *     success. The new refresh token is sent through the `Set-Cookie`
-         *     response header. The old refresh token is invalidated immediately.
+         *     The refresh token is read from the HTTP-only `refresh_token` cookie and
+         *     rotated on success; no request body is read. The new refresh token is
+         *     sent through the `Set-Cookie` response header. The old refresh token is
+         *     invalidated immediately.
          *
          *     The client must send requests with credentials enabled so the browser
          *     includes the refresh cookie.
@@ -116,11 +117,13 @@ export interface paths {
         put?: never;
         /**
          * End the current session
-         * @description Revokes the session associated with the supplied refresh token.
+         * @description Revokes the session identified by the refresh token read from the
+         *     HTTP-only `refresh_token` cookie; no request body is read. The refresh
+         *     cookie is cleared in the response.
          *
          *     Idempotent: returns `204` whether the token was valid, already
-         *     revoked, or unknown. The client should discard the refresh token on
-         *     any `204`.
+         *     revoked, unknown, or absent. The client should discard the refresh
+         *     token on any `204`.
          */
         post: operations["logout"];
         delete?: never;
@@ -401,7 +404,12 @@ export interface components {
              * @enum {string}
              */
             userType: "student";
-            /** @description Optional attributes specific to the userType (e.g. affiliation for students). */
+            /**
+             * @description Optional attributes specific to the userType. Recognized keys:
+             *     `affiliation` (one of `1337`, `ABS`, `FGSES`, `SHBM`, `SAS`, `CC`,
+             *     `AEM`, `um6p`) and `campus_code` (campus code, e.g. `rabat`;
+             *     defaults to `rabat`).
+             */
             subtypeAttributes?: {
                 [key: string]: unknown;
             };
@@ -429,20 +437,6 @@ export interface components {
              * @description Email address used during registration.
              */
             email: string;
-        };
-        RefreshRequest: {
-            /**
-             * @description The refresh token returned by `/auth/login` or by the previous
-             *     successful `/auth/refresh`. Rotated on every successful refresh.
-             */
-            refreshToken: string;
-        };
-        LogoutRequest: {
-            /**
-             * @description The refresh token for the session to end. Idempotent: an unknown
-             *     or already-revoked token still returns `204`.
-             */
-            refreshToken: string;
         };
         TokenResponse: {
             /**
@@ -789,7 +783,6 @@ export interface operations {
                     "application/json": components["schemas"]["UserMe"];
                 };
             };
-            400: components["responses"]["BadRequest"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
             429: components["responses"]["TooManyRequests"];
@@ -844,11 +837,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RefreshRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Tokens rotated. */
             200: {
@@ -875,7 +864,6 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            422: components["responses"]["ValidationError"];
             429: components["responses"]["TooManyRequests"];
         };
     };
@@ -886,11 +874,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LogoutRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Session ended (or already ended). */
             204: {
@@ -900,7 +884,6 @@ export interface operations {
                 };
                 content?: never;
             };
-            422: components["responses"]["ValidationError"];
             429: components["responses"]["TooManyRequests"];
         };
     };

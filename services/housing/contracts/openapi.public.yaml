@@ -88,6 +88,8 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/CleaningShift'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '429':
@@ -118,6 +120,17 @@ components:
         minimum: 1
 
   responses:
+    BadRequest:
+      description: |
+        Malformed query parameter (`date` or `operatorId`). Flat `Problem`
+        body with field details in `detail`.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
     Unauthorized:
       description: Missing or invalid API key.
       headers:

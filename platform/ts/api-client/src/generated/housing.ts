@@ -75,9 +75,6 @@ export interface paths {
          *     Stamps `checkedInBy` + `checkedInAt`. Re-checks unit capacity, the
          *     single-active-stay invariant, and that the student is still an active
          *     Identity user on the unit's campus. Performed by a housing manager.
-         *     Stamps `checkedInBy` + `checkedInAt`. Re-checks unit capacity, the
-         *     single-active-stay invariant, and that the student is still an active
-         *     Identity user on the unit's campus. Performed by a housing manager.
          */
         post: operations["checkInStay"];
         delete?: never;
@@ -803,6 +800,10 @@ export interface operations {
                 status?: components["schemas"]["StayStatus"];
                 studentId?: number;
                 dormUnitId?: number;
+                /**
+                 * @description Deprecated: ignored by the service. Results are always scoped to
+                 *     the campus carried by the caller's bearer token.
+                 */
                 campusId?: number;
             };
             header?: never;
@@ -823,6 +824,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
         };
     };
     createStay: {
@@ -881,6 +883,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -965,6 +968,7 @@ export interface operations {
                     "application/json": components["schemas"]["Stay"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -1018,6 +1022,7 @@ export interface operations {
                     "application/json": components["schemas"]["CleaningRequest"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
@@ -1184,6 +1189,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
         };
     };
     startCleaningTask: {
@@ -1319,6 +1325,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
         };
     };
     healthz: {
