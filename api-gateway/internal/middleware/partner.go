@@ -29,11 +29,11 @@ func partnerUnauthorized(w http.ResponseWriter, r *http.Request, code, detail st
 }
 
 type PartnerDeps struct {
-	Keys *partnerkeys.Snapshot
-	Limiter *ratelimit.Limiter
-	KeyMaxLen int
+	Keys         *partnerkeys.Snapshot
+	Limiter      *ratelimit.Limiter
+	KeyMaxLen    int
 	MaxStaleness time.Duration
-	Now func() time.Time
+	Now          func() time.Time
 }
 
 func stripClientIdentityHeaders(h http.Header) {

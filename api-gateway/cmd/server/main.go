@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -53,7 +54,16 @@ func main() {
 		KeyMaxLen:    cfg.PartnerKeyMaxLen,
 		MaxStaleness: cfg.PartnerKeysetMaxStaleness,
 	}
-	rateLimiter := middleware.NewRateLimiter(100, 10)
+	dc, err := strconv.Atoi(cfg.DefaultCapacity)
+	if err != nil {
+		log.Fatal("err in atoi")
+	}
+	drr, err := strconv.ParseFloat(cfg.DefaultRefillRate, 64)
+	if err != nil {
+		log.Fatal("err in parsefloat")
+	}
+
+	rateLimiter := middleware.NewRateLimiter(dc, drr)
 	rateLimitedProxy := rateLimiter.Middleware(gatewayProxy, cfg.Proutes)
 	protectedProxy := middleware.JwtAuth(publicKey, rateLimitedProxy, cfg.Proutes)
 	partnerProxy := middleware.PartnerAuth(partnerDeps, protectedProxy)
