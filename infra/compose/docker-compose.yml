@@ -4,13 +4,15 @@ services:
       context: ../..
       dockerfile: api-gateway/Dockerfile
     env_file:
-      - ../../api-gateway/.env.docker
+      - ../../api-gateway/.env
     environment:
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
       INTERNAL_API_TOKEN_PATH: /run/secrets/internal_api_token
     secrets:
       - jwt_public_key
       - internal_api_token
+    expose:
+      - "8080"
     depends_on:
       identity:
         condition: service_healthy
