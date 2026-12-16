@@ -42,7 +42,7 @@ services:
     env_file:
       - ../../services/identity/api/.env.docker
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_identity?sslmode=disable
+      DATABASE_URL: postgres://${POSTGRES_IDENTITY_USER}:${POSTGRES_IDENTITY_PASSWORD}@postgres:5432/campus_identity?sslmode=disable
       JWT_PRIVATE_KEY_PATH: /run/secrets/jwt_private_key
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
       INTERNAL_TOKEN_PATH: /run/secrets/internal_token
@@ -77,7 +77,7 @@ services:
     env_file:
       - ../../services/identity/api/.env.docker
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_identity?sslmode=disable
+      DATABASE_URL: postgres://${POSTGRES_IDENTITY_USER}:${POSTGRES_IDENTITY_PASSWORD}@postgres:5432/campus_identity?sslmode=disable
       INTERNAL_API_TOKEN_PATH: /run/secrets/internal_api_token
     secrets:
       - internal_api_token
@@ -86,24 +86,7 @@ services:
         condition: service_healthy
     command: ["./migrate", "up"]
     restart: "no"
-    profiles: [identity, gateway, housing, seed, all]
-    networks: [app_net]
-
-  identity-seed:
-    image: campus_identity:local
-    env_file:
-      - ../../services/identity/api/.env.docker
-    environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_identity?sslmode=disable
-      INTERNAL_API_TOKEN_PATH: /run/secrets/internal_api_token
-    secrets:
-      - internal_api_token
-    depends_on:
-      identity-migrate:
-        condition: service_completed_successfully
-    command: ["./seed"]
-    restart: "no"
-    profiles: [seed]
+    profiles: [identity, gateway, housing, all]
     networks: [app_net]
 
   housing:
@@ -112,7 +95,7 @@ services:
       context: ../../
       dockerfile: services/housing/api/Dockerfile
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_housing?sslmode=disable
+      DATABASE_URL: postgres://${POSTGRES_HOUSING_USER}:${POSTGRES_HOUSING_PASSWORD}@postgres:5432/campus_housing?sslmode=disable
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public_key
       IDENTITY_GRPC_ADDR: identity:9090
       INTERNAL_TOKEN_PATH: /run/secrets/internal_token
@@ -151,28 +134,13 @@ services:
     env_file:
       - ../../services/housing/api/.env.docker
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_housing?sslmode=disable
+      DATABASE_URL: postgres://${POSTGRES_HOUSING_USER}:${POSTGRES_HOUSING_PASSWORD}@postgres:5432/campus_housing?sslmode=disable
     depends_on:
       postgres:
         condition: service_healthy
     command: ["./migrate", "up"]
     restart: "no"
-    profiles: [housing, gateway, identity, seed, all]
-    networks: [app_net]
-
-  housing-seed:
-    image: campus_housing:local
-    env_file:
-      - ../../services/housing/api/.env.docker
-    environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_housing?sslmode=disable
-      IDENTITY_DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/campus_identity?sslmode=disable
-    depends_on:
-      housing-migrate:
-        condition: service_completed_successfully
-    command: ["./seed"]
-    restart: "no"
-    profiles: [seed]
+    profiles: [housing, gateway, identity, all]
     networks: [app_net]
 
   postgres:

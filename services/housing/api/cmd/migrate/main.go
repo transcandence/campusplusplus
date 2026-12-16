@@ -32,8 +32,6 @@ func run(args []string) error {
 	}
 	dbURL := db.ToPgx5URL(cfg.DatabaseURL)
 
-	// Fail with a readable message instead of golang-migrate's opaque
-	// "no such file or directory" from the file:// source.
 	if fi, statErr := os.Stat(cfg.MigrationsDir); statErr != nil || !fi.IsDir() {
 		return fmt.Errorf("migrations directory %q not found (set MIGRATIONS_DIR)", cfg.MigrationsDir)
 	}

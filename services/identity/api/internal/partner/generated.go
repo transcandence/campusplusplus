@@ -49,8 +49,9 @@ type Operator struct {
 	Phone    *string `json:"phone"`
 
 	// Status Account state. `inactive` accounts cannot log in. Operators removed
-	// with `DELETE` are offboarded and no longer listed; `inactive` here
-	// means the account was suspended while still on the roster.
+	// with `DELETE` are offboarded and no longer listed. Storage keeps this
+	// state as `suspended`; the API maps any non-active account status to
+	// wire status `inactive`.
 	Status OperatorStatus `json:"status"`
 }
 
@@ -69,8 +70,9 @@ type OperatorCreateRequest struct {
 }
 
 // OperatorStatus Account state. `inactive` accounts cannot log in. Operators removed
-// with `DELETE` are offboarded and no longer listed; `inactive` here
-// means the account was suspended while still on the roster.
+// with `DELETE` are offboarded and no longer listed. Storage keeps this
+// state as `suspended`; the API maps any non-active account status to
+// wire status `inactive`.
 type OperatorStatus string
 
 // OperatorUpdateRequest defines model for OperatorUpdateRequest.
@@ -97,21 +99,6 @@ type Problem struct {
 	Type      string              `json:"type"`
 }
 
-// ValidationProblem defines model for ValidationProblem.
-type ValidationProblem struct {
-	Code   *string `json:"code,omitempty"`
-	Detail *string `json:"detail,omitempty"`
-	Errors []struct {
-		Code    string  `json:"code"`
-		Field   string  `json:"field"`
-		Message *string `json:"message,omitempty"`
-	} `json:"errors"`
-	RequestId *openapi_types.UUID `json:"requestId,omitempty"`
-	Status    int                 `json:"status"`
-	Title     string              `json:"title"`
-	Type      string              `json:"type"`
-}
-
 // Conflict defines model for Conflict.
 type Conflict = Problem
 
@@ -125,7 +112,7 @@ type TooManyRequests = Problem
 type Unauthorized = Problem
 
 // ValidationError defines model for ValidationError.
-type ValidationError = ValidationProblem
+type ValidationError = Problem
 
 // apiKeyAuthContextKey is the context key for ApiKeyAuth security scheme
 type apiKeyAuthContextKey string

@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "88888888-9999-4aaa-8bbb-cccccccccccc",
     "name": "Campus E2E Simulation \u2014 07 Housekeeper Supervisor",
-    "description": "Step 7 of the E2E simulation: refresh the supervisor token and assign planned unassigned shifts (from 06-scheduler) to the partner operators created in 04-public-api, round-robin separately per morning/afternoon block (distinct operator per shift per block). After this collection the runner executes bridge-partner-assignments.py (SQL bridge for housekeeper_assignments.partner_company_id, which no HTTP endpoint sets) so 08-get-shifts can see them. Run after 04+06 in the same Newman invocation.",
+    "description": "Step 7 of the E2E simulation: refresh the supervisor token and assign planned unassigned shifts (from 06-scheduler) to the partner operators created in 04-public-api, round-robin separately per morning/afternoon block (distinct operator per shift per block). Run after 04+06 in the same Newman invocation.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [

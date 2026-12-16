@@ -42,7 +42,7 @@ info:
     url: https://campus.ma/terms
 
 servers:
-  - url: http://localhost:8080/v1
+  - url: http://localhost:8080/api/v1
     description: Local development (through the API gateway)
 
 tags:
@@ -105,8 +105,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserMe"
-        "400":
-          $ref: "#/components/responses/BadRequest"
         "409":
           $ref: "#/components/responses/Conflict"
         "422":
@@ -158,7 +156,7 @@ paths:
               examples:
                 tokens:
                   value:
-                    accessToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+                    accessToken: eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...
                     tokenType: Bearer
                     expiresIn: 600
         "401":
@@ -202,9 +200,10 @@ paths:
       description: |
         Rotates the refresh token and issues a new access token.
 
-        The refresh token is read from an HTTP-only cookie and rotated on
-        success. The new refresh token is sent through the `Set-Cookie`
-        response header. The old refresh token is invalidated immediately.
+        The refresh token is read from the HTTP-only `refresh_token` cookie and
+        rotated on success; no request body is read. The new refresh token is
+        sent through the `Set-Cookie` response header. The old refresh token is
+        invalidated immediately.
 
         The client must send requests with credentials enabled so the browser
         includes the refresh cookie.
@@ -215,16 +214,6 @@ paths:
         Clients should treat any `401` from this endpoint as "the refresh
         token is no longer usable; log in again."
       security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RefreshRequest"
-            examples:
-              refresh:
-                value:
-                  refreshToken: 7f3c1e9a4b2d8f6e0c5a1b3d9e7f2a4c6b8d0e1f3a5c7b9d2e4f6a8c0b1d3e5f
       responses:
         "200":
           description: Tokens rotated.
@@ -240,7 +229,7 @@ paths:
               examples:
                 rotated:
                   value:
-                    accessToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+                    accessToken: eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...
                     tokenType: Bearer
                     expiresIn: 600
         "401":
@@ -264,8 +253,6 @@ paths:
                     code: invalid_refresh
                     detail: The refresh token is no longer usable. Log in again.
                     requestId: 0192f5b1-2c3d-7e4f-9a0b-1c2d3e4f5a6b
-        "422":
-          $ref: "#/components/responses/ValidationError"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -275,30 +262,20 @@ paths:
       operationId: logout
       summary: End the current session
       description: |
-        Revokes the session associated with the supplied refresh token.
+        Revokes the session identified by the refresh token read from the
+        HTTP-only `refresh_token` cookie; no request body is read. The refresh
+        cookie is cleared in the response.
 
         Idempotent: returns `204` whether the token was valid, already
-        revoked, or unknown. The client should discard the refresh token on
-        any `204`.
+        revoked, unknown, or absent. The client should discard the refresh
+        token on any `204`.
       security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/LogoutRequest"
-            examples:
-              logout:
-                value:
-                  refreshToken: 7f3c1e9a4b2d8f6e0c5a1b3d9e7f2a4c6b8d0e1f3a5c7b9d2e4f6a8c0b1d3e5f
       responses:
         "204":
           description: Session ended (or already ended).
           headers:
             X-Request-Id:
               $ref: "#/components/headers/RequestId"
-        "422":
-          $ref: "#/components/responses/ValidationError"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -861,23 +838,29 @@ components:
         Access token from `/auth/login` or `/auth/refresh`, sent as
         `Authorization: Bearer <token>`.
 
-        The token is a signed JWT (HS256) with the following claims:
+        The token is a signed JWT (RS256) with the following claims:
 
-          - `sub`        — account id (the `users.id` value)
-          - `sid`        — session id (the `sessions.id` value)
-          - `campus_id`  — campus code (e.g. `rabat`)
-          - `role`       — user role (`student`, `admin`, `guest`, `worker`)
-          - `iat`        — issued-at time
-          - `exp`        — expiry time (10 minutes after `iat`)
-          - `iss`        — `campus-identity`
-          - `aud`        — `campus-api`
-          - `jti`        — unique token id
+          - `user_id`     — account id (the `users.id` value; also carried as `sub`)
+          - `sid`         — session id (the `sessions.id` value)
+          - `campus_id`   — numeric campus id (the `campuses.id` value)
+          - `role`        — user role (`student`, `admin`, `guest`, `worker`)
+          - `worker_role` — worker function (`housing_manager`, `housing_operator`,
+                            `housekeeper_supervisor`, `housekeeper_operator`);
+                            present only when `role` is `worker`
+          - `family_id`   — refresh-token family id, used for reuse detection
+          - `iat`         — issued-at time
+          - `nbf`         — not-before time
+          - `exp`         — expiry time (10 minutes after `iat`)
+          - `iss`         — `campus-identity`
+          - `aud`         — `campus-api`
+          - `jti`         — unique token id
 
-        Tokens are verified by signature only (no database lookup on the hot
-        path). `sid`, `campus_id`, and `role` reflect the account state at
-        issue time; changes (suspend, role change, campus change) are
-        reflected at the next `/auth/refresh`, at most 10 minutes after they
-        occur.
+        Tokens are verified by signature only; `sid`, `campus_id`, `role`, and
+        `worker_role` reflect the account state at issue time, so a role or
+        campus change is reflected at the next `/auth/refresh`, at most 10
+        minutes after it occurs. Account suspension and deletion are checked
+        against the database on every authenticated request and take effect
+        immediately.
 
     internalApiToken:
       type: apiKey
@@ -1151,7 +1134,11 @@ components:
         subtypeAttributes:
           type: object
           additionalProperties: true
-          description: Optional attributes specific to the userType (e.g. affiliation for students).
+          description: |
+            Optional attributes specific to the userType. Recognized keys:
+            `affiliation` (one of `1337`, `ABS`, `FGSES`, `SHBM`, `SAS`, `CC`,
+            `AEM`, `um6p`) and `campus_code` (campus code, e.g. `rabat`;
+            defaults to `rabat`).
 
     UpdateMeRequest:
       type: object
@@ -1200,30 +1187,6 @@ components:
           format: email
           maxLength: 254
           description: Email address used during registration.
-
-    RefreshRequest:
-      type: object
-      required: [refreshToken]
-      additionalProperties: false
-      properties:
-        refreshToken:
-          type: string
-          minLength: 1
-          description: |
-            The refresh token returned by `/auth/login` or by the previous
-            successful `/auth/refresh`. Rotated on every successful refresh.
-
-    LogoutRequest:
-      type: object
-      required: [refreshToken]
-      additionalProperties: false
-      properties:
-        refreshToken:
-          type: string
-          minLength: 1
-          description: |
-            The refresh token for the session to end. Idempotent: an unknown
-            or already-revoked token still returns `204`.
 
     TokenResponse:
       type: object

@@ -65,6 +65,10 @@ DOCS_INCLUDE_INTERNAL ?= 1
 DOCS_BUILDER          ?= tools/docs/build-docs.sh
 
 DEV_COMPOSE_FILE ?= infra/compose/docker-compose.dev.yml
+# Dev-only seed services (identity-seed, housing-seed). Never load in prod:
+# the seed binaries also refuse ENV=prod. Separate from the dev override so
+# seeds stay usable without activating the dev (Mailpit) profile.
+SEED_COMPOSE_FILE ?= infra/compose/docker-compose.seed.yml
 
 # Identity's DSN, needed by the housing seeds to resolve partner ids (they read
 # partner_companies/users from the identity database, exactly as compose wires
@@ -99,8 +103,6 @@ BUF            ?= buf
         docs \
         migrate seed seed-docker \
         db \
-        e2e-housing \
-        test-7day \
         dev-up dev-down
 
 
@@ -125,7 +127,9 @@ env-check: env ## Fail if a required .env value is missing or empty
 		v=$$(sed -n "s/^$${k}=//p" "$$f" | head -n1); \
 		[ -n "$$v" ] || { echo "$$f: $$k is missing or empty"; missing=1; }; \
 	done; }; \
-	need infra/compose/.env POSTGRES_USER POSTGRES_PASSWORD POSTGRES_PORT; \
+	need infra/compose/.env POSTGRES_USER POSTGRES_PASSWORD POSTGRES_PORT \
+		POSTGRES_IDENTITY_USER POSTGRES_IDENTITY_PASSWORD \
+		POSTGRES_HOUSING_USER POSTGRES_HOUSING_PASSWORD; \
 	need api-gateway/.env IDENTITY_URL HOUSING_URL JWT_PUBLIC_KEY_PATH; \
 	need $(SERVICES_DIR)/identity/api/.env DATABASE_URL JWT_PRIVATE_KEY_PATH JWT_PUBLIC_KEY_PATH; \
 	need $(SERVICES_DIR)/housing/api/.env DATABASE_URL; \
@@ -184,10 +188,10 @@ secrets-clean: ## Delete dev keys and the internal tokens (invalidates issued to
 
 
 ##@ Lifecycle
-build: env-check secrets secrets-check ## Build images (profile=all|identity|housing|infra|seed)
+build: env-check secrets secrets-check ## Build images (profile=all|identity|housing|infra)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) build
 
-up: env-check secrets secrets-check ## Start stack (profile=all|identity|housing|infra|seed build=0|1)
+up: env-check secrets secrets-check ## Start stack (profile=all|identity|housing|infra build=0|1)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) up -d $(if $(filter 1,$(build)),--build,)
 
 down: ## Stop/remove containers (profile=... volumes=0|1 images=0|1)
@@ -196,7 +200,7 @@ down: ## Stop/remove containers (profile=... volumes=0|1 images=0|1)
 logs: ## Follow logs (profile=<profile> s=<service> tail=100)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) logs -f --tail=$(tail) $(s)
 
-ps: ## Show container status (profile=all|identity|housing|infra|seed)
+ps: ## Show container status (profile=all|identity|housing|infra)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) ps
 
 shell: ## Open shell in running container (s=<compose-service> [profile=...] [cmd=sh])
@@ -242,17 +246,11 @@ test: ## Run tests (target=all|go|ts|gateway|platform|identity|housing)
 	    echo "unknown target='$(target)'. allowed: all go ts gateway platform $(SERVICES)"; exit 1 ;; \
 	esac
 
-e2e-housing: ## Run the real HTTP cleaning flow against the running stack
-	@bash tools/e2e/cleaning.sh
-
 dev-up: env-check secrets secrets-check ## Start stack with local Mailpit instead of Mailtrap (build=0|1)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) -f $(DEV_COMPOSE_FILE) --profile all --profile dev up -d $(if $(filter 1,$(build)),--build,)
 
 dev-down: ## Stop/remove containers started by dev-up, including Mailpit (volumes=0|1 images=0|1)
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) -f $(DEV_COMPOSE_FILE) --profile all --profile dev down --remove-orphans $(if $(filter 1,$(volumes)),-v,) $(if $(filter 1,$(images)),--rmi local,)
-
-test-7day: ## Prove the rolling 7-day rule with the repository integration test
-	cd $(SERVICES_DIR)/housing/api && TEST_DATABASE_URL="$$(sed -n 's/^DATABASE_URL=//p' .env)" $(GO) test ./internal/repository -run TestCompleteTaskClosesCleaningAndStampsUnit -v
 
 
 ##@ Code generation
@@ -378,26 +376,26 @@ db: ## Postgres shell/queries (service=identity|housing action=shell|dbs|tables|
 	case "$$action" in \
 	  shell) \
 	    test -n "$$db" || { echo "service is required (identity|housing)"; exit 1; }; \
-	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'psql -U "$$POSTGRES_USER" -d "$$1"' sh "$$db" ;; \
+	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'case "$$1" in identity) u="$$POSTGRES_IDENTITY_USER" ;; housing) u="$$POSTGRES_HOUSING_USER" ;; esac; psql -U "$$u" -d "$$2"' sh "$$svc" "$$db" ;; \
 	  dbs) \
 	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'psql -U "$$POSTGRES_USER" -l' ;; \
 	  tables) \
 	    test -n "$$db" || { echo "service is required (identity|housing)"; exit 1; }; \
-	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'psql -U "$$POSTGRES_USER" -d "$$1" -c "\dt"' sh "$$db" ;; \
+	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'case "$$1" in identity) u="$$POSTGRES_IDENTITY_USER" ;; housing) u="$$POSTGRES_HOUSING_USER" ;; esac; psql -U "$$u" -d "$$2" -c "\dt"' sh "$$svc" "$$db" ;; \
 	  describe) \
 	    test -n "$$db" || { echo "service is required (identity|housing)"; exit 1; }; \
 	    test -n "$(table)" || { echo "table is required (e.g. table=users)"; exit 1; }; \
-	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'psql -U "$$POSTGRES_USER" -d "$$1" -c "\d $$2"' sh "$$db" "$(table)" ;; \
+	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'case "$$1" in identity) u="$$POSTGRES_IDENTITY_USER" ;; housing) u="$$POSTGRES_HOUSING_USER" ;; esac; psql -U "$$u" -d "$$2" -c "\d $$3"' sh "$$svc" "$$db" "$(table)" ;; \
 	  query) \
 	    test -n "$$db" || { echo "service is required (identity|housing)"; exit 1; }; \
 	    test -n "$(strip $(query))" || { echo "query is required (e.g. query=\"SELECT 1\")"; exit 1; }; \
-	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'psql -U "$$POSTGRES_USER" -d "$$1" -c "$$2"' sh "$$db" "$(strip $(query))" ;; \
+	    $(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(profile) exec postgres sh -lc 'case "$$1" in identity) u="$$POSTGRES_IDENTITY_USER" ;; housing) u="$$POSTGRES_HOUSING_USER" ;; esac; psql -U "$$u" -d "$$2" -c "$$3"' sh "$$svc" "$$db" "$(strip $(query))" ;; \
 	  *) echo "unknown action='$$action'. allowed: shell dbs tables describe query"; exit 1 ;; \
 	esac
 
 
 ##@ Seeding
-seed: secrets ## Seed local DB (service=identity|housing)
+seed: secrets ## Seed local dev DB (service=identity|housing; refused when ENV=prod)
 	@set -eu; \
 	case "$(SERVICE)" in \
 	  identity|housing) \
@@ -410,15 +408,15 @@ seed: secrets ## Seed local DB (service=identity|housing)
 	  *) echo "unknown service='$(SERVICE)'. allowed: identity housing"; exit 1 ;; \
 	esac
 
-seed-docker: ## Seed via one-shot container (service=identity|housing)
+seed-docker: ## Seed via one-shot container (service=identity|housing; dev-only: loads docker-compose.seed.yml, refused when ENV=prod)
 	@set -eu; \
 	case "$(SERVICE)" in \
 	  identity|housing) ;; \
 	  *) echo "unknown service='$(SERVICE)'. allowed: identity housing"; exit 1 ;; \
 	esac; \
-	echo "==> seed-docker $(SERVICE)"; \
-	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(SERVICE) build $(SERVICE); \
-	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) --profile $(SERVICE) --profile seed run --rm $(SERVICE)-seed
+	echo "==> seed-docker $(SERVICE) (dev seed override: $(SEED_COMPOSE_FILE))"; \
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) -f $(SEED_COMPOSE_FILE) --profile $(SERVICE) build $(SERVICE); \
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) -f $(SEED_COMPOSE_FILE) --profile $(SERVICE) --profile seed run --rm $(SERVICE)-seed
 
 
 

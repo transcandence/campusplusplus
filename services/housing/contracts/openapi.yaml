@@ -79,6 +79,9 @@ paths:
             format: int64
         - name: campusId
           in: query
+          description: |
+            Deprecated: ignored by the service. Results are always scoped to
+            the campus carried by the caller's bearer token.
           schema:
             type: integer
             format: int64
@@ -98,6 +101,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
     post:
       tags: [Stays]
       operationId: createStay
@@ -179,6 +184,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
 
@@ -189,9 +196,6 @@ paths:
       summary: Check a student in
       description: |
         Transitions a stay `planned → active` (the student physically arrived).
-        Stamps `checkedInBy` + `checkedInAt`. Re-checks unit capacity, the
-        single-active-stay invariant, and that the student is still an active
-        Identity user on the unit's campus. Performed by a housing manager.
         Stamps `checkedInBy` + `checkedInAt`. Re-checks unit capacity, the
         single-active-stay invariant, and that the student is still an active
         Identity user on the unit's campus. Performed by a housing manager.
@@ -298,6 +302,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Stay"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -366,6 +372,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CleaningRequest"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -598,6 +606,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
 
   /housing/cleaning-tasks/{taskId}/start:
     post:
@@ -785,6 +795,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
 
   /housing/healthz:
     get:

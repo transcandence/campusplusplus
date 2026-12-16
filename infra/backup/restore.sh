@@ -16,7 +16,14 @@ if [ -z "$FILE" ] || [ -z "$DB" ]; then
 fi
 
 case "$DB" in
-    campus_identity|campus_housing) ;;
+    campus_identity)
+        DB_OWNER="${POSTGRES_IDENTITY_USER:?POSTGRES_IDENTITY_USER must be set}"
+        DB_OWNER_PASSWORD="${POSTGRES_IDENTITY_PASSWORD:?POSTGRES_IDENTITY_PASSWORD must be set}"
+        ;;
+    campus_housing)
+        DB_OWNER="${POSTGRES_HOUSING_USER:?POSTGRES_HOUSING_USER must be set}"
+        DB_OWNER_PASSWORD="${POSTGRES_HOUSING_PASSWORD:?POSTGRES_HOUSING_PASSWORD must be set}"
+        ;;
     *)
         echo "unsupported database: $DB" >&2
         exit 1
@@ -51,19 +58,27 @@ psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d postgres -v ON_ERROR_STOP=1 \
     >/dev/null
 
 dropdb --if-exists -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" "$DB"
-createdb -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" "$DB"
+createdb -O "$DB_OWNER" -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" "$DB"
 
-pg_restore \
+# Restore the per-database isolation that initdb gives a fresh volume.
+psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d postgres -v ON_ERROR_STOP=1 \
+    --set db="$DB" --set owner="$DB_OWNER" --quiet <<-'SQL'
+	REVOKE ALL ON DATABASE :"db" FROM PUBLIC;
+	GRANT ALL ON DATABASE :"db" TO :"owner";
+SQL
+
+# Restore as the database owner so restored objects belong to the service role.
+PGPASSWORD="$DB_OWNER_PASSWORD" pg_restore \
     --exit-on-error \
     --no-owner \
     --no-privileges \
     -h "$PGHOST" \
     -p "$PGPORT" \
-    -U "$PGUSER" \
+    -U "$DB_OWNER" \
     -d "$DB" \
     "$FILE"
 
-table_count="$(psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$DB" -Atc \
+table_count="$(PGPASSWORD="$DB_OWNER_PASSWORD" psql -h "$PGHOST" -p "$PGPORT" -U "$DB_OWNER" -d "$DB" -Atc \
     "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public';")"
 
 echo "restore complete: ${DB} (${table_count} public tables)"

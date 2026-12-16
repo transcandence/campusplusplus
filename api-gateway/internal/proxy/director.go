@@ -15,10 +15,6 @@ func ensureRequestID(req *http.Request) {
 	req.Header.Set("X-Request-Id", uuid.NewString())
 }
 
-// newDirector rewrites the outbound request for the matched route. It leaves
-// X-Forwarded-For alone: net/http/httputil appends the immediate peer after
-// Director returns, and nginx (the gateway's only ingress) has already
-// replaced any client-supplied value with the real client address.
 func newDirector(routes []route) func(*http.Request) {
 	return func(req *http.Request) {
 		ensureRequestID(req)
