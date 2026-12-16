@@ -1,22 +1,11 @@
 import type { EditBaseProps } from "ra-core";
 import {
   EditBase,
-  LinkBase,
-  Translate,
-  useCreatePath,
   useEditContext,
-  useGetRecordRepresentation,
-  useGetResourceLabel,
-  useHasDashboard,
   useResourceContext,
   useResourceDefinition,
 } from "ra-core";
 import type { ReactNode } from "react";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbPage,
-} from "@/components/admin/breadcrumb";
 import { cn } from "@/lib/utils";
 import { ShowButton } from "@/components/admin/show-button";
 import { DeleteButton } from "./delete-button";
@@ -24,9 +13,9 @@ import { DeleteButton } from "./delete-button";
 export interface EditProps extends EditViewProps, EditBaseProps {}
 
 /**
- * A complete edit page with breadcrumb, title, and default actions.
+ * A complete edit page, title, and default actions.
  *
- * Combines data fetching, form context, and UI layout for editing records. Renders breadcrumb,
+ * Combines data fetching, form context, and UI layout for editing records.Renders the
  * page title, Show and Delete buttons, and wraps your form components.
  *
  * @see {@link https://marmelab.com/shadcn-admin-kit/docs/edit/ Edit documentation}
@@ -51,7 +40,6 @@ export const Edit = ({
   actions,
   children,
   className,
-  disableBreadcrumb,
   title,
   ...rest
 }: EditProps) => (
@@ -59,7 +47,6 @@ export const Edit = ({
     <EditView
       actions={actions}
       className={className}
-      disableBreadcrumb={disableBreadcrumb}
       title={title}
     >
       {children}
@@ -68,7 +55,6 @@ export const Edit = ({
 );
 
 export interface EditViewProps {
-  disableBreadcrumb?: boolean;
   title?: ReactNode | string | false;
   actions?: ReactNode;
   children?: ReactNode;
@@ -81,7 +67,6 @@ export interface EditViewProps {
  * @internal
  */
 export const EditView = ({
-  disableBreadcrumb,
   title,
   actions,
   className,
@@ -95,19 +80,8 @@ export const EditView = ({
       "The EditView component must be used within a ResourceContextProvider",
     );
   }
-  const getResourceLabel = useGetResourceLabel();
-  const listLabel = getResourceLabel(resource, 2);
-  const createPath = useCreatePath();
-  const listLink = createPath({
-    resource,
-    type: "list",
-  });
-
-  const getRecordRepresentation = useGetRecordRepresentation(resource);
-  const recordRepresentation = getRecordRepresentation(context.record);
 
   const { hasShow } = useResourceDefinition({ resource });
-  const hasDashboard = useHasDashboard();
 
   if (context.isLoading || !context.record) {
     return null;
@@ -115,21 +89,7 @@ export const EditView = ({
 
   return (
     <>
-      {!disableBreadcrumb && (
-        <Breadcrumb>
-          {hasDashboard && (
-            <BreadcrumbItem>
-              <LinkBase to="/">
-                <Translate i18nKey="ra.page.dashboard">Home</Translate>
-              </LinkBase>
-            </BreadcrumbItem>
-          )}
-          <BreadcrumbItem>
-            <LinkBase to={listLink}>{listLabel}</LinkBase>
-          </BreadcrumbItem>
-          <BreadcrumbPage>{recordRepresentation}</BreadcrumbPage>
-        </Breadcrumb>
-      )}
+     <div className="mx-auto w-full max-w-2xl">
       <div
         className={cn(
           "flex justify-between items-start flex-wrap gap-2 my-2",
@@ -147,6 +107,7 @@ export const EditView = ({
         )}
       </div>
       <div className="my-2">{children}</div>
+    </div>
     </>
   );
 };

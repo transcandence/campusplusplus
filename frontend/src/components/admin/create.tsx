@@ -1,17 +1,7 @@
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbPage,
-} from "@/components/admin/breadcrumb";
 import type { CreateBaseProps } from "ra-core";
 import {
-  LinkBase,
   CreateBase,
-  Translate,
   useCreateContext,
-  useCreatePath,
-  useGetResourceLabel,
-  useHasDashboard,
   useResourceContext,
 } from "ra-core";
 import type { ReactNode } from "react";
@@ -20,9 +10,9 @@ import { cn } from "@/lib/utils";
 export type CreateProps = CreateViewProps & CreateBaseProps;
 
 /**
- * A complete create page with breadcrumb, title, and actions.
+ * A complete create page, title, and actions.
  *
- * Combines data fetching, form context, and UI layout for creating new records. Renders breadcrumb
+ * Combines data fetching, form context, and UI layout for creating new records. Renders
  * navigation, page title, and wraps your form components.
  *
  * @see {@link https://marmelab.com/shadcn-admin-kit/docs/create/ Create documentation}
@@ -43,7 +33,6 @@ export const Create = ({
   actions,
   children,
   className,
-  disableBreadcrumb,
   title,
   ...rest
 }: CreateProps) => (
@@ -51,7 +40,6 @@ export const Create = ({
     <CreateView
       actions={actions}
       className={className}
-      disableBreadcrumb={disableBreadcrumb}
       title={title}
     >
       {children}
@@ -61,7 +49,6 @@ export const Create = ({
 
 export type CreateViewProps = {
   actions?: ReactNode;
-  disableBreadcrumb?: boolean;
   children: ReactNode;
   className?: string;
   title?: ReactNode | string | false;
@@ -74,7 +61,6 @@ export type CreateViewProps = {
  */
 export const CreateView = ({
   actions,
-  disableBreadcrumb,
   title,
   children,
   className,
@@ -87,34 +73,10 @@ export const CreateView = ({
       "The CreateView component must be used within a ResourceContextProvider",
     );
   }
-  const getResourceLabel = useGetResourceLabel();
-  const listLabel = getResourceLabel(resource, 2);
-  const createPath = useCreatePath();
-  const listLink = createPath({
-    resource,
-    type: "list",
-  });
-  const hasDashboard = useHasDashboard();
-
+  
   return (
     <>
-      {!disableBreadcrumb && (
-        <Breadcrumb>
-          {hasDashboard && (
-            <BreadcrumbItem>
-              <LinkBase to="/">
-                <Translate i18nKey="ra.page.dashboard">Home</Translate>
-              </LinkBase>
-            </BreadcrumbItem>
-          )}
-          <BreadcrumbItem>
-            <LinkBase to={listLink}>{listLabel}</LinkBase>
-          </BreadcrumbItem>
-          <BreadcrumbPage>
-            <Translate i18nKey="ra.action.create">Create</Translate>
-          </BreadcrumbPage>
-        </Breadcrumb>
-      )}
+    <div  className="mx-auto w-full max-w-2xl">
       <div
         className={cn(
           "flex justify-between items-start flex-wrap gap-2 my-2",
@@ -126,7 +88,8 @@ export const CreateView = ({
         </h2>
         {actions}
       </div>
-      <div className="my-2">{children}</div>
+      <div className="my-2 ">{children}</div>
+    </div>
     </>
   );
 };

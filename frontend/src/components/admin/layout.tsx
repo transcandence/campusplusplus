@@ -2,19 +2,17 @@ import type { ErrorInfo } from "react";
 import { Suspense, useState } from "react";
 import type { CoreLayoutProps } from "ra-core";
 import { ErrorBoundary } from "react-error-boundary";
-import { UserMenu } from "@/components/admin/user-menu";
 import { ThemeModeToggle } from "@/components/admin/theme-mode-toggle";
 import { Notification } from "@/components/admin/notification";
 import { RefreshButton } from "@/components/admin/refresh-button";
-import { LocalesMenuButton } from "@/components/admin/locales-menu-button";
 import { Error } from "@/components/admin/error";
 import { Loading } from "@/components/admin/loading";
 
 
 /**
- * The main application layout with sidebar, header, and content area.
+ * The main application layout with , header, and content area.
  *
- * Renders the app structure with a collapsible sidebar, header with breadcrumb navigation,
+ * Renders the app structure with header and with navigation,
  * theme toggle, user menu, and main content area. Includes error boundary and loading states.
  *
  * @see {@link https://marmelab.com/shadcn-admin-kit/docs/layout/ Layout documentation}
@@ -28,11 +26,9 @@ export const Layout = (props: CoreLayoutProps) => {
       <>
       <main className="flex h-svh w-full flex-col">
         <header className="flex h-16 md:h-12 shrink-0 items-center gap-2 px-4">
-          <div className="flex-1 flex items-center" id="breadcrumb" />
-          <LocalesMenuButton />
+          <div className="flex-1 flex items-center"/>
           <ThemeModeToggle />
           <RefreshButton />
-          <UserMenu />
         </header>
         <ErrorBoundary
           onError={handleError}
