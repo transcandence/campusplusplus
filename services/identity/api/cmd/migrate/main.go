@@ -113,5 +113,3 @@ func cmdForce(m *migrate.Migrate, args []string) error {
 	fmt.Printf("Forced version to %d.\n", v)
 	return nil
 }
-
-

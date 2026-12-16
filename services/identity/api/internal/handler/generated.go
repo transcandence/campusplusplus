@@ -536,13 +536,6 @@ type LoginRequest struct {
 	Password *string             `json:"password,omitempty"`
 }
 
-// LogoutRequest defines model for LogoutRequest.
-type LogoutRequest struct {
-	// RefreshToken The refresh token for the session to end. Idempotent: an unknown
-	// or already-revoked token still returns `204`.
-	RefreshToken string `json:"refreshToken"`
-}
-
 // PageMeta defines model for PageMeta.
 type PageMeta struct {
 	Page       int `json:"page"`
@@ -603,13 +596,6 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
-// RefreshRequest defines model for RefreshRequest.
-type RefreshRequest struct {
-	// RefreshToken The refresh token returned by `/auth/login` or by the previous
-	// successful `/auth/refresh`. Rotated on every successful refresh.
-	RefreshToken string `json:"refreshToken"`
-}
-
 // RegisterRequest defines model for RegisterRequest.
 type RegisterRequest struct {
 	// Email Login identifier. Required; a verification email is sent to this address.
@@ -621,7 +607,10 @@ type RegisterRequest struct {
 	// Phone Optional profile data; not a login identifier.
 	Phone *string `json:"phone,omitempty"`
 
-	// SubtypeAttributes Optional attributes specific to the userType (e.g. affiliation for students).
+	// SubtypeAttributes Optional attributes specific to the userType. Recognized keys:
+	// `affiliation` (one of `1337`, `ABS`, `FGSES`, `SHBM`, `SAS`, `CC`,
+	// `AEM`, `um6p`) and `campus_code` (campus code, e.g. `rabat`;
+	// defaults to `rabat`).
 	SubtypeAttributes *map[string]any `json:"subtypeAttributes,omitempty"`
 
 	// UserType Self-registration role. Only `student` is accepted here. Worker
@@ -868,12 +857,6 @@ type ListUsersParamsOrder string
 
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
-
-// LogoutJSONRequestBody defines body for Logout for application/json ContentType.
-type LogoutJSONRequestBody = LogoutRequest
-
-// RefreshJSONRequestBody defines body for Refresh for application/json ContentType.
-type RefreshJSONRequestBody = RefreshRequest
 
 // RegisterJSONRequestBody defines body for Register for application/json ContentType.
 type RegisterJSONRequestBody = RegisterRequest

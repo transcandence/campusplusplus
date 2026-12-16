@@ -568,7 +568,10 @@ type ListStaysParams struct {
 	Status     *StayStatus `form:"status,omitempty" json:"status,omitempty"`
 	StudentId  *int64      `form:"studentId,omitempty" json:"studentId,omitempty"`
 	DormUnitId *int64      `form:"dormUnitId,omitempty" json:"dormUnitId,omitempty"`
-	CampusId   *int64      `form:"campusId,omitempty" json:"campusId,omitempty"`
+
+	// CampusId Deprecated: ignored by the service. Results are always scoped to
+	// the campus carried by the caller's bearer token.
+	CampusId *int64 `form:"campusId,omitempty" json:"campusId,omitempty"`
 }
 
 // LookupHousingUserParams defines parameters for LookupHousingUser.

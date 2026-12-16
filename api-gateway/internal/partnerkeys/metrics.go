@@ -5,9 +5,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
-// The keyset metrics live here, next to the poller, rather than in the
-// middleware package: middleware imports partnerkeys, so the dependency cannot
-// point the other way.
 var (
 	keysetEntries = promauto.NewGauge(
 		prometheus.GaugeOpts{

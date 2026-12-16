@@ -35,10 +35,6 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to create proxy: %v", err)
 	}
-
-	// The gateway validates partner keys against a local snapshot, so no
-	// partner request reaches Identity. The poller is the only caller of the
-	// keyset endpoint.
 	appCtx, appCancel := context.WithCancel(context.Background())
 	defer appCancel()
 
@@ -91,7 +87,6 @@ func main() {
 	<-stop
 	log.Println("Shutting down API Gateway...")
 
-	// Stop the keyset poller before draining requests.
 	appCancel()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)

@@ -147,7 +147,7 @@ func run() error {
 	router.Use(httpmw.RecoveryMiddleware())
 	router.Use(gin.Logger())
 	router.Use(handler.RequestIDMiddleware())
-	router.Use(handler.CORSMiddleware())
+	router.Use(handler.CORSMiddleware(cfg.CORSAllowedOrigins...))
 	router.Use(httpmw.MaxBodyMiddleware(1048576))
 	router.Use(handler.Metrics())
 	router.Use(handler.NewAuthRateLimitMiddleware(handler.AuthLimiters{

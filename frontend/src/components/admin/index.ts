@@ -1,6 +1,5 @@
 export * from "./access-denied";
 export * from "./admin";
-export * from "./app-sidebar";
 export * from "./array-field";
 export * from "./array-input";
 export * from "./authentication";

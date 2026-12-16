@@ -1,10 +1,21 @@
 // Identity Service — campus_identity
-// Introspected from the running compose-postgres-1 container (PostgreSQL 17).
-// Source: pg_dump --schema-only from inside the container.
+// Regenerated 2026-12-15 from the actual schema, with commands:
+//   initdb -D /tmp/opencode/dbml-work/pgdata -U campus --auth=trust
+//   pg_ctl -D /tmp/opencode/dbml-work/pgdata -o "-k /tmp/opencode/dbml-work -p 55432 -c listen_addresses=''" -w start
+//   createdb -h /tmp/opencode/dbml-work -p 55432 -U campus campus_identity
+//   for f in services/identity/api/migrations/*.up.sql (sorted, 0001..0011):
+//     psql -h /tmp/opencode/dbml-work -p 55432 -U campus -d campus_identity -v ON_ERROR_STOP=1 -f $f
+//   pg_dump --schema-only --no-owner --no-privileges -d campus_identity
+//   sql2dbml --postgres identity.schema.sql   (cross-check of every object below)
+// The live compose database was not running and was not touched; the schema above
+// is exactly what the migrations build on a fresh PostgreSQL 17.
+// Not shown: table schema_migrations — bookkeeping created by the golang-migrate
+// tool at runtime, not defined by any migration file.
+// Extensions: citext. Triggers/functions (not expressible in DBML) are listed at the end.
 
 Project campus_identity {
   database_type: 'PostgreSQL'
-  Note: 'Identity Service database (users, auth sessions, profiles, tenancy campuses, outbox).'
+  Note: 'Identity Service database: campuses, users, profiles, settings, sessions, email verification tokens, partner companies / API keys / operators, outbox events.'
 }
 
 // ---------------------------------------------------------------------------
@@ -30,7 +41,6 @@ Enum gender {
 
 Enum user_role {
   student
-  staff
   admin
   guest
   worker
@@ -40,6 +50,13 @@ Enum user_status {
   pending_verification
   active
   suspended
+}
+
+Enum worker_role {
+  housing_manager
+  housekeeper_supervisor
+  housekeeper_operator
+  housing_operator
 }
 
 // ---------------------------------------------------------------------------
@@ -52,6 +69,10 @@ Table campuses {
   name varchar(60) [not null]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
+
+  Checks {
+    `code ~ '^[a-z0-9_-]+$'` [name: 'campuses_code_format_ck']
+  }
 }
 
 Table users {
@@ -68,10 +89,22 @@ Table users {
   nationality varchar(60) [null]
   created_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
   updated_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
-  status user_status [not null, default: 'pending_verification']
+  status user_status [not null, default: 'active']
   campus_id integer [not null]
+  worker_role worker_role [null, note: 'Required iff role = worker, must be NULL otherwise (users_worker_role_ck).']
+  deleted_at timestamptz [null, note: 'Soft delete. NULL = live user.']
 
-  Note: 'CHECK: email IS NOT NULL OR phone_number IS NOT NULL (at least one contact).'
+  Checks {
+    `(email IS NOT NULL OR phone_number IS NOT NULL)` [name: 'users_contact_ck']
+    `((role = 'worker' AND worker_role IS NOT NULL) OR (role <> 'worker' AND worker_role IS NULL))` [name: 'users_worker_role_ck']
+  }
+
+  Indexes {
+    campus_id [name: 'idx_users_campus_id']
+    id [name: 'idx_users_not_deleted', note: 'Partial: WHERE deleted_at IS NULL']
+    (role, status, created_at [desc]) [name: 'idx_users_role_status_created', note: 'Partial: WHERE deleted_at IS NULL']
+    created_at [name: 'idx_users_pending_student_created_at', note: 'Partial: WHERE status = pending_verification AND role = student AND deleted_at IS NULL']
+  }
 }
 
 Table profiles {
@@ -87,11 +120,16 @@ Table profiles {
 Table settings {
   id integer [pk, increment]
   user_id integer [not null, unique]
-  theme varchar(30) [not null, default: 'light', note: 'light | dark']
-  language varchar(30) [not null, default: 'english', note: 'arabic | english | french']
+  theme varchar(30) [not null, default: 'light']
+  language varchar(30) [not null, default: 'english']
   notification_email boolean [not null, default: true]
   two_factor_enabled boolean [not null, default: false]
   updated_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
+
+  Checks {
+    `theme IN ('light', 'dark')` [name: 'settings_theme_check']
+    `language IN ('arabic', 'english', 'french')` [name: 'settings_language_check']
+  }
 }
 
 Table sessions {
@@ -102,14 +140,42 @@ Table sessions {
   expires_at timestamptz [not null]
   created_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
   updated_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
-  token_hash bytea [not null, unique, note: 'SHA-256 of the opaque refresh token. 32 bytes. Never store the token itself.']
+  token_hash bytea [not null, note: 'SHA-256 of the opaque refresh token. 32 bytes. Never store the token itself. Unique (sessions_token_hash_uniq, see Indexes).']
   revoked_at timestamptz [null, note: 'NULL = active. Set on logout, rotation, suspend. Soft delete; GC removes after reuse window.']
-  last_used_at timestamptz [null, note: 'Updated on refresh only (~every 10 min), not on every request.']
+  last_used_at timestamptz [null, note: 'Updated on refresh only (every ~10 min), not on every request.']
   family_id uuid [not null, default: `gen_random_uuid()`]
   rotated_at timestamptz [null]
-  replaced_by integer [null]
+  replaced_by integer [null, note: 'Previous session replaced by this one on refresh rotation (self-FK, ON DELETE SET NULL).']
 
-  Note: 'CHECK: expires_at > created_at.'
+  Checks {
+    `expires_at > created_at` [name: 'sessions_expiry_ck']
+  }
+
+  Indexes {
+    token_hash [unique, name: 'sessions_token_hash_uniq']
+    user_id [name: 'idx_sessions_user_id']
+    family_id [name: 'idx_sessions_family_id']
+    user_id [name: 'idx_sessions_user_id_active', note: 'Partial: WHERE revoked_at IS NULL']
+    expires_at [name: 'idx_sessions_expires_at_active', note: 'Partial: WHERE revoked_at IS NULL']
+    expires_at [name: 'idx_sessions_expires_at_all']
+    (user_id, created_at [desc], id [desc]) [name: 'idx_sessions_user_created_active', note: 'Partial: WHERE revoked_at IS NULL']
+    revoked_at [name: 'idx_sessions_revoked_at', note: 'Partial: WHERE revoked_at IS NOT NULL']
+  }
+}
+
+Table email_verification_tokens {
+  id bigint [pk, increment]
+  user_id bigint [not null]
+  token_hash bytea [not null, unique, note: 'SHA-256 of the verification token.']
+  expires_at timestamptz [not null]
+  consumed_at timestamptz [null, note: 'NULL = token still usable.']
+  created_at timestamptz [not null, default: `now()`]
+
+  Indexes {
+    user_id [name: 'idx_email_verification_tokens_user_id']
+    expires_at [name: 'idx_email_verification_tokens_expires_at']
+    (user_id, created_at [desc]) [name: 'idx_email_verification_tokens_active_user', note: 'Partial: WHERE consumed_at IS NULL']
+  }
 }
 
 Table outbox_events {
@@ -117,14 +183,50 @@ Table outbox_events {
   aggregate_id bigint [not null]
   event_type varchar(60) [not null]
   payload jsonb [not null]
-  status varchar(20) [not null, default: 'pending', note: 'pending | sent | failed']
+  status varchar(20) [not null, default: 'pending']
   created_at timestamptz [not null, default: `now()`]
   processed_at timestamptz [null]
+
+  Checks {
+    `status IN ('pending', 'sent', 'failed')` [name: 'outbox_events_status_check']
+  }
+
+  Indexes {
+    id [name: 'idx_outbox_pending', note: 'Partial: WHERE status = pending']
+  }
 }
 
-Table schema_migrations {
-  version bigint [pk]
-  dirty boolean [not null]
+Table partner_companies {
+  id bigint [pk, increment]
+  name text [not null, unique]
+  campus_id integer [not null]
+  status text [not null, default: 'active']
+  created_at timestamptz [not null, default: `now()`]
+
+  Checks {
+    `status IN ('active', 'suspended')` [name: 'partner_companies_status_check']
+  }
+}
+
+Table partner_api_keys {
+  id bigint [pk, increment]
+  company_id bigint [not null]
+  key_hash bytea [not null, unique, note: 'SHA-256 of the API key.']
+  label text [null]
+  created_at timestamptz [not null, default: `now()`]
+  last_used_at timestamptz [null]
+  revoked_at timestamptz [null, note: 'NULL = key active.']
+}
+
+Table partner_operators {
+  user_id integer [pk, note: 'Identity users.id. One partner company per operator.']
+  company_id bigint [not null]
+  created_at timestamptz [not null, default: `now()`]
+  offboarded_at timestamptz [null, note: 'Soft offboarding. NULL = currently on the roster.']
+
+  Indexes {
+    company_id [name: 'partner_operators_roster_idx', note: 'Partial: WHERE offboarded_at IS NULL']
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -137,6 +239,24 @@ Ref: settings.user_id > users.id [delete: cascade]
 
 Ref: sessions.user_id > users.id [delete: cascade]
 
-Ref: sessions.replaced_by > sessions.id [delete: no action]
+Ref: sessions.replaced_by > sessions.id [delete: set null]
 
 Ref: users.campus_id > campuses.id [delete: restrict]
+
+Ref: email_verification_tokens.user_id > users.id [delete: cascade]
+
+Ref: partner_companies.campus_id > campuses.id [delete: restrict]
+
+Ref: partner_api_keys.company_id > partner_companies.id [delete: cascade]
+
+Ref: partner_operators.user_id > users.id [delete: cascade]
+
+Ref: partner_operators.company_id > partner_companies.id [delete: restrict]
+
+// ---------------------------------------------------------------------------
+// Known DBML-tooling artifact: dbml2sql emits foreign keys as DEFERRABLE;
+// the actual FKs in this schema are NOT DEFERRABLE.
+// Not expressible in DBML: function public.set_updated_at() (NEW.updated_at = now())
+// and BEFORE UPDATE triggers trg_<table>_updated_at on:
+//   campuses, users, profiles, settings, sessions
+// ---------------------------------------------------------------------------

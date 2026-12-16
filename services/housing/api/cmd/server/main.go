@@ -24,6 +24,7 @@ import (
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/handler"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/partner"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/repository"
+	schedulerjob "github.com/transcandence/campusplusplus/services/housing/api/internal/scheduler-job"
 	"github.com/transcandence/campusplusplus/services/housing/api/internal/service"
 )
 
@@ -42,6 +43,13 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("loading config: %w", err)
 	}
+	if cfg.BookingWindowWarning != "" {
+		log.Printf("WARNING: %s", cfg.BookingWindowWarning)
+	}
+	log.Printf("housing booking window %02d:%02d-%02d:%02d (%s), date offset=%dd, scheduler enabled=%t",
+		cfg.BookingStartMinutes/60, cfg.BookingStartMinutes%60,
+		cfg.BookingEndMinutes/60, cfg.BookingEndMinutes%60,
+		cfg.Timezone, cfg.BookingDateOffsetDays, cfg.SchedulerEnabled)
 
 	poolCfg, err := pgxpool.ParseConfig(cfg.DatabaseURL)
 	if err != nil {
@@ -62,12 +70,9 @@ func run() error {
 		return fmt.Errorf("loading public key: %w", err)
 	}
 
-	// The cleaning "tomorrow" rule and the slot cut-off are calendar rules in
-	// Africa/Casablanca. A silent UTC fallback would shift them around
-	// midnight, so fail fast instead. time/tzdata is embedded in the binary.
-	loc, err := time.LoadLocation("Africa/Casablanca")
+	loc, err := time.LoadLocation(cfg.Timezone)
 	if err != nil {
-		return fmt.Errorf("loading Africa/Casablanca timezone: %w", err)
+		return fmt.Errorf("loading timezone %q: %w", cfg.Timezone, err)
 	}
 
 	stayRepo := repository.NewStayRepository(dbPool)
@@ -83,9 +88,26 @@ func run() error {
 	stayService := service.NewStays(stayRepo, inventoryRepo, identityClient, loc)
 	inventoryService := service.NewInventory(inventoryRepo)
 	cleaningService := service.NewCleaningService(cleaningRepo, identityClient, loc,
-		service.WithDemoRules(cfg.DemoBookForToday, cfg.DemoAllowSunday))
-	if cfg.DemoBookForToday {
-		log.Printf("WARNING: demo cleaning rules enabled (book_for_today=true, allow_sunday=%t)", cfg.DemoAllowSunday)
+		service.WithBookingWindow(cfg.BookingStartMinutes, cfg.BookingEndMinutes),
+		service.WithBookingDateOffsetDays(cfg.BookingDateOffsetDays))
+
+	schedulerJob := schedulerjob.New(cleaningRepo, identityClient, loc, cfg.BookingStartMinutes)
+	schedulerDone := make(chan struct{})
+	if cfg.SchedulerEnabled {
+		go func() {
+			defer close(schedulerDone)
+			defer func() {
+				if rec := recover(); rec != nil {
+					log.Printf("schedulerjob panicked: %v — scheduler loop stopped, API continues (restart server to resume planning)", rec)
+				}
+			}()
+			if err := schedulerJob.Run(ctx); err != nil {
+				log.Printf("schedulerjob stopped: %v", err)
+			}
+		}()
+	} else {
+		close(schedulerDone)
+		log.Printf("schedulerjob disabled (SCHEDULER_ENABLED not true)")
 	}
 
 	h := handler.NewHousingHandler(cleaningService, stayService, inventoryService)
@@ -100,7 +122,7 @@ func run() error {
 		httpmw.RecoveryMiddleware(),
 		gin.Logger(),
 		handler.RequestIDMiddleware(),
-		handler.CORSMiddleware(),
+		handler.CORSMiddleware(cfg.CORSAllowedOrigins...),
 	)
 	router.Use(handler.Metrics())
 	registerHealthRoutes(router, dbPool)
@@ -115,13 +137,16 @@ func run() error {
 	router.NoRoute(httpmw.NoRouteHandler())
 	router.NoMethod(httpmw.NoMethodHandler(router))
 
-	// Public partner surface: the gateway authenticates the partner key and
-	// injects X-Partner-* headers, so no bearer middleware here.
 	partner.RegisterHandlersWithOptions(router, handler.NewPartnerShiftsHandler(cleaningService), partner.GinServerOptions{
 		BaseURL:      "",
 		Middlewares:  nil,
 		ErrorHandler: handler.CustomErrorHandler,
 	})
+
+	if cfg.Env == "dev" {
+		router.POST("/housing/dev/run-scheduler", handler.DevRunSchedulerHandler(schedulerJob, publicKey, identityClient, loc))
+		log.Printf("dev scheduler endpoint enabled: POST /housing/dev/run-scheduler")
+	}
 
 	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: router, ReadHeaderTimeout: 5 * time.Second}
 	serverErr := make(chan error, 1)
@@ -136,8 +161,12 @@ func run() error {
 	case <-ctx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		return srv.Shutdown(shutdownCtx)
+		err := srv.Shutdown(shutdownCtx)
+		<-schedulerDone
+		return err
 	case err := <-serverErr:
+		stop()
+		<-schedulerDone
 		return fmt.Errorf("server listen: %w", err)
 	}
 }

@@ -121,8 +121,6 @@ func writeProblem429(w http.ResponseWriter, r *http.Request, retryAfter time.Dur
 
 func (rl *RateLimiter) Middleware(next http.Handler, proutes []config.PublicRoute) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Partner traffic has its own per-key bucket in PartnerAuth and does
-		// not carry X-Campus-Id, so it must not be limited by campus here.
 		if isPublicRoute(r.Method, r.URL.Path, proutes) || isPartnerPath(r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
