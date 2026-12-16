@@ -25,8 +25,8 @@ func RequestIDMiddleware() gin.HandlerFunc {
 	return httpmw.RequestIDMiddleware(true)
 }
 
-func CORSMiddleware() gin.HandlerFunc {
-	return httpmw.CORSMiddleware()
+func CORSMiddleware(origins ...string) gin.HandlerFunc {
+	return httpmw.CORSMiddleware(origins...)
 }
 
 func BearerAuthMiddleware(publicKey *rsa.PublicKey) MiddlewareFunc {
